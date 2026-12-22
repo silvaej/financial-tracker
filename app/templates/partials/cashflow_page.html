@@ -9,6 +9,55 @@
     </div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
+  <div class="month-nav">
+    <div class="month-nav-controls">
+      <a class="icon-btn"
+         aria-label="Previous month"
+         title="Previous month"
+         href="/cashflow?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
+         hx-get="/cashflow?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
+         hx-target="#cashflow-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">
+        <svg viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M12 4l-6 6 6 6"></path>
+        </svg>
+      </a>
+      <span class="month-nav-label">{{ month_label(nav.year, nav.month) }}</span>
+      <a class="icon-btn"
+         aria-label="Next month"
+         title="Next month"
+         href="/cashflow?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
+         hx-get="/cashflow?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
+         hx-target="#cashflow-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">
+        <svg viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M8 4l6 6-6 6"></path>
+        </svg>
+      </a>
+    </div>
+    {% if nav.is_current_month %}
+      <span class="pill">This month</span>
+    {% else %}
+      <a class="pill cursor-pointer"
+         href="/cashflow"
+         hx-get="/cashflow"
+         hx-target="#cashflow-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">Jump to today</a>
+    {% endif %}
+  </div>
   {% for data in payout_data %}
     <div class="section">
       <div class="section-title">{{ data.month_label }} cash flow</div>
@@ -45,7 +94,8 @@
           <span class="toolbox-empty text-xs text-ink-soft py-1">Everything is already on the canvas.</span>
         {% endif %}
       </div>
-      <div class="canvas" data-cycle-id="{{ data.cycle.id }}">
+      <div class="canvas"
+           data-cash-flow-month-id="{{ data.cash_flow_month_id }}">
         <div class="canvas-inner">
           <svg class="canvas-edges">
             {% for item in data.transfers %}
@@ -240,7 +290,8 @@
           </button>
         </div>
       </div>
-      <div class="canvas-save-bar" data-cycle-id="{{ data.cycle.id }}">
+      <div class="canvas-save-bar"
+           data-cash-flow-month-id="{{ data.cash_flow_month_id }}">
         <span class="canvas-save-status">All changes saved</span>
         <div class="flex items-center gap-2">
           <button type="button"
@@ -249,7 +300,7 @@
                   disabled>Undo</button>
           <button type="button"
                   class="add-btn canvas-save-btn"
-                  data-save-url="/cashflow/{{ data.cycle.id }}/save"
+                  data-save-url="/cashflow/{{ data.cash_flow_month_id }}/save"
                   disabled>Save changes</button>
         </div>
       </div>

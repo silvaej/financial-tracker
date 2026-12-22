@@ -270,11 +270,13 @@ class OneTimeExpense(Base):
     The Expenses page's "Clear all" wipes every row a user has via
     crud.clear_one_time_expenses, rather than a per-row paid marker.
 
-    Anchored to a CashFlowMonth (#240 phase 5a) derived from its own `date`
-    -- not from whichever PayoutTemplate its (now-vestigial, ownership-only)
-    `cycle_id` form field names -- since the two can legitimately differ
-    (e.g. logging today a one-time expense for something that happened last
-    month). See crud.create_one_time_expense/update_one_time_expense."""
+    Anchored to a CashFlowMonth (#240 phase 5a) derived purely from its own
+    `date` -- the form used to also carry a vestigial, ownership-only
+    PayoutTemplate selection (`cycle_id`) left over from before that, since
+    the two could legitimately differ (e.g. logging today a one-time
+    expense for something that happened last month); #240 phase 5b drops
+    that field entirely, since there's no payout/cycle selection left to
+    make. See crud.create_one_time_expense/update_one_time_expense."""
 
     __tablename__ = "one_time_expenses"
 

@@ -123,23 +123,37 @@ def get_channel_logo(
     )
 
 
+def _render_cashflow(
+    request: Request, db: Session, user_id: int, cash_flow_month_id: int
+) -> HTMLResponse:
+    """Re-renders Cash Flow for the same month a placement action just
+    touched, rather than whatever month cashflow_page_data would default
+    to (#240 phase 5b)."""
+    cash_flow_month = db.get(models.CashFlowMonth, cash_flow_month_id)
+    year = cash_flow_month.year if cash_flow_month is not None else None
+    month = cash_flow_month.month if cash_flow_month is not None else None
+    return templates.TemplateResponse(
+        request,
+        "partials/cashflow_page.html",
+        crud.cashflow_page_data(db, user_id, year, month),
+    )
+
+
 @router.post("/{channel_id}/placement")
 def create_channel_placement(
     request: Request,
     channel_id: int,
-    cycle_id: int = Form(...),
+    cash_flow_month_id: int = Form(...),
     x: float = Form(...),
     y: float = Form(...),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        crud.place_channel(db, cycle_id, channel_id, x, y, current_user.id)
+        crud.place_channel(db, cash_flow_month_id, channel_id, x, y, current_user.id)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return templates.TemplateResponse(
-        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, current_user.id)
-    )
+    return _render_cashflow(request, db, current_user.id, cash_flow_month_id)
 
 
 @router.patch("/{channel_id}/placement")
@@ -149,7 +163,7 @@ def update_channel_placement(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
-    crud.place_channel(db, data.cycle_id, channel_id, data.x, data.y, current_user.id)
+    crud.place_channel(db, data.cash_flow_month_id, channel_id, data.x, data.y, current_user.id)
     return Response(status_code=204)
 
 
@@ -157,14 +171,12 @@ def update_channel_placement(
 def delete_channel_placement(
     request: Request,
     channel_id: int,
-    cycle_id: int,
+    cash_flow_month_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    crud.remove_channel_placement(db, cycle_id, channel_id, current_user.id)
-    return templates.TemplateResponse(
-        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, current_user.id)
-    )
+    crud.remove_channel_placement(db, cash_flow_month_id, channel_id, current_user.id)
+    return _render_cashflow(request, db, current_user.id, cash_flow_month_id)
 
 
 @router.delete("/{channel_id}")

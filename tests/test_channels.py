@@ -124,11 +124,19 @@ def _create_payout_template(client: TestClient, channel_id: str) -> str:
     return match.group(1)
 
 
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
 def test_channel_starts_unplaced_and_can_be_placed_then_repositioned(
     client: TestClient,
 ) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     # Not placed yet -> no canvas node, just a toolbox entry.
     before = client.get("/cashflow")
@@ -137,7 +145,7 @@ def test_channel_starts_unplaced_and_can_be_placed_then_repositioned(
 
     place = client.post(
         f"/channels/{channel_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
     assert place.status_code == 200
     assert 'data-x="10.0"' in place.text
@@ -145,7 +153,7 @@ def test_channel_starts_unplaced_and_can_be_placed_then_repositioned(
 
     reposition = client.patch(
         f"/channels/{channel_id}/placement",
-        json={"cycle_id": int(cycle_id), "x": 123.5, "y": 45.0},
+        json={"cash_flow_month_id": int(cash_flow_month_id), "x": 123.5, "y": 45.0},
     )
     assert reposition.status_code == 204
 
@@ -283,13 +291,16 @@ def test_remove_channel_logo_falls_back_to_initials(client: TestClient) -> None:
 
 def test_remove_channel_placement_returns_it_to_the_toolbox(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
     client.post(
         f"/channels/{channel_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
 
-    removed = client.delete(f"/channels/{channel_id}/placement?cycle_id={cycle_id}")
+    removed = client.delete(
+        f"/channels/{channel_id}/placement?cash_flow_month_id={cash_flow_month_id}"
+    )
     assert removed.status_code == 200
     assert f'data-position-url="/channels/{channel_id}/placement"' not in removed.text
     assert "BPI" in removed.text

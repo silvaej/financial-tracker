@@ -297,11 +297,11 @@
   }
 
   function runPreview(canvas) {
-    const cycleId = canvas.dataset.cycleId;
+    const cashFlowMonthId = canvas.dataset.cashFlowMonthId;
     const requestId = (previewRequestIds.get(canvas) || 0) + 1;
     previewRequestIds.set(canvas, requestId);
 
-    fetch("/cashflow/" + cycleId + "/preview", {
+    fetch("/cashflow/" + cashFlowMonthId + "/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(buildCanvasPayload(canvas)),

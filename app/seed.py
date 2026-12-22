@@ -326,13 +326,19 @@ def _seed_canvas(
     )
     goal_ids = {c.goal_id for c in contributions}
 
-    # Any one owned template works -- save_canvas no longer cares which
-    # specific one is passed, it just needs to belong to this user.
-    representative = min(payout_templates.values(), key=lambda p: p.payout_day)
+    # #240 phase 5b: save_canvas now takes a real cash_flow_month_id, not a
+    # stand-in payout template -- resolve whichever CashFlowMonth the
+    # templates seeded above most recently combined into (same pick
+    # cashflow_page_data's old "most recent" behavior made, before phase 5b
+    # added real navigation; seeding always wants "whatever's freshest",
+    # never a lazily-generated brand-new month with no income behind it).
+    cash_flow_month_id = crud._most_recent_cash_flow_month_id(db, user_id)
+    if cash_flow_month_id is None:
+        return
 
     error = crud.save_canvas(
         db,
-        representative.id,
+        cash_flow_month_id,
         schemas.CanvasSaveIn(
             channel_placements=[
                 schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0) for cid in channel_ids

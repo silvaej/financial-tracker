@@ -45,7 +45,6 @@ async def create_one_time_expense(
     request: Request,
     name: str = Form(...),
     amount: float = Form(...),
-    cycle_id: int = Form(...),
     channel_id: int = Form(...),
     category_id: str = Form(""),
     date: date = Form(...),
@@ -60,7 +59,6 @@ async def create_one_time_expense(
             schemas.OneTimeExpenseCreate(
                 name=name,
                 amount=amount,
-                cycle_id=cycle_id,
                 channel_id=channel_id,
                 category_id=parse_optional_id(category_id),
                 date=date,
@@ -82,7 +80,6 @@ async def update_one_time_expense(
     expense_id: int,
     name: str = Form(...),
     amount: float = Form(...),
-    cycle_id: int = Form(...),
     channel_id: int = Form(...),
     category_id: str = Form(""),
     date: date = Form(...),
@@ -98,7 +95,6 @@ async def update_one_time_expense(
             schemas.OneTimeExpenseUpdate(
                 name=name,
                 amount=amount,
-                cycle_id=cycle_id,
                 channel_id=channel_id,
                 category_id=parse_optional_id(category_id),
                 date=date,

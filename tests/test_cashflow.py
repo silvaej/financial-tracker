@@ -2,9 +2,9 @@ import re
 from datetime import UTC, date, datetime
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from app import models
+from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
 
@@ -32,6 +32,13 @@ def _create_payout_template(
     matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
+
+
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
 
 
 def test_cashflow_page_renders(client: TestClient) -> None:
@@ -85,21 +92,29 @@ def test_two_payout_templates_sharing_a_month_combine_into_one_section(
             shared_month = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=6)
             db.add(shared_month)
             db.flush()
+        shared_month_id = shared_month.id  # captured before commit expires the instance
         # Collapse down to exactly that one CashFlowMonth -- whichever
         # other one(s) create_payout_template made for today's real date
         # would otherwise also exist and (being more recent) win the "most
         # recent month" pick cashflow_page_data makes.
         db.query(models.CashFlowMonth).filter(
             models.CashFlowMonth.user_id == TEST_USER_ID,
-            models.CashFlowMonth.id != shared_month.id,
+            models.CashFlowMonth.id != shared_month_id,
         ).delete()
         db.commit()
     finally:
         db.close()
 
-    client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_1, "x": "0", "y": "0"})
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": str(shared_month_id), "x": "0", "y": "0"},
+    )
 
-    response = client.get("/cashflow")
+    # Explicit (year, month) -- #240 phase 5b defaults /cashflow to today's
+    # real month now that real navigation exists, not "whichever month
+    # happens to be the only one left", so June 2026 (what this test forced
+    # everything onto above) needs asking for by name.
+    response = client.get("/cashflow", params={"year": 2026, "month": 6})
     assert response.status_code == 200
     # Exactly one combined section, not two.
     assert response.text.count('class="section-title">June 2026 cash flow') == 1
@@ -120,10 +135,12 @@ def test_new_channel_starts_in_toolbox_not_on_canvas(client: TestClient) -> None
 
 def test_placing_channel_moves_it_from_toolbox_to_canvas(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     response = client.post(
-        f"/channels/{a}/placement", data={"cycle_id": cycle_id, "x": "50", "y": "60"}
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "50", "y": "60"},
     )
     assert response.status_code == 200
     assert f'data-position-url="/channels/{a}/placement"' in response.text
@@ -198,12 +215,13 @@ def test_shows_nudge_when_no_transfers_yet(client: TestClient) -> None:
 def test_nudge_disappears_once_a_transfer_exists(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     response = client.post(
         "/transfers",
         data={
-            "cycle_id": cycle_id,
+            "cash_flow_month_id": cash_flow_month_id,
             "from_channel_id": a,
             "to_channel_id": b,
             "amount": "100",
@@ -228,19 +246,22 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     crud.cashflow_page_data's comment on all_one_time_expenses.
 
     Dated today (payout_day=today.day guarantees this template's Payout also
-    lands today, i.e. the same CashFlowMonth) -- #240 phase 5a only shows
-    the single most recent CashFlowMonth, so a one-time expense dated
-    outside it wouldn't appear here at all (that's covered elsewhere)."""
+    lands today, i.e. the same CashFlowMonth) -- Cash Flow defaults to
+    showing today's real month, so a one-time expense dated outside it
+    wouldn't appear here at all (that's covered elsewhere)."""
     today = datetime.now(UTC).date()
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_payout_template(client, today.day, "1000", a)
-    client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_id, "x": "0", "y": "0"})
+    _create_payout_template(client, today.day, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
+    )
     client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "350",
-            "cycle_id": cycle_id,
             "channel_id": a,
             "date": today.isoformat(),
         },
@@ -252,3 +273,237 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     assert "350.00" in response.text
     # The channel's own balance (income - the one-time expense) reflects it too.
     assert "650.00" in response.text
+
+
+# --- Month navigation + lazy generation (#240 phase 5b) ----------------------
+
+
+def _next_month(year: int, month: int) -> tuple[int, int]:
+    return (year, month + 1) if month < 12 else (year + 1, 1)
+
+
+def test_month_nav_shows_this_month_pill_when_viewing_the_current_month(
+    client: TestClient,
+) -> None:
+    response = client.get("/cashflow")
+    assert response.status_code == 200
+    assert ">This month<" in response.text
+    assert "Jump to today" not in response.text
+
+
+def test_month_nav_shows_jump_to_today_when_viewing_another_month(client: TestClient) -> None:
+    today = datetime.now(UTC).date()
+    year, month = _next_month(today.year, today.month)
+
+    response = client.get("/cashflow", params={"year": year, "month": month})
+    assert response.status_code == 200
+    assert "Jump to today" in response.text
+    assert ">This month<" not in response.text
+
+
+def test_month_nav_prev_next_point_to_adjacent_months(client: TestClient) -> None:
+    response = client.get("/cashflow", params={"year": 2026, "month": 6})
+    assert response.status_code == 200
+    assert "year=2026&amp;month=5" in response.text
+    assert "year=2026&amp;month=7" in response.text
+    assert "June 2026" in response.text
+
+
+def test_navigating_to_a_new_future_month_generates_it_with_copied_placements_but_no_transfers(
+    client: TestClient,
+) -> None:
+    """#240 phase 5b: visiting a month that's never been seen before lazily
+    generates it (crud.ensure_cash_flow_month) -- a fresh Payout for every
+    PayoutTemplate so its income is real rather than zero, and channel/goal
+    canvas *positions* copied forward from the most recent prior month, but
+    never Transfer/GoalContribution amounts -- those always start empty and
+    explicit for a brand-new month, same as every other user-entered amount
+    in this app."""
+    today = datetime.now(UTC).date()
+    a = _create_channel(client, "Channel A")
+    b = _create_channel(client, "Channel B")
+    _create_payout_template(client, today.day, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "42", "y": "99"},
+    )
+    client.post(
+        f"/channels/{b}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "10"},
+    )
+    client.post(
+        "/transfers",
+        data={
+            "cash_flow_month_id": cash_flow_month_id,
+            "from_channel_id": a,
+            "to_channel_id": b,
+            "amount": "100",
+        },
+    )
+
+    next_year, next_month = _next_month(today.year, today.month)
+    response = client.get("/cashflow", params={"year": next_year, "month": next_month})
+    assert response.status_code == 200
+    # Both channels show up already placed, at the exact positions copied
+    # forward from this month...
+    assert f'data-node-id="channel-{a}"' in response.text
+    assert f'data-node-id="channel-{b}"' in response.text
+    assert 'data-x="42.0"' in response.text
+    assert 'data-y="10.0"' in response.text
+    # ...with real income from this new month's own freshly-generated
+    # Payout added on top of the 900 (1000 income - 100 transferred out)
+    # carried in from this month -- 1000 alone (no new income) would leave
+    # it at 900, not 1900.
+    assert "1,900.00" in response.text
+    # ...but last month's transfer is NOT carried forward -- amounts stay
+    # explicit/user-entered per month, only positions copy forward.
+    assert 'data-edge-id="transfer-' not in response.text
+
+
+def test_navigating_back_to_an_existing_month_shows_its_real_unchanged_data(
+    client: TestClient,
+) -> None:
+    """Browsing to a month that already has real, saved data shows it
+    exactly as-is -- no ClosedCycle-style snapshot needed, since balances
+    are always computed live from real history (see crud._all_channel_balances)."""
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+
+    db = TestingSessionLocal()
+    try:
+        payout = db.scalar(select(models.Payout))
+        assert payout is not None
+        payout.date = date(2026, 3, 15)
+        cash_flow_month = db.scalar(select(models.CashFlowMonth))
+        assert cash_flow_month is not None
+        cash_flow_month.year, cash_flow_month.month = 2026, 3
+        cash_flow_month_id = cash_flow_month.id
+        db.commit()
+    finally:
+        db.close()
+
+    # The balance figure only renders for a channel actually placed on the
+    # canvas (toolbox entries don't show it) -- see test_channel_current_amount.
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": str(cash_flow_month_id), "x": "0", "y": "0"},
+    )
+
+    first = client.get("/cashflow", params={"year": 2026, "month": 3})
+    assert first.status_code == 200
+    assert "March 2026 cash flow" in first.text
+    assert "1,000.00" in first.text
+
+    # Visiting again returns the exact same already-existing data, not a
+    # freshly (re)generated empty month.
+    again = client.get("/cashflow", params={"year": 2026, "month": 3})
+    assert again.status_code == 200
+    assert "March 2026 cash flow" in again.text
+    assert "1,000.00" in again.text
+
+
+def test_one_time_expense_form_has_no_payout_dropdown(client: TestClient) -> None:
+    """#240 phase 5b drops the vestigial, ownership-only payout/cycle
+    selection from the OneTimeExpense add/edit form entirely -- its month
+    is derived purely from the date field now (see
+    crud.create_one_time_expense)."""
+    channel_id = _create_channel(client, "BPI")
+    _create_payout_template(client, 15, "1000", channel_id)
+    client.post(
+        "/one-time-expenses",
+        data={
+            "name": "Aircon Repair",
+            "amount": "350",
+            "channel_id": channel_id,
+            "date": "2026-09-10",
+        },
+    )
+
+    response = client.get("/expenses", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert 'name="cycle_id"' not in response.text
+    assert ">Payout<" not in response.text
+
+
+# --- Lazy generation internals (crud.ensure_payouts_for_month /
+# crud.ensure_cash_flow_month, #240 phase 5b) -------------------------------
+
+
+def test_ensure_payouts_for_month_clamps_day_into_shorter_months() -> None:
+    db = TestingSessionLocal()
+    try:
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)
+        template = models.PayoutTemplate(
+            user_id=TEST_USER_ID,
+            income_amount=1000,
+            receiving_channel_id=channel.id,
+            payout_day=31,
+        )
+        db.add(template)
+        db.commit()
+
+        crud.ensure_payouts_for_month(db, TEST_USER_ID, 2026, 4)  # April has 30 days
+        payout = db.scalar(
+            select(models.Payout).where(models.Payout.payout_template_id == template.id)
+        )
+        assert payout is not None
+        assert payout.date == date(2026, 4, 30)
+
+        # Idempotent -- calling again for the same month doesn't create a
+        # second Payout for the same template.
+        crud.ensure_payouts_for_month(db, TEST_USER_ID, 2026, 4)
+        count = db.scalar(
+            select(func.count())
+            .select_from(models.Payout)
+            .where(models.Payout.payout_template_id == template.id)
+        )
+        assert count == 1
+    finally:
+        db.close()
+
+
+def test_ensure_cash_flow_month_copies_from_most_recent_month_that_has_placements() -> None:
+    """If the chronologically most recent prior CashFlowMonth has no
+    placements at all (e.g. a month that only ever got a one-time expense,
+    never touched on the canvas), ensure_cash_flow_month keeps looking
+    further back for one that actually does, rather than treating "the
+    single most recent month has none" as "nothing anywhere to copy"."""
+    db = TestingSessionLocal()
+    try:
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)
+
+        month1 = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=1)
+        db.add(month1)
+        db.flush()
+        db.add(
+            models.ChannelPlacement(
+                user_id=TEST_USER_ID,
+                cash_flow_month_id=month1.id,
+                channel_id=channel.id,
+                x=11,
+                y=22,
+            )
+        )
+        month2 = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=2)
+        db.add(month2)
+        db.commit()
+
+        month3 = crud.ensure_cash_flow_month(db, TEST_USER_ID, 2026, 3)
+        placements = crud._channel_placements_for_month(db, month3.id, TEST_USER_ID)
+        assert len(placements) == 1
+        assert placements[0].channel_id == channel.id
+        assert (float(placements[0].x), float(placements[0].y)) == (11.0, 22.0)
+    finally:
+        db.close()
+
+
+def test_ensure_cash_flow_month_leaves_the_very_first_month_ever_empty() -> None:
+    db = TestingSessionLocal()
+    try:
+        crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)
+        cash_flow_month = crud.ensure_cash_flow_month(db, TEST_USER_ID, 2026, 1)
+        placements = crud._channel_placements_for_month(db, cash_flow_month.id, TEST_USER_ID)
+        assert placements == []
+    finally:
+        db.close()

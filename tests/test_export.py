@@ -29,6 +29,13 @@ def _create_payout_template(
     return matches[-1]
 
 
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
 def test_export_channels_csv(client: TestClient) -> None:
     _create_channel(client, "BPI", "#B8122B")
 
@@ -94,14 +101,12 @@ def test_export_one_time_expenses_csv(client: TestClient) -> None:
     # (#240 phase 5a) -- independent of today's real date, unlike Transfer's
     # below -- so a fixed date here is deterministic.
     channel_id = _create_channel(client, "BDO", "#003DA5")
-    payout_template_id = _create_payout_template(client, 30, "2000", channel_id)
 
     client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -123,12 +128,13 @@ def test_export_transfers_csv(client: TestClient) -> None:
     today = datetime.now(UTC).date()
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
-    payout_template_id = _create_payout_template(client, today.day, "1000", from_id)
+    _create_payout_template(client, today.day, "1000", from_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     client.post(
         "/transfers",
         data={
-            "cycle_id": payout_template_id,
+            "cash_flow_month_id": cash_flow_month_id,
             "from_channel_id": from_id,
             "to_channel_id": to_id,
             "amount": "300",

@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
@@ -38,10 +39,17 @@ def _create_payout_template(
     return matches[-1]
 
 
-def _place_channel(client: TestClient, cycle_id: str, channel_id: str) -> None:
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
+def _place_channel(client: TestClient, cash_flow_month_id: str, channel_id: str) -> None:
     response = client.post(
         f"/channels/{channel_id}/placement",
-        data={"cycle_id": cycle_id, "x": "0", "y": "0"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
     )
     assert response.status_code == 200
 
@@ -49,14 +57,15 @@ def _place_channel(client: TestClient, cycle_id: str, channel_id: str) -> None:
 def test_create_update_delete_transfer(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
-    _place_channel(client, cycle_id, a)
-    _place_channel(client, cycle_id, b)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, a)
+    _place_channel(client, cash_flow_month_id, b)
 
     create = client.post(
         "/transfers",
         data={
-            "cycle_id": cycle_id,
+            "cash_flow_month_id": cash_flow_month_id,
             "from_channel_id": a,
             "to_channel_id": b,
             "amount": "300",
@@ -77,15 +86,16 @@ def test_create_update_delete_transfer(client: TestClient) -> None:
 def test_create_transfer_rejects_zero_or_negative_amount(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
-    _place_channel(client, cycle_id, a)
-    _place_channel(client, cycle_id, b)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, a)
+    _place_channel(client, cash_flow_month_id, b)
 
     for amount in ("0", "-300"):
         response = client.post(
             "/transfers",
             data={
-                "cycle_id": cycle_id,
+                "cash_flow_month_id": cash_flow_month_id,
                 "from_channel_id": a,
                 "to_channel_id": b,
                 "amount": amount,
@@ -97,14 +107,15 @@ def test_create_transfer_rejects_zero_or_negative_amount(client: TestClient) -> 
 def test_update_transfer_rejects_zero_or_negative_amount(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
-    _place_channel(client, cycle_id, a)
-    _place_channel(client, cycle_id, b)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, a)
+    _place_channel(client, cash_flow_month_id, b)
 
     create = client.post(
         "/transfers",
         data={
-            "cycle_id": cycle_id,
+            "cash_flow_month_id": cash_flow_month_id,
             "from_channel_id": a,
             "to_channel_id": b,
             "amount": "300",
@@ -125,14 +136,15 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
     """
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
-    _place_channel(client, cycle_id, a)
-    _place_channel(client, cycle_id, b)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, a)
+    _place_channel(client, cash_flow_month_id, b)
 
     client.post(
         "/transfers",
         data={
-            "cycle_id": cycle_id,
+            "cash_flow_month_id": cash_flow_month_id,
             "from_channel_id": a,
             "to_channel_id": b,
             "amount": "300",
@@ -170,9 +182,10 @@ def test_cashflow_canvas_shows_channel_nodes_with_balances(
     """
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
-    _place_channel(client, cycle_id, a)
-    _place_channel(client, cycle_id, b)
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, a)
+    _place_channel(client, cash_flow_month_id, b)
 
     client.post(
         "/expenses",
@@ -198,18 +211,18 @@ def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
     near "today", not 9 distinct ones), each with its own income/transfer,
     then checks every month's `channel_balances()` output against an
     independent, hand-written step-by-step simulation. Also cross-checks
-    `cashflow_page_data()`'s single combined-month entry (#240 phase 5a only
-    ever shows the most recent CashFlowMonth) against that same single-month
-    `channel_balances()` entry point."""
+    `cashflow_page_data()`'s combined-month entry for the *last* of these 9
+    months (passed explicitly -- #240 phase 5b navigates by (year, month),
+    it doesn't just show whatever's most recent any more) against that same
+    single-month `channel_balances()` entry point."""
     db = TestingSessionLocal()
     try:
         channel_a = crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)
         channel_b = crud.create_channel(db, schemas.ChannelCreate(name="Channel B"), TEST_USER_ID)
-        # Only needed so cashflow_page_data has an owned PayoutTemplate to
-        # point its representative "cycle" key at (#240 phase 5a) -- built
-        # directly (not crud.create_payout_template) so it doesn't also
-        # create its own real-dated Payout/CashFlowMonth and disturb the 9
-        # manually-built months below.
+        # Every manually-built Payout below needs an owning PayoutTemplate
+        # FK -- built directly (not crud.create_payout_template) so it
+        # doesn't also create its own real-dated Payout/CashFlowMonth and
+        # disturb the 9 manually-built months below.
         template = models.PayoutTemplate(
             user_id=TEST_USER_ID, income_amount=0, receiving_channel_id=channel_a.id, payout_day=1
         )
@@ -305,12 +318,12 @@ def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
             assert balances[channel_a.id] == pytest.approx(expected[i][0])
             assert balances[channel_b.id] == pytest.approx(expected[i][1])
 
-        # cashflow_page_data shows only the single most recent CashFlowMonth
-        # (#240 phase 5a) -- its balance_by_channel/carry_in must agree with
-        # that last month's channel_balances() and the second-to-last
-        # month's ending balance, respectively -- both code paths share the
-        # same O(n) internal computation.
-        page_data = crud.cashflow_page_data(db, TEST_USER_ID)
+        # cashflow_page_data for this specific last month -- its
+        # balance_by_channel/carry_in must agree with that last month's
+        # channel_balances() and the second-to-last month's ending balance,
+        # respectively -- both code paths share the same O(n) internal
+        # computation.
+        page_data = crud.cashflow_page_data(db, TEST_USER_ID, year=2026, month=month_count)
         assert len(page_data["payout_data"]) == 1
         entry = page_data["payout_data"][0]
         assert entry["balance_by_channel"][channel_a.id] == pytest.approx(expected[-1][0])
@@ -343,10 +356,22 @@ def test_cashflow_page_data_completes_quickly_with_many_periods() -> None:
                 ),
                 TEST_USER_ID,
             )
+            # Whichever real (year, month) this template's own Payout landed
+            # in (near a real month boundary, not every payout_day 1-20
+            # necessarily lands in the same month as every other) -- the
+            # CashFlowMonth already exists by this point (create_payout_
+            # template ensures it), so this just resolves its id.
+            payout = db.scalar(
+                select(models.Payout).where(models.Payout.payout_template_id == period.id)
+            )
+            assert payout is not None
+            cash_flow_month = crud._get_or_create_cash_flow_month(
+                db, TEST_USER_ID, payout.date.year, payout.date.month
+            )
             crud.create_transfer(
                 db,
                 schemas.TransferCreate(
-                    cycle_id=period.id,
+                    cash_flow_month_id=cash_flow_month.id,
                     from_channel_id=channel_a.id,
                     to_channel_id=channel_b.id,
                     amount=200,
