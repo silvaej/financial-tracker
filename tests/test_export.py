@@ -32,8 +32,24 @@ def test_export_channels_csv(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/csv")
     assert response.headers["content-disposition"] == 'attachment; filename="channels.csv"'
-    assert "Name,Color,Type" in response.text
+    assert "Name,Color,Type,Actual Balance" in response.text
     assert "BPI,#B8122B" in response.text
+
+
+def test_export_channels_csv_includes_current_amount(client: TestClient) -> None:
+    """Regression test for #214: the channel export silently dropped
+    current_amount (the "Actual balance" field) even though it's real
+    user-entered data a "download my data" export should include."""
+    channel_id = _create_channel(client, "GCash", "#0072CE")
+    client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "GCash", "color": "#0072CE", "current_amount": "4250.75"},
+    )
+
+    response = client.get("/export/channels.csv")
+
+    assert response.status_code == 200
+    assert "GCash,#0072CE,,4250.75" in response.text
 
 
 def test_export_cycles_csv(client: TestClient) -> None:
@@ -70,6 +86,29 @@ def test_export_expenses_csv(client: TestClient) -> None:
     assert "Meralco,1500.00,30th,BDO" in response.text
 
 
+def test_export_one_time_expenses_csv(client: TestClient) -> None:
+    channel_id = _create_channel(client, "BDO", "#003DA5")
+    cycle_id = _create_cycle(client, 30, "2000", channel_id)
+
+    client.post(
+        "/one-time-expenses",
+        data={
+            "name": "Vet Visit",
+            "amount": "1500",
+            "cycle_id": cycle_id,
+            "channel_id": channel_id,
+            "date": "2026-09-10",
+        },
+    )
+
+    response = client.get("/export/one-time-expenses.csv")
+
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == 'attachment; filename="one-time-expenses.csv"'
+    assert "Name,Amount,Date,Cycle,Channel,Category" in response.text
+    assert "Vet Visit,1500.00,2026-09-10,30th,BDO," in response.text
+
+
 def test_export_transfers_csv(client: TestClient) -> None:
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
@@ -97,7 +136,7 @@ def test_export_empty_data_returns_header_only(client: TestClient) -> None:
     response = client.get("/export/channels.csv")
 
     assert response.status_code == 200
-    assert response.text.strip() == "Name,Color,Type"
+    assert response.text.strip() == "Name,Color,Type,Actual Balance"
 
 
 def test_export_channels_csv_sanitizes_formula_injection(client: TestClient) -> None:

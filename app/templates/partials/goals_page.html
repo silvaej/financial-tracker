@@ -8,7 +8,22 @@
   </div>
   {{ macros.nudge_banner(show_nudge, "/goals/nudge/dismiss", "#goals-page", "Save toward something specific", "Set a target and fund it a little each payout — Goals track progress separately from your regular channel balances.") }}
   <div class="section">
-    <div class="section-title">Goals<span class="pill">{{ goals|length }} total</span></div>
+    <div class="section-title">
+      <span>Goals<span class="pill">{{ goals_total }} total</span></span>
+      <input id="goal-search"
+             class="field w-full sm:w-48"
+             type="search"
+             name="q"
+             value="{{ q }}"
+             placeholder="Filter by name&hellip;"
+             aria-label="Filter goals by name"
+             autocomplete="off"
+             hx-preserve
+             hx-get="/goals"
+             hx-trigger="keyup changed delay:300ms, search"
+             hx-target="#goals-page"
+             hx-swap="outerHTML">
+    </div>
     <form id="add-goal-form"
           autocomplete="off"
           hx-post="/goals"
@@ -93,8 +108,9 @@
               </td>
               <td class="num led-inline led-inline-3"
                   data-label="Allocated"
-                  title="Allocated is funded via Cash Flow goal contributions, not editable here">
+                  title="Allocated is set once when a goal is created, then funded via Cash Flow goal contributions -- not editable here afterward">
                 {{ macros.peso(goal.allocated) }}
+                <div class="text-[11px] text-ink-soft mt-1">Set at creation, funded via Cash Flow</div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Months">
                 <span class="view-goal-{{ goal.id }}">{{ goal.months }}</span>
@@ -201,7 +217,9 @@
                        required>
               </div>
             </td>
-            <td class="num led-inline led-inline-3" data-label="Allocated">
+            <td class="num led-inline led-inline-3"
+                data-label="Allocated"
+                title="A starting balance if you already had savings toward this goal -- set once here, then funded going forward via Cash Flow goal contributions">
               <div class="flex items-center justify-end gap-1">
                 <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
                 <input class="field field-mono w-24"
@@ -210,7 +228,7 @@
                        name="allocated"
                        form="add-goal-form"
                        placeholder="0"
-                       aria-label="Allocated">
+                       aria-label="Starting allocated">
               </div>
             </td>
             <td class="num led-inline led-inline-3" data-label="Months">
