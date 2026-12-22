@@ -111,6 +111,10 @@ class GoalCreate(BaseModel):
     target: float = Field(gt=0)
     months: int = Field(default=1, gt=0)
     channel_id: int | None = None
+    # Starting seed only -- create-time only, never editable afterward (see
+    # GoalUpdate below). Real progress after creation is tracked via
+    # GoalContribution rows and folded in by crud._recompute_goal_allocated.
+    allocated: float = Field(default=0, ge=0)
     round_up_to_hundred: bool = False
 
 
