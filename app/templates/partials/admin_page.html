@@ -72,13 +72,12 @@
               <td class="num" data-label="Expenses">{{ row.expense_count }}</td>
               <td class="led-actions">
                 {% if user.id != current_user.id %}
-                  <button class="icon-btn"
+                  <button class="icon-btn js-delete-user-trigger"
+                          type="button"
                           title="Delete user and all their data"
                           aria-label="Delete user and all their data"
-                          hx-post="/admin/users/{{ user.id }}/delete"
-                          hx-target="#admin-page"
-                          hx-swap="outerHTML"
-                          hx-confirm="Delete {{ user.display_name or row.masked_email }} and all of their data? This can't be undone.">{{ macros.icon_delete() }}</button>
+                          data-user-id="{{ user.id }}"
+                          data-user-email="{{ user.display_name or row.masked_email }}">{{ macros.icon_delete() }}</button>
                 {% endif %}
               </td>
             </tr>
