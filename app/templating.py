@@ -34,3 +34,8 @@ templates.env.globals["ordinal_label"] = crud.ordinal_label
 # Available in every template as `month_label(year, month)` -- see
 # crud.month_label's docstring (#240 phase 5a).
 templates.env.globals["month_label"] = crud.month_label
+# Available in every template as `expense_is_paid(expense, today)` -- see
+# crud.expense_is_paid's docstring (#236). Callers must pass a `today` date
+# from their own render context rather than this computing it itself, so a
+# whole request/render uses one consistent "today".
+templates.env.globals["expense_is_paid"] = crud.expense_is_paid
