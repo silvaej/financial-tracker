@@ -659,6 +659,18 @@ def delete_cycle(db: Session, cycle_id: int, user_id: int) -> None:
     if cycle is None:
         return
 
+    # Checked separately from the "still in use" case below: closing a cycle
+    # is deliberately permanent (see ClosedCycle's docstring) -- there's no
+    # route that deletes a ClosedCycle -- so a cycle with any closed-cycle
+    # history can never become deletable, not just "not yet". Without this
+    # check, deleting one hits an unhandled IntegrityError instead, since
+    # ClosedCycle.cycle_id is a NOT NULL FK with no cascade.
+    if db.query(models.ClosedCycle).filter_by(cycle_id=cycle_id, user_id=user_id).first():
+        raise CycleInUseError(
+            "This cycle has closed-cycle history and can't be deleted -- "
+            "closing a cycle is permanent."
+        )
+
     in_use = (
         db.query(models.Expense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
         or db.query(models.OneTimeExpense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
@@ -939,7 +951,7 @@ def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) ->
     )
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
-        goal.allocated = total
+        goal.allocated = goal.starting_allocated + total
         db.commit()
 
 
@@ -1554,7 +1566,13 @@ def list_goals(db: Session, user_id: int | None) -> list[models.Goal]:
 
 def create_goal(db: Session, data: schemas.GoalCreate, user_id: int | None) -> models.Goal:
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
-    goal = models.Goal(**data.model_dump(), user_id=user_id)
+    payload = data.model_dump()
+    seed = payload.pop("allocated")
+    # starting_allocated is the permanent seed; allocated is set to the same
+    # value up front since no GoalContribution exists yet to trigger
+    # _recompute_goal_allocated -- a freshly created goal should show its
+    # seed immediately rather than 0 until some future recompute.
+    goal = models.Goal(**payload, starting_allocated=seed, allocated=seed, user_id=user_id)
     db.add(goal)
     db.commit()
     db.refresh(goal)
@@ -1732,6 +1750,19 @@ def next_cycle(db: Session, user_id: int) -> models.Cycle | None:
     return cycles[0] if cycles else None
 
 
+class UpcomingExpenseEntry(NamedTuple):
+    """A normalized row for Overview's "Upcoming" widget -- see issue #213.
+    Built from both a recurring Expense (due_day as-is) and a OneTimeExpense
+    tagged to the same cycle (its calendar date's day-of-month standing in
+    for due_day), so the template renders one shape regardless of which
+    kind of expense a row came from."""
+
+    name: str
+    channel: models.Channel
+    due_day: int | None
+    amount: float
+
+
 class ExpenseCategoryBreakdownEntry(NamedTuple):
     name: str
     color: str
@@ -1804,18 +1835,23 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     total_assets = sum(float(a.amount) for a in assets)
     total_liabilities = sum(float(c.used) for c in credit_lines)
     cycle = next_cycle(db, user_id)
-    upcoming_expenses = (
-        sorted(
-            (
-                e
-                for e in list_expenses(db, user_id)
-                if e.cycle_id == cycle.id and e.active and not e.paid
-            ),
-            key=lambda e: (e.due_day is None, e.due_day),
-        )
-        if cycle is not None
-        else []
-    )
+    upcoming_expenses: list[UpcomingExpenseEntry] = []
+    if cycle is not None:
+        upcoming_expenses = [
+            UpcomingExpenseEntry(e.name, e.channel, e.due_day, float(e.amount))
+            for e in list_expenses(db, user_id)
+            if e.cycle_id == cycle.id and e.active and not e.paid
+        ]
+        # OneTimeExpense has no due_day/paid/active concept (see its own
+        # docstring) -- every one tagged to this cycle counts as "coming up"
+        # until it's deleted, and its calendar date's day-of-month fills the
+        # same "Due" column a recurring expense's due_day would.
+        upcoming_expenses += [
+            UpcomingExpenseEntry(e.name, e.channel, e.date.day, float(e.amount))
+            for e in list_one_time_expenses(db, user_id)
+            if e.cycle_id == cycle.id
+        ]
+        upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
     return {
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
@@ -2156,6 +2192,13 @@ def list_users_for_admin(db: Session) -> list[dict[str, Any]]:
                 .where(models.Expense.user_id == user.id)
             )
             or 0
+        ) + (
+            db.scalar(
+                select(func.count())
+                .select_from(models.OneTimeExpense)
+                .where(models.OneTimeExpense.user_id == user.id)
+            )
+            or 0
         )
         rows.append(
             {
@@ -2188,6 +2231,10 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
+        # Must come after Expense/OneTimeExpense -- both reference it via
+        # category_id, so deleting it first would hit the same FK RESTRICT
+        # violation this whole child-before-parent ordering exists to avoid.
+        models.ExpenseCategory,
         models.ClosedCycle,
         models.Goal,
         models.CreditLine,
