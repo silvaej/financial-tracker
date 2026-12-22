@@ -61,7 +61,7 @@ def test_delete_channel(client: TestClient) -> None:
     assert "Temp Channel" not in response.text
 
 
-def test_delete_channel_in_use_by_cycle_is_rejected(client: TestClient) -> None:
+def test_delete_channel_in_use_by_payout_template_is_rejected(client: TestClient) -> None:
     import re
 
     create = client.post("/channels", data={"name": "BDO", "color": "#8a8a8a"})
@@ -70,7 +70,7 @@ def test_delete_channel_in_use_by_cycle_is_rejected(client: TestClient) -> None:
     channel_id = match.group(1)
 
     client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
 
@@ -114,12 +114,12 @@ def test_delete_channel_in_use_by_asset_is_rejected(client: TestClient) -> None:
     assert "still used" in response.json()["detail"]
 
 
-def _create_cycle(client: TestClient, channel_id: str) -> str:
+def _create_payout_template(client: TestClient, channel_id: str) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "0", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", response.text)
+    match = re.search(r"/payout-templates/(\d+)", response.text)
     assert match is not None
     return match.group(1)
 
@@ -128,7 +128,7 @@ def test_channel_starts_unplaced_and_can_be_placed_then_repositioned(
     client: TestClient,
 ) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, channel_id)
+    cycle_id = _create_payout_template(client, channel_id)
 
     # Not placed yet -> no canvas node, just a toolbox entry.
     before = client.get("/cashflow")
@@ -283,7 +283,7 @@ def test_remove_channel_logo_falls_back_to_initials(client: TestClient) -> None:
 
 def test_remove_channel_placement_returns_it_to_the_toolbox(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, channel_id)
+    cycle_id = _create_payout_template(client, channel_id)
     client.post(
         f"/channels/{channel_id}/placement",
         data={"cycle_id": cycle_id, "x": "10", "y": "20"},

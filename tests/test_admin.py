@@ -71,10 +71,14 @@ def test_admin_expense_count_includes_one_time_expenses(
     count only counted recurring Expense rows, silently undercounting a
     user's real activity."""
     channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
-    cycle = crud.create_cycle(db, schemas.CycleCreate(payout_day=15), TEST_USER_ID)
+    cycle = crud.create_payout_template(
+        db, schemas.PayoutTemplateCreate(payout_day=15), TEST_USER_ID
+    )
     crud.create_expense(
         db,
-        schemas.ExpenseCreate(name="Rent", amount=100, cycle_id=cycle.id, channel_id=channel.id),
+        schemas.ExpenseCreate(
+            name="Rent", amount=100, payout_template_id=cycle.id, channel_id=channel.id
+        ),
         TEST_USER_ID,
     )
     crud.create_one_time_expense(

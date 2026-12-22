@@ -30,7 +30,6 @@ from app.routers import (
     channels,
     closed_cycles,
     credit,
-    cycles,
     expense_categories,
     expenses,
     export,
@@ -40,6 +39,7 @@ from app.routers import (
     onboarding,
     one_time_expenses,
     overview,
+    payout_templates,
     transfers,
 )
 from app.templating import templates
@@ -176,7 +176,7 @@ def schema_validation_error_handler(request: Request, exc: ValidationError) -> R
 app.include_router(auth.router)
 app.include_router(oauth.router)
 app.include_router(channels.router)
-app.include_router(cycles.router)
+app.include_router(payout_templates.router)
 app.include_router(closed_cycles.router)
 app.include_router(expense_categories.router)
 app.include_router(expenses.router)

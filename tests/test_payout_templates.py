@@ -16,10 +16,10 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def test_create_cycle(client: TestClient) -> None:
+def test_create_payout_template(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "36100.46",
             "receiving_channel_id": channel_id,
@@ -31,232 +31,236 @@ def test_create_cycle(client: TestClient) -> None:
     assert "36100" in response.text
 
 
-def test_create_cycle_with_no_channel(client: TestClient) -> None:
+def test_create_payout_template_with_no_channel(client: TestClient) -> None:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "30"},
     )
     assert response.status_code == 200
     assert "30th" in response.text
 
 
-def test_create_cycle_rejects_duplicate_payout_day(client: TestClient) -> None:
-    """Regression test for #212: two cycles sharing a payout_day used to be
-    allowed and were indistinguishable everywhere they render (both "15th")."""
-    client.patch("/cycles/count", data={"cycles_per_month": "2"})
+def test_create_payout_template_rejects_duplicate_payout_day(client: TestClient) -> None:
+    """Regression test for #212: two payout templates sharing a payout_day
+    used to be allowed and were indistinguishable everywhere they render
+    (both "15th")."""
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
     first = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert first.status_code == 200
 
     second = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "500", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert second.status_code == 409
-    assert "already have a cycle on the 15th" in second.json()["detail"]
+    assert "already have a payout template on the 15th" in second.json()["detail"]
 
 
-def test_update_cycle_rejects_duplicate_payout_day(client: TestClient) -> None:
-    client.patch("/cycles/count", data={"cycles_per_month": "2"})
+def test_update_payout_template_rejects_duplicate_payout_day(client: TestClient) -> None:
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
     channel_id = _create_channel(client, "BPI")
     client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     other = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "500", "receiving_channel_id": channel_id, "payout_day": "30"},
     )
-    # Cycles render ordered by payout_day, so the 30th-of-month cycle just
-    # created is the *last* "/cycles/{id}" match, not the first.
-    matches = re.findall(r"/cycles/(\d+)", other.text)
+    # Payout templates render ordered by payout_day, so the 30th-of-month
+    # template just created is the *last* "/payout-templates/{id}" match,
+    # not the first.
+    matches = re.findall(r"/payout-templates/(\d+)", other.text)
     assert matches
-    other_cycle_id = matches[-1]
+    other_payout_template_id = matches[-1]
 
     response = client.patch(
-        f"/cycles/{other_cycle_id}",
+        f"/payout-templates/{other_payout_template_id}",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 409
-    assert "already have a cycle on the 15th" in response.json()["detail"]
+    assert "already have a payout template on the 15th" in response.json()["detail"]
 
 
-def test_update_cycle_keeping_its_own_payout_day_is_not_a_duplicate(client: TestClient) -> None:
-    """Editing a cycle without changing its payout_day must not trip the
-    uniqueness check against itself."""
+def test_update_payout_template_keeping_its_own_payout_day_is_not_a_duplicate(
+    client: TestClient,
+) -> None:
+    """Editing a payout template without changing its payout_day must not
+    trip the uniqueness check against itself."""
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     response = client.patch(
-        f"/cycles/{cycle_id}",
+        f"/payout-templates/{payout_template_id}",
         data={"income_amount": "2000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 200
     assert "2000" in response.text
 
 
-def test_create_cycle_rejects_missing_payout_day(client: TestClient) -> None:
+def test_create_payout_template_rejects_missing_payout_day(client: TestClient) -> None:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": ""},
     )
     assert response.status_code == 422
 
 
-def test_create_cycle_rejects_out_of_range_payout_day(client: TestClient) -> None:
+def test_create_payout_template_rejects_out_of_range_payout_day(client: TestClient) -> None:
     for day in ("0", "32"):
         response = client.post(
-            "/cycles",
+            "/payout-templates",
             data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": day},
         )
         assert response.status_code == 422
 
 
-def test_create_cycle_rejects_negative_income(client: TestClient) -> None:
+def test_create_payout_template_rejects_negative_income(client: TestClient) -> None:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "-100", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert response.status_code == 422
 
 
-def test_update_cycle_rejects_negative_income(client: TestClient) -> None:
+def test_update_payout_template_rejects_negative_income(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     response = client.patch(
-        f"/cycles/{cycle_id}",
+        f"/payout-templates/{payout_template_id}",
         data={"income_amount": "-2000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 422
 
 
-def test_update_cycle_rejects_missing_payout_day(client: TestClient) -> None:
+def test_update_payout_template_rejects_missing_payout_day(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     response = client.patch(
-        f"/cycles/{cycle_id}",
+        f"/payout-templates/{payout_template_id}",
         data={"income_amount": "1000", "receiving_channel_id": channel_id},
     )
     assert response.status_code == 422
 
 
-def test_update_cycle_income(client: TestClient) -> None:
+def test_update_payout_template_income(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     response = client.patch(
-        f"/cycles/{cycle_id}",
+        f"/payout-templates/{payout_template_id}",
         data={"income_amount": "2000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 200
     assert "2000" in response.text
 
 
-def test_update_cycle_day(client: TestClient) -> None:
+def test_update_payout_template_day(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     response = client.patch(
-        f"/cycles/{cycle_id}",
+        f"/payout-templates/{payout_template_id}",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "20"},
     )
     assert response.status_code == 200
     assert "20th" in response.text
 
 
-def test_delete_empty_cycle_succeeds(client: TestClient) -> None:
+def test_delete_empty_payout_template_succeeds(client: TestClient) -> None:
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "0", "receiving_channel_id": "", "payout_day": "22"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
-    assert f'/cycles/{cycle_id}/history"' in create.text
+    payout_template_id = match.group(1)
+    assert f'/cycles/{payout_template_id}/history"' in create.text
 
-    response = client.delete(f"/cycles/{cycle_id}")
+    response = client.delete(f"/payout-templates/{payout_template_id}")
     assert response.status_code == 200
-    assert f'/cycles/{cycle_id}/history"' not in response.text
+    assert f'/cycles/{payout_template_id}/history"' not in response.text
 
 
-def test_delete_cycle_in_use_by_expense_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_in_use_by_expense_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
     client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "5000",
-            "cycle_id": cycle_id,
+            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
 
-    response = client.delete(f"/cycles/{cycle_id}")
+    response = client.delete(f"/payout-templates/{payout_template_id}")
     assert response.status_code == 409
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_cycle_with_closed_cycle_history_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_with_closed_cycle_history_is_rejected(client: TestClient) -> None:
     """Regression test: closing a cycle is permanent (no route ever deletes a
-    ClosedCycle), so a cycle that's been closed at least once must stay
-    undeletable even after everything else referencing it is removed --
-    otherwise db.delete(cycle) hits an unhandled IntegrityError, since
-    ClosedCycle.cycle_id is a NOT NULL FK with no cascade."""
+    ClosedCycle), so a payout template that's been closed at least once must
+    stay undeletable even after everything else referencing it is removed --
+    otherwise db.delete(payout_template) hits an unhandled IntegrityError,
+    since ClosedCycle.cycle_id is a NOT NULL FK with no cascade."""
     channel_id = _create_channel(client, "BPI")
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
-    closed = client.post(f"/cycles/{cycle_id}/history")
+    closed = client.post(f"/cycles/{payout_template_id}/history")
     assert closed.status_code == 200
 
-    response = client.delete(f"/cycles/{cycle_id}")
+    response = client.delete(f"/payout-templates/{payout_template_id}")
     assert response.status_code == 409
     assert "permanent" in response.json()["detail"]
 
@@ -295,10 +299,10 @@ def test_most_recent_monthly_occurrence_wraps_year_boundary() -> None:
     assert _most_recent_monthly_occurrence(31, date(2026, 1, 5)) == date(2025, 12, 31)
 
 
-def test_cycle_shows_overdue_dot_once_payday_has_passed(client: TestClient) -> None:
+def test_payout_template_shows_overdue_dot_once_payday_has_passed(client: TestClient) -> None:
     today = datetime.now(UTC).date()
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "1000",
             "receiving_channel_id": "",
@@ -312,19 +316,19 @@ def test_cycle_shows_overdue_dot_once_payday_has_passed(client: TestClient) -> N
 def test_closing_a_cycle_clears_the_overdue_dot(client: TestClient) -> None:
     today = datetime.now(UTC).date()
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "1000",
             "receiving_channel_id": "",
             "payout_day": str(today.day),
         },
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
     assert "overdue-dot" in create.text
 
-    close = client.post(f"/cycles/{cycle_id}/history")
+    close = client.post(f"/cycles/{payout_template_id}/history")
     assert close.status_code == 200
 
     index = client.get("/expenses")
@@ -337,14 +341,14 @@ def test_cycle_history_link_is_htmx_boosted(client: TestClient) -> None:
     boosted (only #rail/#tabbar/#more-sheet-overlay are) -- see
     app/templates/base.html."""
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "15"},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
-    cycle_id = match.group(1)
+    payout_template_id = match.group(1)
 
-    href = f'href="/cycles/{cycle_id}/history"'
+    href = f'href="/cycles/{payout_template_id}/history"'
     assert href in create.text
     link_tag = re.search(rf"<a[^>]*{re.escape(href)}[^>]*>", create.text, re.DOTALL)
     assert link_tag is not None
@@ -354,56 +358,58 @@ def test_cycle_history_link_is_htmx_boosted(client: TestClient) -> None:
     assert 'hx-push-url="true"' in link_tag.group()
 
 
-# --- Cycle-count enforcement (#191) -------------------------------------------
+# --- Payout-template-count enforcement (#191) --------------------------------
 
 
-def test_create_cycle_rejects_once_cap_is_reached(client: TestClient) -> None:
-    # A fresh user's cycles_per_month defaults to 1.
+def test_create_payout_template_rejects_once_cap_is_reached(client: TestClient) -> None:
+    # A fresh user's payouts_per_month defaults to 1.
     first = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert first.status_code == 200
 
     second = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "30"},
     )
     assert second.status_code == 409
-    assert "cycle" in second.json()["detail"]
+    assert "payout" in second.json()["detail"]
 
 
-def test_update_cycles_per_month_allows_creating_more_cycles(client: TestClient) -> None:
-    raise_cap = client.patch("/cycles/count", data={"cycles_per_month": "2"})
+def test_update_payouts_per_month_allows_creating_more_payout_templates(
+    client: TestClient,
+) -> None:
+    raise_cap = client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
     assert raise_cap.status_code == 200
-    assert re.search(r'name="cycles_per_month"[^>]*value="2"', raise_cap.text) is not None
+    assert re.search(r'name="payouts_per_month"[^>]*value="2"', raise_cap.text) is not None
 
     first = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert first.status_code == 200
     second = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "30"},
     )
     assert second.status_code == 200
 
 
-def test_update_cycles_per_month_rejects_less_than_one(client: TestClient) -> None:
-    response = client.patch("/cycles/count", data={"cycles_per_month": "0"})
+def test_update_payouts_per_month_rejects_less_than_one(client: TestClient) -> None:
+    response = client.patch("/payout-templates/count", data={"payouts_per_month": "0"})
     assert response.status_code == 422
 
 
-def test_add_cycle_button_disabled_once_cap_is_reached(client: TestClient) -> None:
+def test_add_payout_template_button_disabled_once_cap_is_reached(client: TestClient) -> None:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "1000", "receiving_channel_id": "", "payout_day": "15"},
     )
-    assert re.search(r'id="add-cycle-trigger"[^>]*disabled', response.text) is not None
+    assert re.search(r'id="add-payout-template-trigger"[^>]*disabled', response.text) is not None
 
 
-def test_cycles_per_month_is_isolated_per_user() -> None:
+def test_payouts_per_month_is_isolated_per_user() -> None:
     db = TestingSessionLocal()
     try:
         other_user_id = TEST_USER_ID + 1
@@ -411,16 +417,18 @@ def test_cycles_per_month_is_isolated_per_user() -> None:
         db.commit()
         other_user = crud.get_user(db, other_user_id)
         assert other_user is not None
-        crud.update_cycles_per_month(db, other_user, 5)
+        crud.update_payouts_per_month(db, other_user, 5)
 
         # The default test user's own cap (1) is unaffected by the other
         # user's cap (5).
         test_user = crud.get_user(db, TEST_USER_ID)
         assert test_user is not None
-        assert test_user.cycles_per_month == 1
+        assert test_user.payouts_per_month == 1
 
-        crud.create_cycle(db, schemas.CycleCreate(payout_day=15), TEST_USER_ID)
-        with pytest.raises(crud.CycleCapExceededError):
-            crud.create_cycle(db, schemas.CycleCreate(payout_day=30), TEST_USER_ID)
+        crud.create_payout_template(db, schemas.PayoutTemplateCreate(payout_day=15), TEST_USER_ID)
+        with pytest.raises(crud.PayoutTemplateCapExceededError):
+            crud.create_payout_template(
+                db, schemas.PayoutTemplateCreate(payout_day=30), TEST_USER_ID
+            )
     finally:
         db.close()

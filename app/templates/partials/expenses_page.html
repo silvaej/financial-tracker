@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>
       <div class="page-title">Expenses</div>
-      <div class="page-sub">Channels, cycles, and recurring bills</div>
+      <div class="page-sub">Channels, recurring payouts, and recurring bills</div>
     </div>
   </div>
   {% if onboarding_step %}
@@ -270,33 +270,33 @@
   </div>
   <div class="section{{ ' opacity-50 pointer-events-none' if not channels else (' section-onboarding-active' if onboarding_step == 2 else '') }}">
     <div class="section-title">
-      <span>Cycles<span class="pill">{{ cycles|length }} total</span></span>
-      <form id="cycles-per-month-form"
-            hx-patch="/cycles/count"
+      <span>Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
+      <form id="payouts-per-month-form"
+            hx-patch="/payout-templates/count"
             hx-target="#expenses-page"
             hx-swap="outerHTML"
             autocomplete="off"
             class="flex items-center gap-1.5 text-xs text-ink-soft">
-        <label for="cycles_per_month">Cycles per month</label>
+        <label for="payouts_per_month">Payouts per month</label>
         <input class="field field-mono w-14"
                type="number"
-               id="cycles_per_month"
-               name="cycles_per_month"
+               id="payouts_per_month"
+               name="payouts_per_month"
                min="1"
-               value="{{ cycles_per_month }}"
-               aria-label="Cycles per month">
+               value="{{ payouts_per_month }}"
+               aria-label="Payouts per month">
         <button type="submit" class="btn-secondary">Save</button>
       </form>
     </div>
-    <form id="add-cycle-form"
+    <form id="add-payout-template-form"
           autocomplete="off"
-          hx-post="/cycles"
+          hx-post="/payout-templates"
           hx-target="#expenses-page"
           hx-swap="outerHTML">
     </form>
-    {% for cycle in cycles %}
-      <form id="edit-cycle-form-{{ cycle.id }}"
-            hx-patch="/cycles/{{ cycle.id }}"
+    {% for payout_template in payout_templates %}
+      <form id="edit-payout-template-form-{{ payout_template.id }}"
+            hx-patch="/payout-templates/{{ payout_template.id }}"
             hx-target="#expenses-page"
             hx-swap="outerHTML"
             autocomplete="off">
@@ -319,67 +319,67 @@
           </tr>
         </thead>
         <tbody>
-          {% for cycle in cycles %}
+          {% for payout_template in payout_templates %}
             <tr>
               <td class="num" data-label="Payout day">
-                <span class="view-cycle-{{ cycle.id }}">{{ ordinal_label(cycle.payout_day) }}</span>
-                {% if cycle.id in overdue_cycle_ids %}
-                  <span class="overdue-dot view-cycle-{{ cycle.id }}"
-                        title="Payday ({{ ordinal_label(cycle.payout_day) }}) has passed — ready to close this cycle?"></span>
+                <span class="view-payout-template-{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</span>
+                {% if payout_template.id in overdue_cycle_ids %}
+                  <span class="overdue-dot view-payout-template-{{ payout_template.id }}"
+                        title="Payday ({{ ordinal_label(payout_template.payout_day) }}) has passed — ready to close this cycle?"></span>
                 {% endif %}
-                <div class="edit-cycle-{{ cycle.id }} hidden items-center justify-end gap-1">
+                <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
                   <input class="field field-mono w-16"
                          type="number"
                          min="1"
                          max="31"
                          name="payout_day"
-                         form="edit-cycle-form-{{ cycle.id }}"
+                         form="edit-payout-template-form-{{ payout_template.id }}"
                          aria-label="Payout day"
-                         value="{{ cycle.payout_day }}"
+                         value="{{ payout_template.payout_day }}"
                          required>
                 </div>
               </td>
               <td class="num" data-label="Income">
-                <span class="view-cycle-{{ cycle.id }}">{{ macros.peso(cycle.income_amount) }}</span>
-                <div class="edit-cycle-{{ cycle.id }} hidden items-center justify-end gap-1">
+                <span class="view-payout-template-{{ payout_template.id }}">{{ macros.peso(payout_template.income_amount) }}</span>
+                <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
                   <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
                   <input class="field field-mono w-24"
                          type="number"
                          step="0.01"
                          name="income_amount"
-                         form="edit-cycle-form-{{ cycle.id }}"
+                         form="edit-payout-template-form-{{ payout_template.id }}"
                          aria-label="Income"
-                         value="{{ cycle.income_amount }}">
+                         value="{{ payout_template.income_amount }}">
                 </div>
               </td>
               <td data-label="Receiving channel">
-                <span class="view-cycle-{{ cycle.id }}">
-                  {% if cycle.receiving_channel %}
-                    {{ macros.channel_label(cycle.receiving_channel) }}
+                <span class="view-payout-template-{{ payout_template.id }}">
+                  {% if payout_template.receiving_channel %}
+                    {{ macros.channel_label(payout_template.receiving_channel) }}
                   {% else %}
                     &mdash;
                   {% endif %}
                 </span>
-                <div class="edit-cycle-{{ cycle.id }} hidden items-center justify-end gap-1">
+                <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
                   <select class="field"
                           name="receiving_channel_id"
-                          form="edit-cycle-form-{{ cycle.id }}"
+                          form="edit-payout-template-form-{{ payout_template.id }}"
                           aria-label="Receiving channel">
                     <option value="">No channel</option>
                     {% for channel in channels %}
                       <option value="{{ channel.id }}"
-                              {{ "selected" if cycle.receiving_channel_id == channel.id else "" }}>{{ channel.name }}
+                              {{ "selected" if payout_template.receiving_channel_id == channel.id else "" }}>{{ channel.name }}
                       </option>
                     {% endfor %}
                   </select>
                 </div>
               </td>
               <td class="led-actions">
-                <div class="view-cycle-{{ cycle.id }} flex items-center gap-1">
+                <div class="view-payout-template-{{ payout_template.id }} flex items-center gap-1">
                   <a class="icon-btn"
                      title="Cycle history"
                      aria-label="Cycle history"
-                     href="/cycles/{{ cycle.id }}/history"
+                     href="/cycles/{{ payout_template.id }}/history"
                      hx-boost="true"
                      hx-target="#page-content"
                      hx-swap="innerHTML"
@@ -388,18 +388,18 @@
                           class="icon-btn hover:bg-accent/15 hover:text-accent"
                           title="Edit"
                           aria-label="Edit"
-                          onclick="toggleEditMode('cycle-{{ cycle.id }}')">{{ macros.icon_edit() }}</button>
+                          onclick="toggleEditMode('payout-template-{{ payout_template.id }}')">{{ macros.icon_edit() }}</button>
                   <button class="icon-btn"
                           title="Delete"
                           aria-label="Delete"
-                          hx-delete="/cycles/{{ cycle.id }}"
+                          hx-delete="/payout-templates/{{ payout_template.id }}"
                           hx-target="#expenses-page"
                           hx-swap="outerHTML"
-                          hx-confirm="Delete this cycle?">{{ macros.icon_delete() }}</button>
+                          hx-confirm="Delete this payout template?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-cycle-{{ cycle.id }} hidden items-center gap-1">
+                <div class="edit-payout-template-{{ payout_template.id }} hidden items-center gap-1">
                   <button type="submit"
-                          form="edit-cycle-form-{{ cycle.id }}"
+                          form="edit-payout-template-form-{{ payout_template.id }}"
                           class="icon-btn hover:bg-accent/15 hover:text-accent"
                           title="Save"
                           aria-label="Save">{{ macros.icon_save() }}</button>
@@ -407,27 +407,27 @@
                           class="icon-btn hover:bg-paper-dim hover:text-ink"
                           title="Cancel"
                           aria-label="Cancel"
-                          onclick="cancelEdit('cycle-{{ cycle.id }}', 'edit-cycle-form-{{ cycle.id }}')">{{ macros.icon_cancel() }}</button>
+                          onclick="cancelEdit('payout-template-{{ payout_template.id }}', 'edit-payout-template-form-{{ payout_template.id }}')">{{ macros.icon_cancel() }}</button>
                 </div>
               </td>
             </tr>
           {% else %}
-            {{ macros.empty_row(4, 'cycles') }}
+            {{ macros.empty_row(4, 'payout templates') }}
           {% endfor %}
           <tr class="tr-add-btn">
             <td colspan="4">
               <button type="button"
-                      id="add-cycle-trigger"
+                      id="add-payout-template-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed{{ ' hidden' if onboarding_step == 2 else '' }}"
-                      {{ "disabled" if not channels or cycles|length >= cycles_per_month }}
-                      onclick="toggleAddRow('add-cycle-row', this)">+ Add
+                      {{ "disabled" if not channels or payout_templates|length >= payouts_per_month }}
+                      onclick="toggleAddRow('add-payout-template-row', this)">+ Add
               </button>
-              {% if channels and cycles|length >= cycles_per_month %}
-                <span class="text-xs text-ink-soft ml-2">{{ cycles|length }} of {{ cycles_per_month }} configured — raise the count above to add more</span>
+              {% if channels and payout_templates|length >= payouts_per_month %}
+                <span class="text-xs text-ink-soft ml-2">{{ payout_templates|length }} of {{ payouts_per_month }} configured — raise the count above to add more</span>
               {% endif %}
             </td>
           </tr>
-          <tr id="add-cycle-row"
+          <tr id="add-payout-template-row"
               class="{{ '' if onboarding_step == 2 else 'hidden' }}">
             <td class="num" data-label="Payout day">
               <input class="field field-mono w-16"
@@ -435,7 +435,7 @@
                      min="1"
                      max="31"
                      name="payout_day"
-                     form="add-cycle-form"
+                     form="add-payout-template-form"
                      placeholder="Day"
                      aria-label="Payout day"
                      required>
@@ -447,7 +447,7 @@
                        type="number"
                        step="0.01"
                        name="income_amount"
-                       form="add-cycle-form"
+                       form="add-payout-template-form"
                        placeholder="Income"
                        aria-label="Income">
               </div>
@@ -455,7 +455,7 @@
             <td data-label="Receiving channel">
               <select class="field"
                       name="receiving_channel_id"
-                      form="add-cycle-form"
+                      form="add-payout-template-form"
                       aria-label="Receiving channel">
                 <option value="">No channel</option>
                 {% for channel in channels %}
@@ -468,10 +468,10 @@
             </td>
             <td>
               <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-cycle-form">Add</button>
+                <button class="add-btn mt-0" type="submit" form="add-payout-template-form">Add</button>
                 <button type="button"
                         class="btn-secondary"
-                        onclick="cancelAddRow('add-cycle-row', 'add-cycle-trigger', 'add-cycle-form')">Cancel</button>
+                        onclick="cancelAddRow('add-payout-template-row', 'add-payout-template-trigger', 'add-payout-template-form')">Cancel</button>
               </div>
             </td>
           </tr>
@@ -601,7 +601,7 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not cycles else (' section-onboarding-active' if onboarding_step == 3 else '') }}">
+  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not payout_templates else (' section-onboarding-active' if onboarding_step == 3 else '') }}">
     <div class="section-title">
       <span>Recurring expenses<span class="pill">{{ expenses|length }} items</span></span>
       <input id="expense-search"
@@ -671,16 +671,16 @@
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Payout">
-                <span class="view-expense-{{ expense.id }}">{{ ordinal_label(expense.cycle.payout_day) }}</span>
+                <span class="view-expense-{{ expense.id }}">{{ ordinal_label(expense.payout_template.payout_day) }}</span>
                 <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
-                          name="cycle_id"
+                          name="payout_template_id"
                           form="expense-edit-form-{{ expense.id }}"
-                          aria-label="Cycle"
+                          aria-label="Payout template"
                           required>
-                    {% for cycle in cycles %}
-                      <option value="{{ cycle.id }}"
-                              {{ "selected" if cycle.id == expense.cycle_id else "" }}>{{ ordinal_label(cycle.payout_day) }}
+                    {% for payout_template in payout_templates %}
+                      <option value="{{ payout_template.id }}"
+                              {{ "selected" if payout_template.id == expense.payout_template_id else "" }}>{{ ordinal_label(payout_template.payout_day) }}
                       </option>
                     {% endfor %}
                   </select>
@@ -806,7 +806,7 @@
               <button type="button"
                       id="add-expense-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed{{ ' hidden' if onboarding_step == 3 else '' }}"
-                      {{ "disabled" if not channels or not cycles }}
+                      {{ "disabled" if not channels or not payout_templates }}
                       onclick="toggleAddRow('add-expense-row', this)">+ Add
               </button>
             </td>
@@ -824,14 +824,14 @@
             </td>
             <td class="led-inline led-inline-2" data-label="Payout">
               <select class="field"
-                      name="cycle_id"
+                      name="payout_template_id"
                       form="add-expense-form"
-                      aria-label="Cycle"
+                      aria-label="Payout template"
                       required>
-                {% for cycle in cycles %}
-                  <option value="{{ cycle.id }}"
-                          {{ "selected" if onboarding_step == 3 and onboarding_latest_cycle and cycle.id == onboarding_latest_cycle.id else "" }}>
-                    {{ ordinal_label(cycle.payout_day) }}
+                {% for payout_template in payout_templates %}
+                  <option value="{{ payout_template.id }}"
+                          {{ "selected" if onboarding_step == 3 and onboarding_latest_payout_template and payout_template.id == onboarding_latest_payout_template.id else "" }}>
+                    {{ ordinal_label(payout_template.payout_day) }}
                   </option>
                 {% endfor %}
               </select>
@@ -896,7 +896,7 @@
       </table>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not cycles else '' }}">
+  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not payout_templates else '' }}">
     <div class="section-title">
       <span>One-time expenses<span class="pill">{{ one_time_expenses|length }} items</span></span>
       <div class="flex items-center gap-2 flex-wrap">
@@ -1005,9 +1005,9 @@
                           form="one-time-expense-edit-form-{{ expense.id }}"
                           aria-label="Cycle"
                           required>
-                    {% for cycle in cycles %}
-                      <option value="{{ cycle.id }}"
-                              {{ "selected" if cycle.id == expense.cycle_id else "" }}>{{ ordinal_label(cycle.payout_day) }}
+                    {% for payout_template in payout_templates %}
+                      <option value="{{ payout_template.id }}"
+                              {{ "selected" if payout_template.id == expense.cycle_id else "" }}>{{ ordinal_label(payout_template.payout_day) }}
                       </option>
                     {% endfor %}
                   </select>
@@ -1114,7 +1114,7 @@
               <button type="button"
                       id="add-one-time-expense-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed"
-                      {{ "disabled" if not channels or not cycles }}
+                      {{ "disabled" if not channels or not payout_templates }}
                       onclick="toggleAddRow('add-one-time-expense-row', this)">+ Add
               </button>
             </td>
@@ -1143,8 +1143,8 @@
                       form="add-one-time-expense-form"
                       aria-label="Cycle"
                       required>
-                {% for cycle in cycles %}
-                  <option value="{{ cycle.id }}">{{ ordinal_label(cycle.payout_day) }}</option>
+                {% for payout_template in payout_templates %}
+                  <option value="{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</option>
                 {% endfor %}
               </select>
             </td>

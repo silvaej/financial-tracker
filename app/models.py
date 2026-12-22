@@ -55,15 +55,12 @@ class User(Base):
     palette: Mapped[str] = mapped_column(
         String(20), nullable=False, default="ledger", server_default="ledger"
     )
-    # How many cycles per month the user has configured (see issue #189) --
-    # caps how many Cycle rows crud.create_cycle will let them create (issue
-    # #191). Defaults to 1 for a brand-new account; backfilled to each
-    # existing user's actual row count in the migration that introduced
-    # this column.
-    cycles_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
-    # Same cap concept as cycles_per_month, but for Payout rows (issue #240
-    # phase 1) -- coexists with cycles_per_month rather than replacing it
-    # until the later phases of #240 actually wire Payout up.
+    # How many payouts per month the user has configured (see issue #189) --
+    # caps how many PayoutTemplate rows crud.create_payout_template will let
+    # them create (issue #191). Fully replaces the old cycles_per_month
+    # column as of #240 phase 3 (that column was dropped once this one's
+    # phase-1 backfill from it was confirmed accurate for every row -- see
+    # that migration).
     payouts_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
@@ -132,18 +129,21 @@ class Channel(Base):
     current_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
 
 
-class Cycle(Base):
-    """A recurring payout definition (formerly "PayoutPeriod") -- an
-    always-editable template, not a dated occurrence. See ClosedCycle below
-    for the locked, dated snapshot of one occurrence of a Cycle."""
+class PayoutTemplate(Base):
+    """A recurring payout definition (formerly "PayoutPeriod", then "Cycle" --
+    renamed again in #240 phase 3 to free up "Cycle"/"Payout" to mean only a
+    dated occurrence, never the recurring rule) -- an always-editable
+    template, not a dated occurrence. See ClosedCycle below for the locked,
+    dated snapshot of one occurrence of a PayoutTemplate (ClosedCycle itself
+    keeps its name -- it's deleted wholesale in #240 phase 4, not renamed)."""
 
-    __tablename__ = "cycles"
+    __tablename__ = "payout_templates"
     # payout_day is the sole identity/display anchor now that `label` is gone
-    # (see issue #189) -- without this, two cycles could both end up "15th"
-    # with no way to tell them apart anywhere they render (see issue #212).
-    # NULL user_id (orphaned/seed rows) isn't covered: Postgres treats every
-    # NULL as distinct for uniqueness purposes, same as every other
-    # UniqueConstraint("user_id", ...) in this file.
+    # (see issue #189) -- without this, two payout templates could both end
+    # up "15th" with no way to tell them apart anywhere they render (see
+    # issue #212). NULL user_id (orphaned/seed rows) isn't covered: Postgres
+    # treats every NULL as distinct for uniqueness purposes, same as every
+    # other UniqueConstraint("user_id", ...) in this file.
     __table_args__ = (UniqueConstraint("user_id", "payout_day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -152,37 +152,40 @@ class Cycle(Base):
     receiving_channel_id: Mapped[int | None] = mapped_column(
         ForeignKey("channels.id"), nullable=True
     )
-    # Day-of-month this cycle's payday falls on -- the sole identity/display
-    # anchor now that `label` and `display_order` are gone (see issue #189):
-    # display is auto-derived via crud.ordinal_label(payout_day) rather than
-    # stored as free text, and ordering is by this column rather than a
-    # separately-managed manual order. Still also used as a hint by
-    # crud.overdue_cycle_ids to flag cycles whose payday has passed with no
-    # closed cycle recorded since (issue #134).
+    # Day-of-month this template's payday falls on -- the sole identity/
+    # display anchor now that `label` and `display_order` are gone (see issue
+    # #189): display is auto-derived via crud.ordinal_label(payout_day)
+    # rather than stored as free text, and ordering is by this column rather
+    # than a separately-managed manual order. Still also used as a hint by
+    # crud.overdue_cycle_ids to flag templates whose payday has passed with
+    # no closed cycle recorded since (issue #134).
     payout_day: Mapped[int] = mapped_column(nullable=False)
 
     receiving_channel: Mapped[Channel | None] = relationship()
 
 
 class Payout(Base):
-    """A dated occurrence of a Cycle (Cycle is being renamed to "PayoutTemplate" in a later,
-    separate phase of issue #240 -- do not rename it here). Not yet referenced by any other model
-    or wired into any route/crud function -- this is pure additive schema prep; later phases wire
-    this up and repoint other tables' FKs onto it."""
+    """A dated occurrence of a PayoutTemplate. Not yet referenced by any
+    other model or wired into any route/crud function beyond its paired
+    1:1 FK target -- this is pure additive schema prep from #240 phase 1;
+    later phases give it its own independent lifecycle (e.g. monthly
+    generation) instead of staying 1:1 with its PayoutTemplate."""
 
     __tablename__ = "payouts"
-    __table_args__ = (UniqueConstraint("cycle_id", "date"),)
+    __table_args__ = (UniqueConstraint("payout_template_id", "date"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    payout_template_id: Mapped[int] = mapped_column(
+        ForeignKey("payout_templates.id"), nullable=False
+    )
     date: Mapped[PyDate] = mapped_column(nullable=False)
     income_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     receiving_channel_id: Mapped[int | None] = mapped_column(
         ForeignKey("channels.id"), nullable=True
     )
 
-    cycle: Mapped["Cycle"] = relationship()
+    payout_template: Mapped["PayoutTemplate"] = relationship()
     receiving_channel: Mapped[Channel | None] = relationship()
 
 
@@ -207,7 +210,9 @@ class Expense(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    payout_template_id: Mapped[int] = mapped_column(
+        ForeignKey("payout_templates.id"), nullable=False
+    )
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("expense_categories.id"), nullable=True
@@ -225,18 +230,19 @@ class Expense(Base):
     # channel/amount/history the way deleting it would. See issue #86.
     active: Mapped[bool] = mapped_column(default=True)
 
-    cycle: Mapped[Cycle] = relationship()
+    payout_template: Mapped[PayoutTemplate] = relationship()
     channel: Mapped[Channel] = relationship()
     category: Mapped[ExpenseCategory | None] = relationship()
 
 
 class OneTimeExpense(Base):
     """A single, non-recurring spend -- same shape as Expense (tied to one
-    Cycle + Channel, subtracted from that cycle's channel balance the same
-    way) but with a real calendar `date` recording when it happened instead
-    of due_day/paid/active, since a one-off has no "next cycle" for those to
-    reset against. The Expenses page's "Clear all" wipes every row a user
-    has via crud.clear_one_time_expenses, rather than a per-row paid marker."""
+    PayoutTemplate + Channel, subtracted from that payout template's channel
+    balance the same way) but with a real calendar `date` recording when it
+    happened instead of due_day/paid/active, since a one-off has no "next
+    cycle" for those to reset against. The Expenses page's "Clear all" wipes
+    every row a user has via crud.clear_one_time_expenses, rather than a
+    per-row paid marker."""
 
     __tablename__ = "one_time_expenses"
 
@@ -267,16 +273,19 @@ class OneTimeExpense(Base):
     # `.cycle_id` directly off this model (app/routers/export.py,
     # app/templates/partials/expenses_page.html) rather than through crud.py
     # -- #240 phase 2 only repoints the stored FK, it deliberately does not
-    # widen scope to touch those call sites (see CLAUDE.md/task notes on this
-    # phase's "behavior-neutral" constraint). Safe since payout_id<->cycle_id
-    # stays 1:1 until a later phase of #240 introduces monthly generation.
+    # widen scope to touch those call sites (see CLAUDE.md/task notes on that
+    # phase's "behavior-neutral" constraint), and #240 phase 3's Cycle ->
+    # PayoutTemplate rename doesn't widen it either -- these keep their
+    # `cycle`/`cycle_id` names on purpose. Safe since payout_id<->
+    # payout_template_id stays 1:1 until a later phase of #240 introduces
+    # monthly generation.
     @property
-    def cycle(self) -> "Cycle":
-        return self.payout.cycle
+    def cycle(self) -> "PayoutTemplate":
+        return self.payout.payout_template
 
     @property
     def cycle_id(self) -> int:
-        return self.payout.cycle_id
+        return self.payout.payout_template_id
 
 
 class Transfer(Base):
@@ -286,7 +295,7 @@ class Transfer(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     # Repointed from cycles.id to payouts.id in #240 phase 2 -- see
     # OneTimeExpense.payout_id's comment above for why this is still 1:1
-    # with the owning Cycle for now.
+    # with the owning PayoutTemplate for now.
     payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     from_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     to_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
@@ -299,8 +308,8 @@ class Transfer(Base):
     # Back-compat accessor -- see OneTimeExpense.cycle's comment above.
     # app/routers/export.py's export_transfers reads `.cycle` directly.
     @property
-    def cycle(self) -> "Cycle":
-        return self.payout.cycle
+    def cycle(self) -> "PayoutTemplate":
+        return self.payout.payout_template
 
 
 class Goal(Base):
@@ -420,7 +429,11 @@ class ClosedCycle(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # FK target renamed from cycles.id to payout_templates.id in #240 phase 3
+    # (see that migration) -- the column/attribute name stays `cycle_id`
+    # on purpose (minimal-touch: this whole subsystem is deleted wholesale
+    # in #240 phase 4, not reworked).
+    cycle_id: Mapped[int] = mapped_column(ForeignKey("payout_templates.id"), nullable=False)
     payout_day: Mapped[int] = mapped_column(nullable=False)
     closed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
@@ -432,7 +445,10 @@ class ClosedCycle(Base):
     # one (older rows, or a direct crud/API call that didn't pass request_id).
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
-    cycle: Mapped[Cycle] = relationship()
+    # Type reference only updated for #240 phase 3 (Cycle -> PayoutTemplate)
+    # -- the `cycle` relationship name itself stays, same reasoning as
+    # `cycle_id` above.
+    cycle: Mapped["PayoutTemplate"] = relationship()
 
 
 class ClosedCycleBalance(Base):

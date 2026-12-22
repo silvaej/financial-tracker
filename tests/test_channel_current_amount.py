@@ -13,12 +13,12 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, income: str, channel_id: str) -> str:
+def _create_payout_template(client: TestClient, income: str, channel_id: str) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": income, "receiving_channel_id": channel_id, "payout_day": "15"},
     )
-    matches = re.findall(r"/cycles/(\d+)", response.text)
+    matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
 
@@ -54,7 +54,7 @@ def test_current_amount_seeds_carry_in_for_first_period(client: TestClient) -> N
         f"/channels/{channel_id}",
         data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
     )
-    cycle_id = _create_cycle(client, "1000", channel_id)
+    cycle_id = _create_payout_template(client, "1000", channel_id)
 
     live = client.get(f"/cycles/{cycle_id}/history")
     assert live.status_code == 200
@@ -68,7 +68,7 @@ def test_close_cycle_increments_by_cycle_delta_not_full_net(client: TestClient) 
         f"/channels/{channel_id}",
         data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
     )
-    cycle_id = _create_cycle(client, "1000", channel_id)
+    cycle_id = _create_payout_template(client, "1000", channel_id)
 
     client.post(f"/cycles/{cycle_id}/history")
 
