@@ -329,7 +329,16 @@ class Goal(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     target: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    # allocated is freely editable (#238) as well as derived: it's kept
+    # equal to starting_allocated + sum(GoalContribution amounts) for this
+    # goal, either by crud._recompute_goal_allocated (on a contribution
+    # add/edit/delete) or by crud.update_goal re-solving starting_allocated
+    # for a direct edit to allocated -- never set ad hoc elsewhere.
     allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # The running total's non-contribution component: the original seed for
+    # a goal that already had real-world progress before being tracked here
+    # (#207), plus whatever crud.update_goal has re-solved it to since
+    # (#238). Not user-facing on its own -- only `allocated` is shown/edited.
     starting_allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     months: Mapped[int] = mapped_column(default=1)
     channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id"), nullable=True)

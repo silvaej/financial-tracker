@@ -107,11 +107,12 @@ class GoalCreate(BaseModel):
     name: NonEmptyStr
     target: float = Field(gt=0)
     # A starting balance for a goal that already had real-world progress
-    # before being tracked here -- set once at creation only (see issue
-    # #207). Goal.allocated is otherwise a derived total of GoalContribution
-    # rows (crud._recompute_goal_allocated), so this is deliberately not on
-    # GoalUpdate -- editing it after creation would let it drift from that
-    # running total instead of seeding it.
+    # before being tracked here (see issue #207). Goal.allocated is
+    # otherwise a running total of starting_allocated + sum(GoalContribution
+    # amounts) (crud._recompute_goal_allocated) -- this seeds that total at
+    # creation. It can also be edited later via GoalUpdate (#238), which
+    # re-solves starting_allocated to keep the invariant intact rather than
+    # letting allocated drift from it.
     allocated: float = Field(default=0, ge=0)
     months: int = Field(default=1, gt=0)
     channel_id: int | None = None
@@ -121,6 +122,13 @@ class GoalCreate(BaseModel):
 class GoalUpdate(BaseModel):
     name: NonEmptyStr
     target: float = Field(gt=0)
+    # Freely editable (#238), unlike a plain derived field: crud.update_goal
+    # re-solves starting_allocated = allocated - current_contributions_total
+    # so that starting_allocated + sum(GoalContribution amounts) still
+    # equals this value afterward, and any later contribution add/edit/
+    # delete (crud._recompute_goal_allocated) correctly lands back on it
+    # plus whatever the contribution changed.
+    allocated: float = Field(ge=0)
     months: int = Field(gt=0)
     channel_id: int | None = None
     round_up_to_hundred: bool = False

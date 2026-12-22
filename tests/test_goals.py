@@ -363,6 +363,149 @@ def test_create_goal_without_allocated_defaults_to_zero(client: TestClient) -> N
     assert "0%" in response.text
 
 
+# --- Freely editable allocated (#238) ---------------------------------------
+
+
+def _update_goal(
+    client: TestClient,
+    goal_id: str,
+    *,
+    name: str = "Goal",
+    target: str = "1000",
+    months: str = "1",
+    channel_id: str = "",
+    allocated: str,
+) -> None:
+    response = client.patch(
+        f"/goals/{goal_id}",
+        data={
+            "name": name,
+            "target": target,
+            "months": months,
+            "channel_id": channel_id,
+            "allocated": allocated,
+        },
+    )
+    assert response.status_code == 200
+
+
+def test_editing_allocated_updates_it_and_recomputes_starting_allocated(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "1000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "200")
+    # starting_allocated=300, contributions=200 -> allocated=500 so far.
+
+    # Edit allocated directly to 800. starting_allocated must be re-solved
+    # to 800 - 200 (current contributions total) == 600, so the invariant
+    # starting_allocated + contributions == allocated keeps holding.
+    _update_goal(client, goal_id, channel_id=channel_id, allocated="800")
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 800.0
+        assert float(goal_row.starting_allocated) == 600.0
+    finally:
+        db.close()
+
+    response = client.get("/goals")
+    assert "80%" in response.text
+
+
+def test_contribution_after_editing_allocated_lands_on_exact_new_total(
+    client: TestClient,
+) -> None:
+    """The core invariant the issue is about: editing `allocated` directly,
+    then adding a further GoalContribution, must land on exactly
+    new_allocated + new_contribution_amount -- not drift because
+    starting_allocated was left stale."""
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "10000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "1000",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "500")
+    # starting_allocated=1000, contributions=500 -> allocated=1500.
+
+    _update_goal(client, goal_id, target="10000", channel_id=channel_id, allocated="4000")
+    # starting_allocated re-solved to 4000 - 500 == 3500.
+
+    _contribute(client, goal_id, channel_id, cycle_id, "600")
+    # 3500 + (500 + 600) == 4600 == 4000 (the edited value) + 600 (the new
+    # contribution) -- exactly what the issue's invariant promises.
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 4600.0
+        assert float(goal_row.starting_allocated) == 3500.0
+    finally:
+        db.close()
+
+
+def test_editing_allocated_to_same_value_does_not_drift_starting_allocated(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "1000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "200")
+    # starting_allocated=300, contributions=200 -> allocated=500.
+
+    # Saving the edit form without changing allocated (same value, 500)
+    # repeatedly must not perturb starting_allocated at all.
+    for _ in range(3):
+        _update_goal(client, goal_id, channel_id=channel_id, allocated="500")
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 500.0
+        assert float(goal_row.starting_allocated) == 300.0
+    finally:
+        db.close()
+
+
 # --- Onboarding nudge (#138) --------------------------------------------------
 
 
