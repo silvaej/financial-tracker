@@ -10,16 +10,18 @@ def _create_channel(client: TestClient, name: str, color: str = "#8a8a8a") -> st
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int, income: str, channel_id: str) -> str:
+def _create_payout_template(
+    client: TestClient, payout_day: int, income: str, channel_id: str
+) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": income,
             "receiving_channel_id": channel_id,
             "payout_day": str(payout_day),
         },
     )
-    matches = re.findall(r"/cycles/(\d+)", response.text)
+    matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
 
@@ -52,28 +54,28 @@ def test_export_channels_csv_includes_current_amount(client: TestClient) -> None
     assert "GCash,#0072CE,,4250.75" in response.text
 
 
-def test_export_cycles_csv(client: TestClient) -> None:
+def test_export_payout_templates_csv(client: TestClient) -> None:
     channel_id = _create_channel(client, "GCash", "#0072CE")
-    _create_cycle(client, 15, "1000", channel_id)
+    _create_payout_template(client, 15, "1000", channel_id)
 
-    response = client.get("/export/cycles.csv")
+    response = client.get("/export/payout-templates.csv")
 
     assert response.status_code == 200
-    assert response.headers["content-disposition"] == 'attachment; filename="cycles.csv"'
+    assert response.headers["content-disposition"] == 'attachment; filename="payout-templates.csv"'
     assert "Payout Day,Income Amount,Receiving Channel" in response.text
     assert "15th,1000.00,GCash" in response.text
 
 
 def test_export_expenses_csv(client: TestClient) -> None:
     channel_id = _create_channel(client, "BDO", "#003DA5")
-    cycle_id = _create_cycle(client, 30, "2000", channel_id)
+    payout_template_id = _create_payout_template(client, 30, "2000", channel_id)
 
     client.post(
         "/expenses",
         data={
             "name": "Meralco",
             "amount": "1500",
-            "cycle_id": cycle_id,
+            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -88,14 +90,14 @@ def test_export_expenses_csv(client: TestClient) -> None:
 
 def test_export_one_time_expenses_csv(client: TestClient) -> None:
     channel_id = _create_channel(client, "BDO", "#003DA5")
-    cycle_id = _create_cycle(client, 30, "2000", channel_id)
+    payout_template_id = _create_payout_template(client, 30, "2000", channel_id)
 
     client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
+            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -112,12 +114,12 @@ def test_export_one_time_expenses_csv(client: TestClient) -> None:
 def test_export_transfers_csv(client: TestClient) -> None:
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
-    cycle_id = _create_cycle(client, 15, "1000", from_id)
+    payout_template_id = _create_payout_template(client, 15, "1000", from_id)
 
     client.post(
         "/transfers",
         data={
-            "cycle_id": cycle_id,
+            "cycle_id": payout_template_id,
             "from_channel_id": from_id,
             "to_channel_id": to_id,
             "amount": "300",

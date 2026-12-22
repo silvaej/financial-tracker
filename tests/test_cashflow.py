@@ -10,9 +10,11 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int, income: str, channel_id: str) -> str:
+def _create_payout_template(
+    client: TestClient, payout_day: int, income: str, channel_id: str
+) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": income,
             "receiving_channel_id": channel_id,
@@ -22,7 +24,7 @@ def _create_cycle(client: TestClient, payout_day: int, income: str, channel_id: 
     # Periods are listed in ascending payout_day, so the just-created one
     # (highest payout_day among these fixtures) is the last match once more
     # than one exists.
-    matches = re.findall(r"/cycles/(\d+)", response.text)
+    matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
 
@@ -45,9 +47,9 @@ def test_channel_balance_carries_over_to_next_cycle(client: TestClient) -> None:
     """A ends period 1 with 1000 leftover (pure income, no expenses/transfers), so
     period 2 (also receiving 500 income) should show a 1500 ending balance."""
     a = _create_channel(client, "Channel A")
-    client.patch("/cycles/count", data={"cycles_per_month": "2"})
-    cycle_1 = _create_cycle(client, 15, "1000", a)
-    cycle_2 = _create_cycle(client, 30, "500", a)
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
+    cycle_1 = _create_payout_template(client, 15, "1000", a)
+    cycle_2 = _create_payout_template(client, 30, "500", a)
     client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_1, "x": "0", "y": "0"})
     client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_2, "x": "0", "y": "0"})
 
@@ -60,7 +62,7 @@ def test_channel_balance_carries_over_to_next_cycle(client: TestClient) -> None:
 
 def test_new_channel_starts_in_toolbox_not_on_canvas(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    _create_cycle(client, 15, "1000", a)
+    _create_payout_template(client, 15, "1000", a)
 
     response = client.get("/cashflow")
     assert response.status_code == 200
@@ -71,7 +73,7 @@ def test_new_channel_starts_in_toolbox_not_on_canvas(client: TestClient) -> None
 
 def test_placing_channel_moves_it_from_toolbox_to_canvas(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_cycle(client, 15, "1000", a)
+    cycle_id = _create_payout_template(client, 15, "1000", a)
 
     response = client.post(
         f"/channels/{a}/placement", data={"cycle_id": cycle_id, "x": "50", "y": "60"}
@@ -85,11 +87,11 @@ def test_placing_channel_moves_it_from_toolbox_to_canvas(client: TestClient) -> 
 def test_unfunded_channel_shows_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_cycle(client, 15, "0", a)
+    cycle_id = _create_payout_template(client, 15, "0", a)
 
     client.post(
         "/expenses",
-        data={"name": "B bill", "amount": "500", "cycle_id": cycle_id, "channel_id": b},
+        data={"name": "B bill", "amount": "500", "payout_template_id": cycle_id, "channel_id": b},
     )
 
     response = client.get("/cashflow")
@@ -99,7 +101,7 @@ def test_unfunded_channel_shows_warning(client: TestClient) -> None:
 
 def test_underfunded_goal_shows_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    _create_cycle(client, 15, "1000", a)
+    _create_payout_template(client, 15, "1000", a)
     client.post(
         "/goals",
         data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
@@ -112,7 +114,7 @@ def test_underfunded_goal_shows_warning(client: TestClient) -> None:
 
 def test_fully_funded_goal_has_no_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_cycle(client, 15, "1000", a)
+    cycle_id = _create_payout_template(client, 15, "1000", a)
     goal = client.post(
         "/goals",
         data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
@@ -149,7 +151,7 @@ def test_shows_nudge_when_no_transfers_yet(client: TestClient) -> None:
 def test_nudge_disappears_once_a_transfer_exists(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_cycle(client, 15, "1000", a)
+    cycle_id = _create_payout_template(client, 15, "1000", a)
 
     response = client.post(
         "/transfers",
@@ -178,7 +180,7 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     canvas stays consistent with the balance it's subtracted from -- see
     crud.cashflow_page_data's comment on all_one_time_expenses."""
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_cycle(client, 15, "1000", a)
+    cycle_id = _create_payout_template(client, 15, "1000", a)
     client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_id, "x": "0", "y": "0"})
     client.post(
         "/one-time-expenses",

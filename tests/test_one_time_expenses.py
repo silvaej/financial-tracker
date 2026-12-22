@@ -29,23 +29,23 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int, channel_id: str) -> str:
+def _create_payout_template(client: TestClient, payout_day: int, channel_id: str) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "1000",
             "receiving_channel_id": channel_id,
             "payout_day": str(payout_day),
         },
     )
-    matches = re.findall(r"/cycles/(\d+)", response.text)
+    matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
 
 
 def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -73,7 +73,7 @@ def test_create_and_delete_one_time_expense(client: TestClient) -> None:
 
 def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     for amount in ("0", "-50"):
         response = client.post(
@@ -91,7 +91,7 @@ def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestCli
 
 def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     response = client.post(
         "/one-time-expenses",
@@ -109,9 +109,9 @@ def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient
 def test_update_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     other_channel_id = _create_channel(client, "GCash")
-    client.patch("/cycles/count", data={"cycles_per_month": "2"})
-    cycle_id = _create_cycle(client, 15, channel_id)
-    other_cycle_id = _create_cycle(client, 30, channel_id)
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
+    cycle_id = _create_payout_template(client, 15, channel_id)
+    other_cycle_id = _create_payout_template(client, 30, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -157,7 +157,7 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
         db.close()
 
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     create = client.post(
         "/one-time-expenses",
         data={
@@ -194,9 +194,9 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
+        other_cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
             ),
             other_user_id,
@@ -214,9 +214,9 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         )
 
         my_channel = crud.create_channel(db, schemas.ChannelCreate(name="Mine"), TEST_USER_ID)
-        my_cycle = crud.create_cycle(
+        my_cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 payout_day=30, income_amount=500, receiving_channel_id=my_channel.id
             ),
             TEST_USER_ID,
@@ -256,9 +256,9 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
+        other_cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
             ),
             other_user_id,
@@ -285,7 +285,7 @@ def test_delete_one_time_expense_requires_ownership() -> None:
 
 def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
@@ -323,9 +323,9 @@ def test_clear_all_only_affects_the_acting_user() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
+        other_cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
             ),
             other_user_id,
@@ -356,9 +356,11 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
-        cycle = crud.create_cycle(
+        cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(payout_day=15, income_amount=1000, receiving_channel_id=channel.id),
+            schemas.PayoutTemplateCreate(
+                payout_day=15, income_amount=1000, receiving_channel_id=channel.id
+            ),
             TEST_USER_ID,
         )
         crud.create_one_time_expense(
@@ -381,7 +383,7 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
 
 def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
@@ -398,9 +400,9 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_cycle_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
@@ -412,7 +414,7 @@ def test_delete_cycle_in_use_by_one_time_expense_is_rejected(client: TestClient)
         },
     )
 
-    response = client.delete(f"/cycles/{cycle_id}")
+    response = client.delete(f"/payout-templates/{cycle_id}")
     assert response.status_code == 409
     assert "still used" in response.json()["detail"]
 
@@ -428,7 +430,7 @@ def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClie
     category_id = match.group(1)
 
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
@@ -456,7 +458,7 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
     client: TestClient,
 ) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     empty_page = client.get("/expenses", headers={"HX-Request": "true"})
     assert "disabled" in _clear_all_button(empty_page.text)
@@ -477,7 +479,7 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
 
 def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -506,7 +508,7 @@ def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
 
 def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -532,7 +534,7 @@ def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
 
 def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -550,7 +552,7 @@ def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestCl
 
 def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     response = client.post(
         "/one-time-expenses",
@@ -569,7 +571,7 @@ def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> No
 
 def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     oversized = b"%PDF-1.4\n" + b"\xff" * (5 * 1024 * 1024 + 1)
     response = client.post(
@@ -589,7 +591,7 @@ def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
 
 def test_remove_receipt(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -616,7 +618,7 @@ def test_remove_receipt(client: TestClient) -> None:
 
 def test_upload_receipt_on_update(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
@@ -659,9 +661,9 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
+        other_cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
             ),
             other_user_id,
@@ -690,7 +692,7 @@ def test_one_time_expenses_filter_by_name(client: TestClient) -> None:
     """Regression test for #216: the one-time expenses table had no name
     filter, unlike the recurring expenses table right above it."""
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={

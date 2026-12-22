@@ -43,16 +43,16 @@ def _create_channel(client: TestClient, name: str = "GCash") -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, channel_id: str, payout_day: int = 15) -> str:
+def _create_payout_template(client: TestClient, channel_id: str, payout_day: int = 15) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "1000",
             "receiving_channel_id": channel_id,
             "payout_day": str(payout_day),
         },
     )
-    match = re.search(r'hx-delete="/cycles/(\d+)"', response.text)
+    match = re.search(r'hx-delete="/payout-templates/(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
@@ -120,13 +120,13 @@ def test_root_does_not_redirect_once_all_three_prerequisites_exist(
     _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client)
-    cycle_id = _create_cycle(real_client, channel_id)
+    cycle_id = _create_payout_template(real_client, channel_id)
     real_client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "500",
-            "cycle_id": cycle_id,
+            "payout_template_id": cycle_id,
             "channel_id": channel_id,
         },
     )
@@ -162,7 +162,7 @@ def test_expenses_page_shows_step_2_banner_after_channel_created(
     assert response.status_code == 200
     assert "Step 2 of 3" in response.text
     assert "lands in GCash" in response.text
-    assert "hidden" not in _element_classes(response.text, "add-cycle-row")
+    assert "hidden" not in _element_classes(response.text, "add-payout-template-row")
 
 
 def test_expenses_page_shows_step_3_banner_after_cycle_created(
@@ -172,7 +172,7 @@ def test_expenses_page_shows_step_3_banner_after_cycle_created(
     _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client, "GCash")
-    _create_cycle(real_client, channel_id)
+    _create_payout_template(real_client, channel_id)
 
     response = real_client.get("/expenses")
     assert response.status_code == 200
@@ -188,14 +188,14 @@ def test_creating_first_expense_completes_onboarding(
     _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client, "GCash")
-    cycle_id = _create_cycle(real_client, channel_id)
+    cycle_id = _create_payout_template(real_client, channel_id)
 
     response = real_client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "500",
-            "cycle_id": cycle_id,
+            "payout_template_id": cycle_id,
             "channel_id": channel_id,
         },
     )

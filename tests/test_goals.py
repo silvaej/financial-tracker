@@ -13,12 +13,12 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int) -> str:
+def _create_payout_template(client: TestClient, payout_day: int) -> str:
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "0", "payout_day": str(payout_day)},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
     assert match is not None
     return match.group(1)
 
@@ -134,8 +134,10 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post("/cycles", data={"income_amount": "0", "payout_day": "15"})
-    period_match = re.search(r"/cycles/(\d+)", period_create.text)
+    period_create = client.post(
+        "/payout-templates", data={"income_amount": "0", "payout_day": "15"}
+    )
+    period_match = re.search(r"/payout-templates/(\d+)", period_create.text)
     assert period_match is not None
     cycle_id = period_match.group(1)
 
@@ -167,8 +169,10 @@ def test_remove_goal_placement_returns_it_to_the_toolbox(client: TestClient) -> 
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post("/cycles", data={"income_amount": "0", "payout_day": "15"})
-    period_match = re.search(r"/cycles/(\d+)", period_create.text)
+    period_create = client.post(
+        "/payout-templates", data={"income_amount": "0", "payout_day": "15"}
+    )
+    period_match = re.search(r"/payout-templates/(\d+)", period_create.text)
     assert period_match is not None
     cycle_id = period_match.group(1)
 
@@ -191,7 +195,7 @@ def test_goals_empty_state(client: TestClient) -> None:
 
 def test_goal_progress_percentage_reflects_allocated_over_target(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={
@@ -213,7 +217,7 @@ def test_goal_progress_percentage_reflects_allocated_over_target(client: TestCli
 
 def test_goal_progress_caps_at_100_when_overallocated(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={"name": "Overfunded", "target": "1000", "months": "1", "channel_id": channel_id},
@@ -324,7 +328,7 @@ def test_create_goal_with_seed_allocated_persists_and_renders(client: TestClient
 
 def test_seeded_goal_allocated_combines_with_real_contribution(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={

@@ -24,14 +24,15 @@ class ChannelUpdate(BaseModel):
     current_amount: float = 0
 
 
-class CycleCreate(BaseModel):
-    # 0 is legitimate here -- a brand-new cycle with no income configured yet.
+class PayoutTemplateCreate(BaseModel):
+    # 0 is legitimate here -- a brand-new payout template with no income
+    # configured yet.
     income_amount: float = Field(default=0, ge=0)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
 
 
-class CycleUpdate(BaseModel):
+class PayoutTemplateUpdate(BaseModel):
     income_amount: float = Field(ge=0)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
@@ -50,7 +51,7 @@ class ExpenseCategoryUpdate(BaseModel):
 class ExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
+    payout_template_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
@@ -59,7 +60,7 @@ class ExpenseCreate(BaseModel):
 class ExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
+    payout_template_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
