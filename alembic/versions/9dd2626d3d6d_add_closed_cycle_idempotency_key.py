@@ -1,7 +1,7 @@
 """add closed cycle idempotency key
 
 Revision ID: 9dd2626d3d6d
-Revises: 611719b3f44b
+Revises: d2e71c02da5e
 Create Date: 2026-09-15 00:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = '9dd2626d3d6d'
-down_revision: Union[str, None] = '611719b3f44b'
+down_revision: Union[str, None] = 'd2e71c02da5e'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
