@@ -254,6 +254,44 @@
         </div>
       </div>
     </div>
+    <!--
+      Deliberately separate from confirm-modal above (see #217) -- deleting a
+      user account wipes an entire other person's data, so this needs
+      stronger friction than the one-click hx-confirm pattern every other
+      delete button in the app uses. Lives here (outside #admin-page) rather
+      than in admin_page.html so it survives that page's outerHTML swap on
+      every mutating /admin/* route; the trigger button is matched by class
+      (.js-delete-user-trigger) via event delegation below for the same
+      reason the js-copy-link handler further down is delegated.
+    -->
+    <div id="delete-user-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+      <div class="card w-full max-w-sm mx-4"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="delete-user-modal-title"
+           aria-describedby="delete-user-modal-desc">
+        <p id="delete-user-modal-title"
+           class="text-sm font-semibold text-ink mb-2">Delete user account</p>
+        <p id="delete-user-modal-desc" class="text-sm text-ink mb-3">
+          This permanently deletes <strong id="delete-user-modal-email" class="font-mono"></strong> and every row they own. This can't be undone.
+        </p>
+        <label class="text-[11px] uppercase tracking-wide text-ink-soft font-semibold block mb-1"
+               for="delete-user-modal-input">Type the email above to confirm</label>
+        <input class="field mb-4"
+               id="delete-user-modal-input"
+               type="text"
+               autocomplete="off"
+               spellcheck="false">
+        <div class="flex justify-end gap-2">
+          <button type="button" id="delete-user-modal-cancel" class="btn-secondary">Cancel</button>
+          <button type="button"
+                  id="delete-user-modal-confirm"
+                  class="add-btn bg-rust mt-0"
+                  disabled>Delete account</button>
+        </div>
+      </div>
+    </div>
     <script>
       const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
       window.CURRENCY_SYMBOL = document.querySelector('meta[name="currency-symbol"]').content;
@@ -497,6 +535,58 @@
         if (evt.target === alertModal) closeAlertModal();
       });
 
+      // Separate delete-user-account confirmation (#217) -- see the comment
+      // on #delete-user-modal's markup above for why this isn't just another
+      // hx-confirm. Triggered via delegated click (same reasoning as the
+      // js-copy-link handler below: the button lives inside #admin-page,
+      // which htmx replaces wholesale on every mutating /admin/* route) and
+      // reads the target user's id/email off the trigger's data-* attributes
+      // at open time, rather than baking them into hx-* attributes on the
+      // modal itself.
+      const deleteUserModal = document.getElementById("delete-user-modal");
+      const deleteUserEmailEl = document.getElementById("delete-user-modal-email");
+      const deleteUserInput = document.getElementById("delete-user-modal-input");
+      const deleteUserConfirmBtn = document.getElementById("delete-user-modal-confirm");
+      const deleteUserCancelBtn = document.getElementById("delete-user-modal-cancel");
+      let pendingDeleteUserId = null;
+      let pendingDeleteUserEmail = null;
+
+      function closeDeleteUserModal() {
+        closeModal(deleteUserModal);
+        pendingDeleteUserId = null;
+        pendingDeleteUserEmail = null;
+        deleteUserInput.value = "";
+        deleteUserConfirmBtn.disabled = true;
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const btn = evt.target.closest(".js-delete-user-trigger");
+        if (!btn) return;
+        pendingDeleteUserId = btn.dataset.userId;
+        pendingDeleteUserEmail = btn.dataset.userEmail;
+        deleteUserEmailEl.textContent = pendingDeleteUserEmail;
+        deleteUserInput.value = "";
+        deleteUserConfirmBtn.disabled = true;
+        openModal(deleteUserModal);
+      });
+
+      deleteUserInput.addEventListener("input", () => {
+        deleteUserConfirmBtn.disabled = deleteUserInput.value !== pendingDeleteUserEmail;
+      });
+
+      deleteUserConfirmBtn.addEventListener("click", () => {
+        if (deleteUserConfirmBtn.disabled || !pendingDeleteUserId) return;
+        const userId = pendingDeleteUserId;
+        closeDeleteUserModal();
+        htmx.ajax("POST", `/admin/users/${userId}/delete`, { target: "#admin-page", swap: "outerHTML" });
+      });
+
+      deleteUserCancelBtn.addEventListener("click", closeDeleteUserModal);
+
+      deleteUserModal.addEventListener("click", (evt) => {
+        if (evt.target === deleteUserModal) closeDeleteUserModal();
+      });
+
       document.addEventListener("keydown", (evt) => {
         if (isModalOpen(confirmModal)) {
           if (evt.key === "Escape") closeConfirmModal();
@@ -504,6 +594,9 @@
         } else if (isModalOpen(alertModal)) {
           if (evt.key === "Escape") closeAlertModal();
           else trapModalTab(evt, alertModal);
+        } else if (isModalOpen(deleteUserModal)) {
+          if (evt.key === "Escape") closeDeleteUserModal();
+          else trapModalTab(evt, deleteUserModal);
         }
       });
 
