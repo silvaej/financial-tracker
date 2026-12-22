@@ -23,6 +23,13 @@ def _create_payout_template(client: TestClient, payout_day: int) -> str:
     return match.group(1)
 
 
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
 def _contribute(
     client: TestClient, goal_id: str, channel_id: str, cycle_id: str, amount: str
 ) -> None:
@@ -134,12 +141,8 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post(
-        "/payout-templates", data={"income_amount": "0", "payout_day": "15"}
-    )
-    period_match = re.search(r"/payout-templates/(\d+)", period_create.text)
-    assert period_match is not None
-    cycle_id = period_match.group(1)
+    client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     before = client.get("/cashflow")
     assert f'data-position-url="/goals/{goal_id}/placement"' not in before.text
@@ -147,7 +150,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     place = client.post(
         f"/goals/{goal_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
     assert place.status_code == 200
     assert 'data-x="10.0"' in place.text
@@ -155,7 +158,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     reposition = client.patch(
         f"/goals/{goal_id}/placement",
-        json={"cycle_id": int(cycle_id), "x": 55.0, "y": 66.0},
+        json={"cash_flow_month_id": int(cash_flow_month_id), "x": 55.0, "y": 66.0},
     )
     assert reposition.status_code == 204
 
@@ -169,19 +172,15 @@ def test_remove_goal_placement_returns_it_to_the_toolbox(client: TestClient) -> 
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post(
-        "/payout-templates", data={"income_amount": "0", "payout_day": "15"}
-    )
-    period_match = re.search(r"/payout-templates/(\d+)", period_create.text)
-    assert period_match is not None
-    cycle_id = period_match.group(1)
+    client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     client.post(
         f"/goals/{goal_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
 
-    removed = client.delete(f"/goals/{goal_id}/placement?cycle_id={cycle_id}")
+    removed = client.delete(f"/goals/{goal_id}/placement?cash_flow_month_id={cash_flow_month_id}")
     assert removed.status_code == 200
     assert f'data-position-url="/goals/{goal_id}/placement"' not in removed.text
     assert "Trip Fund" in removed.text

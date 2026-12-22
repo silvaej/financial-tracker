@@ -10,16 +10,18 @@ from app.templating import templates
 router = APIRouter(prefix="/transfers", tags=["transfers"])
 
 
-def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
+def _render_page(
+    request: Request, db: Session, user_id: int, year: int | None = None, month: int | None = None
+) -> HTMLResponse:
     return templates.TemplateResponse(
-        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, user_id)
+        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, user_id, year, month)
     )
 
 
 @router.post("")
 def create_transfer(
     request: Request,
-    cycle_id: int = Form(...),
+    cash_flow_month_id: int = Form(...),
     from_channel_id: int = Form(...),
     to_channel_id: int = Form(...),
     amount: float = Form(...),
@@ -30,7 +32,7 @@ def create_transfer(
         crud.create_transfer(
             db,
             schemas.TransferCreate(
-                cycle_id=cycle_id,
+                cash_flow_month_id=cash_flow_month_id,
                 from_channel_id=from_channel_id,
                 to_channel_id=to_channel_id,
                 amount=amount,
@@ -39,7 +41,10 @@ def create_transfer(
         )
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_page(request, db, current_user.id)
+    cash_flow_month = db.get(models.CashFlowMonth, cash_flow_month_id)
+    year = cash_flow_month.year if cash_flow_month is not None else None
+    month = cash_flow_month.month if cash_flow_month is not None else None
+    return _render_page(request, db, current_user.id, year, month)
 
 
 @router.patch("/{transfer_id}")

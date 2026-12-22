@@ -35,18 +35,25 @@ def _create_goal(client: TestClient, name: str, target: str) -> str:
     return match.group(1)
 
 
-def _place_channel(client: TestClient, cycle_id: str, channel_id: str) -> None:
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
+def _place_channel(client: TestClient, cash_flow_month_id: str, channel_id: str) -> None:
     response = client.post(
         f"/channels/{channel_id}/placement",
-        data={"cycle_id": cycle_id, "x": "0", "y": "0"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
     )
     assert response.status_code == 200
 
 
-def _place_goal(client: TestClient, cycle_id: str, goal_id: str) -> None:
+def _place_goal(client: TestClient, cash_flow_month_id: str, goal_id: str) -> None:
     response = client.post(
         f"/goals/{goal_id}/placement",
-        data={"cycle_id": cycle_id, "x": "200", "y": "0"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "200", "y": "0"},
     )
     assert response.status_code == 200
 
@@ -93,8 +100,9 @@ def test_update_goal_contribution_rejects_zero_or_negative_amount(client: TestCl
     channel_id = _create_channel(client, "Savings")
     cycle_id = _create_payout_template(client, 15)
     goal_id = _create_goal(client, "Emergency Fund", "1000")
-    _place_channel(client, cycle_id, channel_id)
-    _place_goal(client, cycle_id, goal_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, channel_id)
+    _place_goal(client, cash_flow_month_id, goal_id)
 
     create = client.post(
         "/goal-contributions",
@@ -117,8 +125,9 @@ def test_update_goal_contribution_recomputes_allocated(client: TestClient) -> No
     channel_id = _create_channel(client, "Savings")
     cycle_id = _create_payout_template(client, 15)
     goal_id = _create_goal(client, "Emergency Fund", "1000")
-    _place_channel(client, cycle_id, channel_id)
-    _place_goal(client, cycle_id, goal_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, channel_id)
+    _place_goal(client, cash_flow_month_id, goal_id)
 
     create = client.post(
         "/goal-contributions",
@@ -143,8 +152,9 @@ def test_delete_goal_contribution_recomputes_allocated(client: TestClient) -> No
     channel_id = _create_channel(client, "Savings")
     cycle_id = _create_payout_template(client, 15)
     goal_id = _create_goal(client, "Emergency Fund", "1000")
-    _place_channel(client, cycle_id, channel_id)
-    _place_goal(client, cycle_id, goal_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    _place_channel(client, cash_flow_month_id, channel_id)
+    _place_goal(client, cash_flow_month_id, goal_id)
 
     create = client.post(
         "/goal-contributions",

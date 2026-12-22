@@ -67,7 +67,6 @@ class ExpenseUpdate(BaseModel):
 class OneTimeExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     date: date
@@ -76,14 +75,13 @@ class OneTimeExpenseCreate(BaseModel):
 class OneTimeExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     date: date
 
 
 class TransferCreate(BaseModel):
-    cycle_id: int
+    cash_flow_month_id: int
     from_channel_id: int
     to_channel_id: int
     amount: float = Field(gt=0)
@@ -140,7 +138,7 @@ class GoalContributionUpdate(BaseModel):
 
 
 class PlacementUpdate(BaseModel):
-    cycle_id: int
+    cash_flow_month_id: int
     x: float
     y: float
 

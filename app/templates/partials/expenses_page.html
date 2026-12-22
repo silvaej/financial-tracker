@@ -852,7 +852,7 @@
       </table>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not payout_templates else '' }}">
+  <div class="section{{ ' opacity-50 pointer-events-none' if not channels else '' }}">
     <div class="section-title">
       <span>One-time expenses<span class="pill">{{ one_time_expenses|length }} items</span></span>
       <div class="flex items-center gap-2 flex-wrap">
@@ -955,17 +955,6 @@
               </td>
               <td class="led-inline led-inline-2" data-label="Month">
                 <span class="view-one-time-expense-{{ expense.id }}">{{ month_label(expense.cash_flow_month.year, expense.cash_flow_month.month) }}</span>
-                <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
-                  <select class="field"
-                          name="cycle_id"
-                          form="one-time-expense-edit-form-{{ expense.id }}"
-                          aria-label="Cycle"
-                          required>
-                    {% for payout_template in payout_templates %}
-                      <option value="{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-one-time-expense-{{ expense.id }}">{{ macros.channel_label(expense.channel) }}</span>
@@ -1068,7 +1057,7 @@
               <button type="button"
                       id="add-one-time-expense-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed"
-                      {{ "disabled" if not channels or not payout_templates }}
+                      {{ "disabled" if not channels }}
                       onclick="toggleAddRow('add-one-time-expense-row', this)">+ Add
               </button>
             </td>
@@ -1091,17 +1080,11 @@
                        aria-label="Receipt">
               </div>
             </td>
-            <td class="led-inline led-inline-2" data-label="Payout">
-              <select class="field"
-                      name="cycle_id"
-                      form="add-one-time-expense-form"
-                      aria-label="Cycle"
-                      required>
-                {% for payout_template in payout_templates %}
-                  <option value="{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</option>
-                {% endfor %}
-              </select>
-            </td>
+            <!-- No "Month" input here -- it's derived entirely from the Date
+                 field below once submitted (see crud.create_one_time_expense),
+                 so this empty cell is just a placeholder to keep this row's
+                 columns aligned with the Month-column data rows above. -->
+            <td class="led-inline led-inline-2" data-label="Month"></td>
             <td class="led-inline led-inline-2" data-label="Channel">
               <select class="field"
                       name="channel_id"

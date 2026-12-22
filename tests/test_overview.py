@@ -321,7 +321,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     """A one-time expense contributes to the pie chart the same as a
     recurring one, combined into the same category bucket."""
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, 15, "32000", channel_id)
+    _create_payout_template(client, 15, "32000", channel_id)
     category_id = _create_category(client, "Repairs", "#2f56e8")
 
     client.post(
@@ -337,7 +337,6 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
         data={
             "name": "Aircon Repair",
             "amount": "2000",
-            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "category_id": category_id,
             "date": "2026-09-10",
@@ -356,14 +355,13 @@ def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestCli
     """Regression check: the pie chart shouldn't require a recurring expense
     to exist -- a one-time expense alone is enough to chart."""
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, 15, "32000", channel_id)
+    _create_payout_template(client, 15, "32000", channel_id)
 
     client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -442,9 +440,6 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
-        payout_template = crud.create_payout_template(
-            db, schemas.PayoutTemplateCreate(payout_day=15), TEST_USER_ID
-        )
         category = crud.create_expense_category(
             db, schemas.ExpenseCategoryCreate(name="Repairs", color="#2f56e8"), TEST_USER_ID
         )
@@ -463,7 +458,6 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
             schemas.OneTimeExpenseCreate(
                 name="Aircon Repair",
                 amount=1000,
-                cycle_id=payout_template.id,
                 channel_id=channel.id,
                 category_id=category.id,
                 date=date(2026, 9, 10),
@@ -492,7 +486,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     most recent CashFlowMonth."""
     today = datetime.now(UTC).date()
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, today.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -508,7 +502,6 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "date": today.isoformat(),
         },
@@ -528,7 +521,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     # most recent one) -- day 1 of the current month is always <= today.
     today = datetime.now(UTC).date()
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, today.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -544,7 +537,6 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
         data={
             "name": "Due soonest",
             "amount": "300",
-            "cycle_id": payout_template_id,
             "channel_id": channel_id,
             "date": today.replace(day=1).isoformat(),
         },

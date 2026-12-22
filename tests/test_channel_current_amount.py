@@ -23,6 +23,13 @@ def _create_payout_template(client: TestClient, income: str, channel_id: str) ->
     return matches[-1]
 
 
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
 def test_current_amount_defaults_to_zero_and_renders(client: TestClient) -> None:
     response = client.get("/expenses")
     assert response.status_code == 200
@@ -54,11 +61,13 @@ def test_current_amount_seeds_carry_in_for_first_period(client: TestClient) -> N
         f"/channels/{channel_id}",
         data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
     )
-    cycle_id = _create_payout_template(client, "1000", channel_id)
+    _create_payout_template(client, "1000", channel_id)
+    cash_flow_month_id = _cash_flow_month_id(client)
     # Balance text only renders for a channel placed on the canvas -- the
     # toolbox items (unplaced channels) don't show it.
     client.post(
-        f"/channels/{channel_id}/placement", data={"cycle_id": cycle_id, "x": "0", "y": "0"}
+        f"/channels/{channel_id}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
     )
 
     live = client.get("/cashflow")

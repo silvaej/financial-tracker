@@ -740,6 +740,20 @@
     display: flex;
   }
 
+  /* Cash Flow's month-nav header (#240 phase 5b). Prev/next reuse .icon-btn
+     as-is, and the "This month"/"Jump to today" indicator reuses .pill
+     directly in the template (see partials/cashflow_page.html) -- only this
+     row's own flex layout has no existing equivalent to reuse. */
+  .month-nav {
+    @apply flex items-center justify-between gap-3 flex-wrap bg-card border border-line rounded-lg px-3.5 py-2.5 mb-5;
+  }
+  .month-nav-controls {
+    @apply flex items-center gap-1;
+  }
+  .month-nav-label {
+    @apply font-serif font-semibold text-[15px] min-w-[9ch] text-center;
+  }
+
   .toolbox {
     @apply flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-lg border border-dashed border-line bg-paper-dim/40;
   }
