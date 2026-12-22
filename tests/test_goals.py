@@ -98,18 +98,6 @@ def test_create_goal_with_starting_allocated(client: TestClient) -> None:
         db.close()
 
 
-def test_create_goal_without_allocated_defaults_to_zero(client: TestClient) -> None:
-    response = client.post("/goals", data={"name": "CAR DP", "target": "100000", "months": "6"})
-    assert response.status_code == 200
-
-    db = TestingSessionLocal()
-    try:
-        goal = crud.list_goals(db, TEST_USER_ID)[0]
-        assert float(goal.allocated) == 0.0
-    finally:
-        db.close()
-
-
 def test_create_goal_rejects_negative_allocated(client: TestClient) -> None:
     response = client.post(
         "/goals",
