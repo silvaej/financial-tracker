@@ -63,7 +63,6 @@ def test_close_cycle_creates_a_dated_snapshot(client: TestClient) -> None:
         data={
             "name": "Rent",
             "amount": "100",
-            "payout_template_id": cycle_id,
             "channel_id": a,
         },
     )

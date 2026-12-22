@@ -41,7 +41,6 @@ def create_expense(
     request: Request,
     name: str = Form(...),
     amount: float = Form(...),
-    payout_template_id: int = Form(...),
     channel_id: int = Form(...),
     category_id: str = Form(""),
     due_day: str = Form(""),
@@ -54,7 +53,6 @@ def create_expense(
             schemas.ExpenseCreate(
                 name=name,
                 amount=amount,
-                payout_template_id=payout_template_id,
                 channel_id=channel_id,
                 category_id=parse_optional_id(category_id),
                 due_day=_parse_due_day(due_day),
@@ -72,7 +70,6 @@ def update_expense(
     expense_id: int,
     name: str = Form(...),
     amount: float = Form(...),
-    payout_template_id: int = Form(...),
     channel_id: int = Form(...),
     category_id: str = Form(""),
     due_day: str = Form(""),
@@ -86,7 +83,6 @@ def update_expense(
             schemas.ExpenseUpdate(
                 name=name,
                 amount=amount,
-                payout_template_id=payout_template_id,
                 channel_id=channel_id,
                 category_id=parse_optional_id(category_id),
                 due_day=_parse_due_day(due_day),

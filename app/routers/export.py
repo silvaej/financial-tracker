@@ -74,11 +74,8 @@ def export_expenses(
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
     expenses = crud.list_expenses(db, current_user.id)
-    rows = [
-        [e.name, e.amount, crud.ordinal_label(e.payout_template.payout_day), e.channel.name]
-        for e in expenses
-    ]
-    return _csv_response(rows, ["Name", "Amount", "Cycle", "Channel"], "expenses.csv")
+    rows = [[e.name, e.amount, e.channel.name] for e in expenses]
+    return _csv_response(rows, ["Name", "Amount", "Channel"], "expenses.csv")
 
 
 @router.get("/one-time-expenses.csv")

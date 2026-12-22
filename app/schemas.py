@@ -51,7 +51,6 @@ class ExpenseCategoryUpdate(BaseModel):
 class ExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    payout_template_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
@@ -60,7 +59,6 @@ class ExpenseCreate(BaseModel):
 class ExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    payout_template_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)

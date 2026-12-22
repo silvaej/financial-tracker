@@ -76,9 +76,7 @@ def test_admin_expense_count_includes_one_time_expenses(
     )
     crud.create_expense(
         db,
-        schemas.ExpenseCreate(
-            name="Rent", amount=100, payout_template_id=cycle.id, channel_id=channel.id
-        ),
+        schemas.ExpenseCreate(name="Rent", amount=100, channel_id=channel.id),
         TEST_USER_ID,
     )
     crud.create_one_time_expense(

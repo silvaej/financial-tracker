@@ -120,13 +120,12 @@ def test_root_does_not_redirect_once_all_three_prerequisites_exist(
     _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client)
-    cycle_id = _create_payout_template(real_client, channel_id)
+    _create_payout_template(real_client, channel_id)
     real_client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "500",
-            "payout_template_id": cycle_id,
             "channel_id": channel_id,
         },
     )
@@ -188,14 +187,13 @@ def test_creating_first_expense_completes_onboarding(
     _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client, "GCash")
-    cycle_id = _create_payout_template(real_client, channel_id)
+    _create_payout_template(real_client, channel_id)
 
     response = real_client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "500",
-            "payout_template_id": cycle_id,
             "channel_id": channel_id,
         },
     )

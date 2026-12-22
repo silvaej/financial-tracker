@@ -628,7 +628,6 @@
       <table class="led">
         <colgroup>
           <col class="min-w-28">
-          <col class="w-24">
           <col class="w-36">
           <col class="w-36">
           <col class="w-16">
@@ -639,7 +638,6 @@
         <thead>
           <tr>
             <th>Name</th>
-            <th>Payout</th>
             <th>Channel</th>
             <th>Category</th>
             <th>Due</th>
@@ -669,22 +667,6 @@
                          value="{{ expense.name }}"
                          required>
                 </form>
-              </td>
-              <td class="led-inline led-inline-2" data-label="Payout">
-                <span class="view-expense-{{ expense.id }}">{{ ordinal_label(expense.payout_template.payout_day) }}</span>
-                <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
-                  <select class="field"
-                          name="payout_template_id"
-                          form="expense-edit-form-{{ expense.id }}"
-                          aria-label="Payout template"
-                          required>
-                    {% for payout_template in payout_templates %}
-                      <option value="{{ payout_template.id }}"
-                              {{ "selected" if payout_template.id == expense.payout_template_id else "" }}>{{ ordinal_label(payout_template.payout_day) }}
-                      </option>
-                    {% endfor %}
-                  </select>
-                </div>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-expense-{{ expense.id }}">{{ macros.channel_label(expense.channel) }}</span>
@@ -799,10 +781,10 @@
               </td>
             </tr>
           {% else %}
-            {{ macros.empty_row(8, 'expenses') }}
+            {{ macros.empty_row(7, 'expenses') }}
           {% endfor %}
           <tr class="tr-add-btn">
-            <td colspan="8">
+            <td colspan="7">
               <button type="button"
                       id="add-expense-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed{{ ' hidden' if onboarding_step == 3 else '' }}"
@@ -821,20 +803,6 @@
                      placeholder="Expense name"
                      aria-label="Expense name"
                      required>
-            </td>
-            <td class="led-inline led-inline-2" data-label="Payout">
-              <select class="field"
-                      name="payout_template_id"
-                      form="add-expense-form"
-                      aria-label="Payout template"
-                      required>
-                {% for payout_template in payout_templates %}
-                  <option value="{{ payout_template.id }}"
-                          {{ "selected" if onboarding_step == 3 and onboarding_latest_payout_template and payout_template.id == onboarding_latest_payout_template.id else "" }}>
-                    {{ ordinal_label(payout_template.payout_day) }}
-                  </option>
-                {% endfor %}
-              </select>
             </td>
             <td class="led-inline led-inline-2" data-label="Channel">
               <select class="field"

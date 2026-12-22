@@ -210,9 +210,6 @@ class Expense(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    payout_template_id: Mapped[int] = mapped_column(
-        ForeignKey("payout_templates.id"), nullable=False
-    )
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("expense_categories.id"), nullable=True
@@ -230,7 +227,6 @@ class Expense(Base):
     # channel/amount/history the way deleting it would. See issue #86.
     active: Mapped[bool] = mapped_column(default=True)
 
-    payout_template: Mapped[PayoutTemplate] = relationship()
     channel: Mapped[Channel] = relationship()
     category: Mapped[ExpenseCategory | None] = relationship()
 

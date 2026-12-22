@@ -217,7 +217,10 @@ def test_delete_empty_payout_template_succeeds(client: TestClient) -> None:
     assert f'/cycles/{payout_template_id}/history"' not in response.text
 
 
-def test_delete_payout_template_in_use_by_expense_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_with_expense_in_use_succeeds(client: TestClient) -> None:
+    """Regression guard for #240 phase 4: Expense no longer ties to a
+    PayoutTemplate at all, so a recurring expense must never block deleting
+    one -- this is the inverse of the old (now-removed) in-use rejection."""
     channel_id = _create_channel(client, "BPI")
     create = client.post(
         "/payout-templates",
@@ -229,17 +232,12 @@ def test_delete_payout_template_in_use_by_expense_is_rejected(client: TestClient
 
     client.post(
         "/expenses",
-        data={
-            "name": "Rent",
-            "amount": "5000",
-            "payout_template_id": payout_template_id,
-            "channel_id": channel_id,
-        },
+        data={"name": "Rent", "amount": "5000", "channel_id": channel_id},
     )
 
     response = client.delete(f"/payout-templates/{payout_template_id}")
-    assert response.status_code == 409
-    assert "still used" in response.json()["detail"]
+    assert response.status_code == 200
+    assert f'id="edit-payout-template-form-{payout_template_id}"' not in response.text
 
 
 def test_delete_payout_template_with_closed_cycle_history_is_rejected(client: TestClient) -> None:
