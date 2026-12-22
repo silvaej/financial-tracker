@@ -81,6 +81,13 @@ class CycleCapExceededError(Exception):
     User.cycles_per_month (see issue #191)."""
 
 
+class CycleDuplicatePayoutDayError(Exception):
+    """Raised when creating/editing a cycle would leave two of the user's
+    cycles sharing the same payout_day -- see issue #212. Checked explicitly
+    before the write so this surfaces as a normal validation error instead
+    of the DB's own UniqueConstraint violation (an unhandled 500)."""
+
+
 class OwnershipError(Exception):
     """Raised when a referenced row doesn't belong to the acting user."""
 
@@ -104,6 +111,18 @@ def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) 
     if row is not None:
         db.delete(row)
         db.commit()
+
+
+def _filter_by_name(items: list[Any], q: str | None) -> list[Any]:
+    """In-Python name search for lists that can't be filtered at the query
+    level because the same unfiltered result also feeds <select> dropdowns
+    elsewhere on the same page (see expenses_page_data's channels/
+    expense_categories) -- everywhere else, filtering happens via .ilike()
+    in the list_*() query itself instead (e.g. list_expenses, see #216)."""
+    if not q:
+        return items
+    needle = q.lower()
+    return [item for item in items if needle in item.name.lower()]
 
 
 # --- Users --------------------------------------------------------------------
@@ -582,10 +601,35 @@ def ordinal_label(day: int) -> str:
     return f"{day}{suffix}"
 
 
+def _require_unique_payout_day(
+    db: Session, user_id: int | None, payout_day: int, exclude_cycle_id: int | None
+) -> None:
+    stmt = select(models.Cycle.id).where(
+        models.Cycle.user_id == user_id, models.Cycle.payout_day == payout_day
+    )
+    if exclude_cycle_id is not None:
+        stmt = stmt.where(models.Cycle.id != exclude_cycle_id)
+    if db.scalar(stmt) is not None:
+        raise CycleDuplicatePayoutDayError(
+            f"You already have a cycle on the {ordinal_label(payout_day)} -- "
+            "each cycle needs its own day."
+        )
+
+
 def create_cycle(db: Session, data: schemas.CycleCreate, user_id: int | None) -> models.Cycle:
     _require_owned(db, models.Channel, data.receiving_channel_id, user_id, "Receiving channel")
+    _require_unique_payout_day(db, user_id, data.payout_day, exclude_cycle_id=None)
     # Orphaned rows (user_id=None, e.g. app/seed.py) aren't capped -- there's
     # no User row to read a limit from, and seeding isn't a real user flow.
+    #
+    # This check-then-insert has a benign TOCTOU race (see issue #212): two
+    # near-simultaneous requests can both read the same pre-insert count and
+    # both pass, landing one cycle over cycles_per_month. Not backed by a DB
+    # constraint (unlike payout_day's uniqueness above) since the cap is a
+    # soft, user-adjustable preference rather than a real invariant -- the
+    # worst case is a harmless one-cycle overshoot the user can immediately
+    # see and fix, not corrupted data, so a full fix (locking read, or a
+    # DB-level check) isn't worth the complexity here.
     if user_id is not None:
         user = get_user(db, user_id)
         cycles_per_month = user.cycles_per_month if user is not None else 1
@@ -613,6 +657,7 @@ def update_cycle(
     _require_owned(db, models.Channel, data.receiving_channel_id, user_id, "Receiving channel")
     cycle = _owned(db, models.Cycle, cycle_id, user_id)
     if cycle is not None:
+        _require_unique_payout_day(db, user_id, data.payout_day, exclude_cycle_id=cycle_id)
         cycle.income_amount = data.income_amount
         cycle.receiving_channel_id = data.receiving_channel_id
         cycle.payout_day = data.payout_day
@@ -625,6 +670,18 @@ def delete_cycle(db: Session, cycle_id: int, user_id: int) -> None:
     cycle = _owned(db, models.Cycle, cycle_id, user_id)
     if cycle is None:
         return
+
+    # Checked separately from the "still in use" case below: closing a cycle
+    # is deliberately permanent (see ClosedCycle's docstring) -- there's no
+    # route that deletes a ClosedCycle -- so a cycle with any closed-cycle
+    # history can never become deletable, not just "not yet". Without this
+    # check, deleting one hits an unhandled IntegrityError instead, since
+    # ClosedCycle.cycle_id is a NOT NULL FK with no cascade.
+    if db.query(models.ClosedCycle).filter_by(cycle_id=cycle_id, user_id=user_id).first():
+        raise CycleInUseError(
+            "This cycle has closed-cycle history and can't be deleted -- "
+            "closing a cycle is permanent."
+        )
 
     in_use = (
         db.query(models.Expense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
@@ -831,6 +888,34 @@ def clear_one_time_expenses(db: Session, user_id: int) -> None:
     db.commit()
 
 
+def get_one_time_expense_receipt(
+    db: Session, expense_id: int, user_id: int
+) -> models.OneTimeExpense | None:
+    return _owned(db, models.OneTimeExpense, expense_id, user_id)
+
+
+def set_one_time_expense_receipt(
+    db: Session, expense_id: int, data: bytes, mimetype: str, user_id: int
+) -> models.OneTimeExpense | None:
+    expense = _owned(db, models.OneTimeExpense, expense_id, user_id)
+    if expense is not None:
+        expense.receipt_data = data
+        expense.receipt_mimetype = mimetype
+        db.commit()
+    return expense
+
+
+def clear_one_time_expense_receipt(
+    db: Session, expense_id: int, user_id: int
+) -> models.OneTimeExpense | None:
+    expense = _owned(db, models.OneTimeExpense, expense_id, user_id)
+    if expense is not None:
+        expense.receipt_data = None
+        expense.receipt_mimetype = None
+        db.commit()
+    return expense
+
+
 # --- Transfers ------------------------------------------------------------------
 
 
@@ -906,7 +991,7 @@ def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) ->
     )
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
-        goal.allocated = total
+        goal.allocated = goal.starting_allocated + total
         db.commit()
 
 
@@ -1348,7 +1433,10 @@ def list_closed_cycle_balances(
 
 
 def _live_cycle_balances(
-    db: Session, cycle: models.Cycle, user_id: int
+    db: Session,
+    cycle: models.Cycle,
+    user_id: int,
+    net_by_channel_id: dict[int, float] | None = None,
 ) -> list[models.ClosedCycleBalance]:
     """The live template's current per-channel breakdown, in the exact shape
     a ClosedCycle's balances would be -- shared by close_cycle (persisted)
@@ -1358,14 +1446,20 @@ def _live_cycle_balances(
     carry-in from prior cycles (the real running balance, same as
     channel_balances() everywhere else in the app); income/transfers_net/
     expenses_total describe only this cycle's own activity, and generally
-    won't sum to `net` on their own -- see ClosedCycleBalance's docstring."""
+    won't sum to `net` on their own -- see ClosedCycleBalance's docstring.
+
+    `net_by_channel_id` lets a caller that already has an `_all_channel_balances`
+    result (e.g. close_cycle) pass its per-channel net through instead of
+    triggering a second full balance-chain computation -- see that
+    function's docstring for why calling it twice per request is wasteful."""
     channels = list_channels(db, user_id)
     transfers = list_transfers(db, cycle.id, user_id)
     expenses: list[models.Expense | models.OneTimeExpense] = [
         e for e in list_expenses(db, user_id) if e.cycle_id == cycle.id and e.active
     ]
     expenses += [e for e in list_one_time_expenses(db, user_id) if e.cycle_id == cycle.id]
-    net_by_channel_id = {c.id: net for c, net in channel_balances(db, cycle.id, user_id)}
+    if net_by_channel_id is None:
+        net_by_channel_id = {c.id: net for c, net in channel_balances(db, cycle.id, user_id)}
 
     balances = []
     for channel in channels:
@@ -1390,7 +1484,9 @@ def _live_cycle_balances(
     return balances
 
 
-def close_cycle(db: Session, cycle_id: int, user_id: int) -> models.ClosedCycle:
+def close_cycle(
+    db: Session, cycle_id: int, user_id: int, request_id: str | None = None
+) -> models.ClosedCycle:
     """Snapshot the given cycle's current channel balances into a new dated
     ClosedCycle -- explicit, user-triggered only (no auto-snapshot on some
     inferred date, since Cycle has no real calendar anchor). The live
@@ -1403,17 +1499,43 @@ def close_cycle(db: Session, cycle_id: int, user_id: int) -> models.ClosedCycle:
     balance, see issue #162) by this cycle's own delta (net - carry_in), not
     the full carried net -- Cycle is a reused recurring template, not a
     dated one-off, so crediting the full net would double-count a channel's
-    already-counted carry-in on every subsequent close."""
+    already-counted carry-in on every subsequent close.
+
+    `request_id` is an idempotency key, not a business concept -- see issue
+    #211: without one, a double-click or a dropped-response retry re-ran the
+    whole snapshot-and-credit sequence a second time, permanently
+    double-applying that delta to every affected channel's current_amount
+    with no undo. `closed_cycle_history_page_data` mints a fresh one on
+    every page render, so a genuine subsequent close (a real repeat close
+    next month, which this function must still allow -- see above) always
+    carries a different key and is never affected; only a second submission
+    of the exact same still-rendered form is deduped, returning the
+    existing ClosedCycle instead of creating another one. Time-based
+    debouncing was considered and rejected: it can't tell a rapid *repeat*
+    close (a legitimate, supported use of this function) from a duplicate
+    of the same click without an arbitrary window that would eventually
+    block a real one."""
     cycle = _owned(db, models.Cycle, cycle_id, user_id)
     if cycle is None:
         raise OwnershipError("Cycle not found.")
 
-    live_balances = _live_cycle_balances(db, cycle, user_id)
+    if request_id:
+        duplicate = db.scalar(
+            select(models.ClosedCycle).where(
+                models.ClosedCycle.cycle_id == cycle_id,
+                models.ClosedCycle.user_id == user_id,
+                models.ClosedCycle.idempotency_key == request_id,
+            )
+        )
+        if duplicate is not None:
+            return duplicate
 
     channels = list_channels(db, user_id)
     carry_in_by_cycle, balances_by_cycle = _all_channel_balances(db, user_id)
     carry_in = carry_in_by_cycle.get(cycle_id, {})
     net_by_channel_id = {c.id: net for c, net in balances_by_cycle.get(cycle_id, [])}
+
+    live_balances = _live_cycle_balances(db, cycle, user_id, net_by_channel_id=net_by_channel_id)
 
     closed_cycle = models.ClosedCycle(
         user_id=user_id,
@@ -1421,6 +1543,7 @@ def close_cycle(db: Session, cycle_id: int, user_id: int) -> models.ClosedCycle:
         payout_day=cycle.payout_day,
         income_amount=cycle.income_amount,
         receiving_channel_name=(cycle.receiving_channel.name if cycle.receiving_channel else None),
+        idempotency_key=request_id or None,
     )
     db.add(closed_cycle)
     db.flush()  # assigns closed_cycle.id, needed for the balance rows below
@@ -1463,6 +1586,11 @@ def closed_cycle_history_page_data(
         "closed_cycles": closed_cycles,
         "selected_cycle": selected_cycle,
         "balances": balances,
+        # A fresh idempotency key each time this page (or its htmx fragment)
+        # renders -- see crud.close_cycle's docstring (issue #211). Only
+        # meaningful on the live-template view (where the "Close this cycle"
+        # form actually renders), but cheap enough to always include.
+        "close_cycle_request_id": secrets.token_urlsafe(16),
     }
 
 
@@ -1501,10 +1629,11 @@ def delete_asset(db: Session, asset_id: int, user_id: int) -> None:
     _delete_owned(db, models.Asset, asset_id, user_id)
 
 
-def assets_page_data(db: Session, user_id: int) -> dict:
+def assets_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
     assets = list_assets(db, user_id)
     return {
-        "assets": assets,
+        "assets": _filter_by_name(assets, q),
+        "q": q or "",
         "total_assets": sum(float(a.amount) for a in assets),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "assets", is_empty=not assets),
@@ -1521,7 +1650,13 @@ def list_goals(db: Session, user_id: int | None) -> list[models.Goal]:
 
 def create_goal(db: Session, data: schemas.GoalCreate, user_id: int | None) -> models.Goal:
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
-    goal = models.Goal(**data.model_dump(), user_id=user_id)
+    payload = data.model_dump()
+    seed = payload.pop("allocated")
+    # starting_allocated is the permanent seed; allocated is set to the same
+    # value up front since no GoalContribution exists yet to trigger
+    # _recompute_goal_allocated -- a freshly created goal should show its
+    # seed immediately rather than 0 until some future recompute.
+    goal = models.Goal(**payload, starting_allocated=seed, allocated=seed, user_id=user_id)
     db.add(goal)
     db.commit()
     db.refresh(goal)
@@ -1614,7 +1749,7 @@ def goal_payout_amount(goal: models.Goal, cycle_count: int) -> float:
     return per_payout
 
 
-def goals_page_data(db: Session, user_id: int) -> dict:
+def goals_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
     cycle_count = len(list_cycles(db, user_id))
     goals = list_goals(db, user_id)
     return {
@@ -1624,8 +1759,10 @@ def goals_page_data(db: Session, user_id: int) -> dict:
                 **goal_progress(g),
                 "per_payout": goal_payout_amount(g, cycle_count),
             }
-            for g in goals
+            for g in _filter_by_name(goals, q)
         ],
+        "goals_total": len(goals),
+        "q": q or "",
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "goals", is_empty=not goals),
     }
@@ -1679,10 +1816,12 @@ def credit_utilization(credit_line: models.CreditLine) -> dict:
     return {"pct": pct, "level": level}
 
 
-def credit_page_data(db: Session, user_id: int) -> dict:
+def credit_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
     lines = list_credit_lines(db, user_id)
     return {
-        "credit_lines": [{"line": c, **credit_utilization(c)} for c in lines],
+        "credit_lines": [{"line": c, **credit_utilization(c)} for c in _filter_by_name(lines, q)],
+        "credit_lines_total": len(lines),
+        "q": q or "",
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "credit", is_empty=not lines),
     }
@@ -1697,6 +1836,19 @@ def next_cycle(db: Session, user_id: int) -> models.Cycle | None:
     ordering used everywhere else cycles are listed."""
     cycles = list_cycles(db, user_id)
     return cycles[0] if cycles else None
+
+
+class UpcomingExpenseEntry(NamedTuple):
+    """A normalized row for Overview's "Upcoming" widget -- see issue #213.
+    Built from both a recurring Expense (due_day as-is) and a OneTimeExpense
+    tagged to the same cycle (its calendar date's day-of-month standing in
+    for due_day), so the template renders one shape regardless of which
+    kind of expense a row came from."""
+
+    name: str
+    channel: models.Channel
+    due_day: int | None
+    amount: float
 
 
 class ExpenseCategoryBreakdownEntry(NamedTuple):
@@ -1771,18 +1923,23 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     total_assets = sum(float(a.amount) for a in assets)
     total_liabilities = sum(float(c.used) for c in credit_lines)
     cycle = next_cycle(db, user_id)
-    upcoming_expenses = (
-        sorted(
-            (
-                e
-                for e in list_expenses(db, user_id)
-                if e.cycle_id == cycle.id and e.active and not e.paid
-            ),
-            key=lambda e: (e.due_day is None, e.due_day),
-        )
-        if cycle is not None
-        else []
-    )
+    upcoming_expenses: list[UpcomingExpenseEntry] = []
+    if cycle is not None:
+        upcoming_expenses = [
+            UpcomingExpenseEntry(e.name, e.channel, e.due_day, float(e.amount))
+            for e in list_expenses(db, user_id)
+            if e.cycle_id == cycle.id and e.active and not e.paid
+        ]
+        # OneTimeExpense has no due_day/paid/active concept (see its own
+        # docstring) -- every one tagged to this cycle counts as "coming up"
+        # until it's deleted, and its calendar date's day-of-month fills the
+        # same "Due" column a recurring expense's due_day would.
+        upcoming_expenses += [
+            UpcomingExpenseEntry(e.name, e.channel, e.date.day, float(e.amount))
+            for e in list_one_time_expenses(db, user_id)
+            if e.cycle_id == cycle.id
+        ]
+        upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
     return {
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
@@ -1851,7 +2008,14 @@ def overdue_cycle_ids(db: Session, user_id: int, cycles: list[models.Cycle]) -> 
     return overdue
 
 
-def expenses_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
+def expenses_page_data(
+    db: Session,
+    user_id: int,
+    q: str | None = None,
+    channel_q: str | None = None,
+    category_q: str | None = None,
+    one_time_expense_q: str | None = None,
+) -> dict:
     channels = list_channels(db, user_id)
     cycles = list_cycles(db, user_id)
     user = get_user(db, user_id)
@@ -1872,18 +2036,28 @@ def expenses_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
         onboarding_default_expense_channel_id = onboarding_latest_cycle.receiving_channel_id or (
             onboarding_latest_channel.id if onboarding_latest_channel else None
         )
+    expense_categories = list_expense_categories(db, user_id)
     return {
+        # Unfiltered -- these two also populate every channel_id/category_id
+        # <select> on this page (cycles, expenses, transfers, ...), not just
+        # their own table, so a name search can't be applied at this level.
         "channels": channels,
+        "expense_categories": expense_categories,
+        # Filtered, for the Channels/Categories tables' own search boxes only.
+        "channels_filtered": _filter_by_name(channels, channel_q),
+        "channel_q": channel_q or "",
+        "categories_filtered": _filter_by_name(expense_categories, category_q),
+        "category_q": category_q or "",
         "channel_types": CHANNEL_TYPES,
         "channel_preset_groups": channel_presets_by_group(),
         "cycles": cycles,
         "cycles_per_month": user.cycles_per_month if user is not None else 1,
         "overdue_cycle_ids": overdue_cycle_ids(db, user_id, cycles),
-        "expense_categories": list_expense_categories(db, user_id),
         "expenses": list_expenses(db, user_id, q),
-        "one_time_expenses": list_one_time_expenses(db, user_id),
+        "one_time_expenses": list_one_time_expenses(db, user_id, one_time_expense_q),
         "today_iso": date.today().isoformat(),
         "q": q or "",
+        "one_time_expense_q": one_time_expense_q or "",
         "onboarding_step": onboarding_step,
         "onboarding_latest_channel": onboarding_latest_channel,
         "onboarding_latest_cycle": onboarding_latest_cycle,
@@ -2076,6 +2250,7 @@ ORPHANABLE_MODELS: tuple[type[Any], ...] = (
     models.Cycle,
     models.Expense,
     models.OneTimeExpense,
+    models.ExpenseCategory,
     models.Transfer,
     models.Goal,
     models.CreditLine,
@@ -2123,6 +2298,13 @@ def list_users_for_admin(db: Session) -> list[dict[str, Any]]:
                 .where(models.Expense.user_id == user.id)
             )
             or 0
+        ) + (
+            db.scalar(
+                select(func.count())
+                .select_from(models.OneTimeExpense)
+                .where(models.OneTimeExpense.user_id == user.id)
+            )
+            or 0
         )
         rows.append(
             {
@@ -2155,6 +2337,10 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
+        # Must come after Expense/OneTimeExpense -- both reference it via
+        # category_id, so deleting it first would hit the same FK RESTRICT
+        # violation this whole child-before-parent ordering exists to avoid.
+        models.ExpenseCategory,
         models.ClosedCycle,
         models.Goal,
         models.CreditLine,

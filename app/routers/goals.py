@@ -20,14 +20,21 @@ def _parse_channel_id(raw: str) -> int | None:
     return int(raw) if raw else None
 
 
+def _parse_allocated(raw: str) -> float:
+    return float(raw) if raw else 0.0
+
+
 @router.get("")
 def index(
     request: Request,
+    q: str = "",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     template = "partials/goals_page.html" if request.headers.get("HX-Request") else "goals.html"
-    return templates.TemplateResponse(request, template, crud.goals_page_data(db, current_user.id))
+    return templates.TemplateResponse(
+        request, template, crud.goals_page_data(db, current_user.id, q)
+    )
 
 
 @router.post("")
@@ -37,6 +44,7 @@ def create_goal(
     target: float = Form(...),
     months: int = Form(1),
     channel_id: str = Form(""),
+    allocated: str = Form(""),
     round_up_to_hundred: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -49,6 +57,7 @@ def create_goal(
                 target=target,
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
+                allocated=_parse_allocated(allocated),
                 round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,
