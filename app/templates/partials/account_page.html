@@ -8,6 +8,7 @@
   </div>
   {% if profile_success %}<p class="text-sm text-accent mb-4">Profile updated.</p>{% endif %}
   {% if profile_error %}<p class="text-sm text-rust mb-4">{{ profile_error }}</p>{% endif %}
+  {% if reset_success %}<p class="text-sm text-accent mb-4">All your data has been reset.</p>{% endif %}
   <div class="flex flex-col gap-4 max-w-md">
     <div class="card">
       <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
@@ -138,6 +139,13 @@
           {% endfor %}
         </div>
       </div>
+    </div>
+    <div class="card border-rust/40">
+      <p class="text-sm font-bold text-rust mb-0.5">Danger zone</p>
+      <p class="text-xs text-ink-soft mb-4">
+        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected, and you'll stay signed in -- a blank slate to start fresh.
+      </p>
+      <button type="button" class="add-btn bg-rust mt-0 js-reset-data-trigger">Reset all my data</button>
     </div>
   </div>
 </div>
