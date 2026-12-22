@@ -103,6 +103,20 @@ def _require_owned(
         raise OwnershipError(f"{label} not found.")
 
 
+def _payout_id_for_cycle(db: Session, cycle_id: int) -> int:
+    """The one real Payout row for this cycle -- 1:1 until a later phase of
+    #240 introduces monthly generation. Internal-only translation so crud's
+    external cycle_id-based API (OneTimeExpense/Transfer/GoalContribution/
+    ChannelPlacement/GoalPlacement) doesn't have to change yet. Callers are
+    expected to have already validated the cycle's ownership (e.g. via
+    `_require_owned`/`_owned` on `models.Cycle`) -- this does not re-check
+    user_id itself."""
+    payout_id = db.scalar(select(models.Payout.id).where(models.Payout.cycle_id == cycle_id))
+    if payout_id is None:
+        raise OwnershipError("Cycle not found.")  # should be unreachable post-backfill
+    return payout_id
+
+
 def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) -> None:
     """Delete-if-owned for entities with no extra cleanup/validation on
     delete (contrast delete_channel/delete_cycle's in-use checks or
@@ -495,14 +509,20 @@ def clear_channel_logo(db: Session, channel_id: int, user_id: int) -> models.Cha
     return channel
 
 
-def list_channel_placements(
-    db: Session, cycle_id: int, user_id: int
+def _channel_placements_for_payout(
+    db: Session, payout_id: int, user_id: int
 ) -> list[models.ChannelPlacement]:
     stmt = select(models.ChannelPlacement).where(
-        models.ChannelPlacement.cycle_id == cycle_id,
+        models.ChannelPlacement.payout_id == payout_id,
         models.ChannelPlacement.user_id == user_id,
     )
     return list(db.scalars(stmt))
+
+
+def list_channel_placements(
+    db: Session, cycle_id: int, user_id: int
+) -> list[models.ChannelPlacement]:
+    return _channel_placements_for_payout(db, _payout_id_for_cycle(db, cycle_id), user_id)
 
 
 def place_channel(
@@ -510,16 +530,17 @@ def place_channel(
 ) -> models.ChannelPlacement:
     _require_owned(db, models.Cycle, cycle_id, user_id, "Cycle")
     _require_owned(db, models.Channel, channel_id, user_id, "Channel")
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     placement = db.scalar(
         select(models.ChannelPlacement).where(
-            models.ChannelPlacement.cycle_id == cycle_id,
+            models.ChannelPlacement.payout_id == payout_id,
             models.ChannelPlacement.channel_id == channel_id,
             models.ChannelPlacement.user_id == user_id,
         )
     )
     if placement is None:
         placement = models.ChannelPlacement(
-            cycle_id=cycle_id, channel_id=channel_id, x=x, y=y, user_id=user_id
+            payout_id=payout_id, channel_id=channel_id, x=x, y=y, user_id=user_id
         )
         db.add(placement)
     else:
@@ -531,9 +552,10 @@ def place_channel(
 
 
 def remove_channel_placement(db: Session, cycle_id: int, channel_id: int, user_id: int) -> None:
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     placement = db.scalar(
         select(models.ChannelPlacement).where(
-            models.ChannelPlacement.cycle_id == cycle_id,
+            models.ChannelPlacement.payout_id == payout_id,
             models.ChannelPlacement.channel_id == channel_id,
             models.ChannelPlacement.user_id == user_id,
         )
@@ -648,6 +670,26 @@ def create_cycle(db: Session, data: schemas.CycleCreate, user_id: int | None) ->
     db.add(cycle)
     db.commit()
     db.refresh(cycle)
+    # #240 phase 2 repoints OneTimeExpense/Transfer/GoalContribution/
+    # ChannelPlacement/GoalPlacement onto Payout rather than Cycle directly,
+    # and _payout_id_for_cycle assumes exactly one Payout row per Cycle (the
+    # same invariant the migration's one-per-existing-Cycle backfill
+    # establishes) -- so a newly created Cycle needs its own paired Payout
+    # row for that assumption to keep holding. Payout's own
+    # income_amount/receiving_channel_id/date aren't read by any balance
+    # calculation yet (those still read straight off Cycle) -- this row
+    # exists only to be a stable FK target until a later phase of #240
+    # gives Payout rows their own independent lifecycle.
+    db.add(
+        models.Payout(
+            user_id=user_id,
+            cycle_id=cycle.id,
+            date=_most_recent_monthly_occurrence(data.payout_day, datetime.now(UTC).date()),
+            income_amount=data.income_amount,
+            receiving_channel_id=data.receiving_channel_id,
+        )
+    )
+    db.commit()
     return cycle
 
 
@@ -683,13 +725,18 @@ def delete_cycle(db: Session, cycle_id: int, user_id: int) -> None:
             "closing a cycle is permanent."
         )
 
+    # OneTimeExpense/Transfer/GoalContribution/ChannelPlacement/GoalPlacement
+    # are keyed by payout_id now (#240 phase 2) -- create_cycle pairs every
+    # Cycle with exactly one Payout row (mirroring the migration's backfill),
+    # so _payout_id_for_cycle is safe to call unconditionally here.
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     in_use = (
         db.query(models.Expense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
-        or db.query(models.OneTimeExpense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
-        or db.query(models.Transfer).filter_by(cycle_id=cycle_id, user_id=user_id).first()
-        or db.query(models.GoalContribution).filter_by(cycle_id=cycle_id, user_id=user_id).first()
-        or db.query(models.ChannelPlacement).filter_by(cycle_id=cycle_id, user_id=user_id).first()
-        or db.query(models.GoalPlacement).filter_by(cycle_id=cycle_id, user_id=user_id).first()
+        or db.query(models.OneTimeExpense).filter_by(payout_id=payout_id, user_id=user_id).first()
+        or db.query(models.Transfer).filter_by(payout_id=payout_id, user_id=user_id).first()
+        or db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).first()
+        or db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).first()
+        or db.query(models.GoalPlacement).filter_by(payout_id=payout_id, user_id=user_id).first()
     )
     if in_use is not None:
         raise CycleInUseError(
@@ -698,6 +745,10 @@ def delete_cycle(db: Session, cycle_id: int, user_id: int) -> None:
             "deleted until those are removed or reassigned."
         )
 
+    # The cycle's paired Payout row (see create_cycle) has no cascade on its
+    # own cycle_id FK, so it must go before the Cycle itself or this hits an
+    # unhandled IntegrityError.
+    db.query(models.Payout).filter_by(cycle_id=cycle_id, user_id=user_id).delete()
     db.delete(cycle)
     db.commit()
 
@@ -848,7 +899,14 @@ def create_one_time_expense(
     _require_owned(db, models.Cycle, data.cycle_id, user_id, "Cycle")
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
-    expense = models.OneTimeExpense(**data.model_dump(), user_id=user_id)
+    # data.model_dump() still carries the external "cycle_id" key (the
+    # schema field is unchanged, see CLAUDE.md/#240 phase 2 notes) -- pop it
+    # and resolve the model's real payout_id column instead.
+    payload = data.model_dump()
+    cycle_id = payload.pop("cycle_id")
+    expense = models.OneTimeExpense(
+        **payload, payout_id=_payout_id_for_cycle(db, cycle_id), user_id=user_id
+    )
     db.add(expense)
     db.commit()
     db.refresh(expense)
@@ -865,7 +923,7 @@ def update_one_time_expense(
     if expense is not None:
         expense.name = data.name
         expense.amount = data.amount
-        expense.cycle_id = data.cycle_id
+        expense.payout_id = _payout_id_for_cycle(db, data.cycle_id)
         expense.channel_id = data.channel_id
         expense.category_id = data.category_id
         expense.date = data.date
@@ -919,11 +977,11 @@ def clear_one_time_expense_receipt(
 # --- Transfers ------------------------------------------------------------------
 
 
-def list_transfers(db: Session, cycle_id: int, user_id: int) -> list[models.Transfer]:
+def _transfers_for_payout(db: Session, payout_id: int, user_id: int) -> list[models.Transfer]:
     stmt = (
         select(models.Transfer)
         .where(
-            models.Transfer.cycle_id == cycle_id,
+            models.Transfer.payout_id == payout_id,
             models.Transfer.user_id == user_id,
         )
         .order_by(models.Transfer.id)
@@ -931,11 +989,15 @@ def list_transfers(db: Session, cycle_id: int, user_id: int) -> list[models.Tran
     return list(db.scalars(stmt))
 
 
+def list_transfers(db: Session, cycle_id: int, user_id: int) -> list[models.Transfer]:
+    return _transfers_for_payout(db, _payout_id_for_cycle(db, cycle_id), user_id)
+
+
 def list_all_transfers(db: Session, user_id: int) -> list[models.Transfer]:
     stmt = (
         select(models.Transfer)
         .where(models.Transfer.user_id == user_id)
-        .order_by(models.Transfer.cycle_id, models.Transfer.id)
+        .order_by(models.Transfer.payout_id, models.Transfer.id)
     )
     return list(db.scalars(stmt))
 
@@ -944,7 +1006,11 @@ def create_transfer(db: Session, data: schemas.TransferCreate, user_id: int) -> 
     _require_owned(db, models.Cycle, data.cycle_id, user_id, "Cycle")
     _require_owned(db, models.Channel, data.from_channel_id, user_id, "From channel")
     _require_owned(db, models.Channel, data.to_channel_id, user_id, "To channel")
-    transfer = models.Transfer(**data.model_dump(), user_id=user_id)
+    payload = data.model_dump()
+    cycle_id = payload.pop("cycle_id")
+    transfer = models.Transfer(
+        **payload, payout_id=_payout_id_for_cycle(db, cycle_id), user_id=user_id
+    )
     db.add(transfer)
     db.commit()
     db.refresh(transfer)
@@ -969,14 +1035,20 @@ def delete_transfer(db: Session, transfer_id: int, user_id: int) -> None:
 # --- Goal contributions -------------------------------------------------------
 
 
-def list_goal_contributions(
-    db: Session, cycle_id: int, user_id: int | None
+def _goal_contributions_for_payout(
+    db: Session, payout_id: int, user_id: int | None
 ) -> list[models.GoalContribution]:
     stmt = select(models.GoalContribution).where(
-        models.GoalContribution.cycle_id == cycle_id,
+        models.GoalContribution.payout_id == payout_id,
         models.GoalContribution.user_id == user_id,
     )
     return list(db.scalars(stmt))
+
+
+def list_goal_contributions(
+    db: Session, cycle_id: int, user_id: int | None
+) -> list[models.GoalContribution]:
+    return _goal_contributions_for_payout(db, _payout_id_for_cycle(db, cycle_id), user_id)
 
 
 def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) -> None:
@@ -1001,7 +1073,11 @@ def create_goal_contribution(
     _require_owned(db, models.Goal, data.goal_id, user_id, "Goal")
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.Cycle, data.cycle_id, user_id, "Cycle")
-    contribution = models.GoalContribution(**data.model_dump(), user_id=user_id)
+    payload = data.model_dump()
+    cycle_id = payload.pop("cycle_id")
+    contribution = models.GoalContribution(
+        **payload, payout_id=_payout_id_for_cycle(db, cycle_id), user_id=user_id
+    )
     db.add(contribution)
     db.commit()
     db.refresh(contribution)
@@ -1161,6 +1237,10 @@ def save_canvas(
     if (placed_channel_ids - connected_channel_ids) or (placed_goal_ids - connected_goal_ids):
         return "Every node on the canvas needs at least one connection before saving."
 
+    # Resolved once and reused for every reference below, rather than once
+    # per query/insert, to avoid N+1 lookups against payouts (#240 phase 2).
+    payout_id = _payout_id_for_cycle(db, cycle_id)
+
     affected_goal_ids = {
         c.goal_id for c in list_goal_contributions(db, cycle_id, user_id)
     } | connected_goal_ids
@@ -1169,16 +1249,16 @@ def save_canvas(
         sorted(placed_channel_ids), sorted(placed_goal_ids), data.transfers, data.goal_contributions
     )
 
-    db.query(models.ChannelPlacement).filter_by(cycle_id=cycle_id, user_id=user_id).delete()
-    db.query(models.GoalPlacement).filter_by(cycle_id=cycle_id, user_id=user_id).delete()
-    db.query(models.Transfer).filter_by(cycle_id=cycle_id, user_id=user_id).delete()
-    db.query(models.GoalContribution).filter_by(cycle_id=cycle_id, user_id=user_id).delete()
+    db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.GoalPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.Transfer).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).delete()
 
     for channel_placement in data.channel_placements:
         x, y = channel_positions[channel_placement.channel_id]
         db.add(
             models.ChannelPlacement(
-                cycle_id=cycle_id,
+                payout_id=payout_id,
                 channel_id=channel_placement.channel_id,
                 x=x,
                 y=y,
@@ -1189,7 +1269,7 @@ def save_canvas(
         x, y = goal_positions[goal_placement.goal_id]
         db.add(
             models.GoalPlacement(
-                cycle_id=cycle_id,
+                payout_id=payout_id,
                 goal_id=goal_placement.goal_id,
                 x=x,
                 y=y,
@@ -1199,7 +1279,7 @@ def save_canvas(
     for transfer in data.transfers:
         db.add(
             models.Transfer(
-                cycle_id=cycle_id,
+                payout_id=payout_id,
                 from_channel_id=transfer.from_channel_id,
                 to_channel_id=transfer.to_channel_id,
                 amount=transfer.amount,
@@ -1209,7 +1289,7 @@ def save_canvas(
     for contribution in data.goal_contributions:
         db.add(
             models.GoalContribution(
-                cycle_id=cycle_id,
+                payout_id=payout_id,
                 channel_id=contribution.channel_id,
                 goal_id=contribution.goal_id,
                 amount=contribution.amount,
@@ -1244,10 +1324,11 @@ def preview_canvas(
     carry_in = _carry_in_for_cycle(db, cycle_id, user_id)
     cycle = _owned(db, models.Cycle, cycle_id, user_id)
     channels = list_channels(db, user_id)
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     expenses: list[models.Expense | models.OneTimeExpense] = [
         e for e in list_expenses(db, user_id) if e.cycle_id == cycle_id
     ]
-    expenses += [e for e in list_one_time_expenses(db, user_id) if e.cycle_id == cycle_id]
+    expenses += [e for e in list_one_time_expenses(db, user_id) if e.payout_id == payout_id]
 
     channel_balances_out: dict[int, float] = {}
     for channel in channels:
@@ -1322,12 +1403,16 @@ def _all_channel_balances(
     carry: dict[int, float] = {c.id: float(c.current_amount) for c in channels}
     for cycle in cycles:
         carry_in_by_cycle[cycle.id] = carry
+        # Resolved once per cycle and reused for both lookups below, rather
+        # than once per lookup, to avoid N+1 queries against payouts (#240
+        # phase 2's internal Cycle->Payout translation).
+        payout_id = _payout_id_for_cycle(db, cycle.id)
         expenses: list[models.Expense | models.OneTimeExpense] = [
             e for e in all_expenses if e.cycle_id == cycle.id
         ]
-        expenses += [e for e in all_one_time_expenses if e.cycle_id == cycle.id]
-        transfers = list_transfers(db, cycle.id, user_id)
-        goal_contributions = list_goal_contributions(db, cycle.id, user_id)
+        expenses += [e for e in all_one_time_expenses if e.payout_id == payout_id]
+        transfers = _transfers_for_payout(db, payout_id, user_id)
+        goal_contributions = _goal_contributions_for_payout(db, payout_id, user_id)
 
         balances: list[tuple[models.Channel, float]] = []
         for channel in channels:
@@ -1453,11 +1538,12 @@ def _live_cycle_balances(
     triggering a second full balance-chain computation -- see that
     function's docstring for why calling it twice per request is wasteful."""
     channels = list_channels(db, user_id)
-    transfers = list_transfers(db, cycle.id, user_id)
+    payout_id = _payout_id_for_cycle(db, cycle.id)
+    transfers = _transfers_for_payout(db, payout_id, user_id)
     expenses: list[models.Expense | models.OneTimeExpense] = [
         e for e in list_expenses(db, user_id) if e.cycle_id == cycle.id and e.active
     ]
-    expenses += [e for e in list_one_time_expenses(db, user_id) if e.cycle_id == cycle.id]
+    expenses += [e for e in list_one_time_expenses(db, user_id) if e.payout_id == payout_id]
     if net_by_channel_id is None:
         net_by_channel_id = {c.id: net for c, net in channel_balances(db, cycle.id, user_id)}
 
@@ -1679,12 +1765,18 @@ def update_goal(
     return goal
 
 
-def list_goal_placements(db: Session, cycle_id: int, user_id: int) -> list[models.GoalPlacement]:
+def _goal_placements_for_payout(
+    db: Session, payout_id: int, user_id: int
+) -> list[models.GoalPlacement]:
     stmt = select(models.GoalPlacement).where(
-        models.GoalPlacement.cycle_id == cycle_id,
+        models.GoalPlacement.payout_id == payout_id,
         models.GoalPlacement.user_id == user_id,
     )
     return list(db.scalars(stmt))
+
+
+def list_goal_placements(db: Session, cycle_id: int, user_id: int) -> list[models.GoalPlacement]:
+    return _goal_placements_for_payout(db, _payout_id_for_cycle(db, cycle_id), user_id)
 
 
 def place_goal(
@@ -1692,16 +1784,17 @@ def place_goal(
 ) -> models.GoalPlacement:
     _require_owned(db, models.Cycle, cycle_id, user_id, "Cycle")
     _require_owned(db, models.Goal, goal_id, user_id, "Goal")
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     placement = db.scalar(
         select(models.GoalPlacement).where(
-            models.GoalPlacement.cycle_id == cycle_id,
+            models.GoalPlacement.payout_id == payout_id,
             models.GoalPlacement.goal_id == goal_id,
             models.GoalPlacement.user_id == user_id,
         )
     )
     if placement is None:
         placement = models.GoalPlacement(
-            cycle_id=cycle_id, goal_id=goal_id, x=x, y=y, user_id=user_id
+            payout_id=payout_id, goal_id=goal_id, x=x, y=y, user_id=user_id
         )
         db.add(placement)
     else:
@@ -1713,9 +1806,10 @@ def place_goal(
 
 
 def remove_goal_placement(db: Session, cycle_id: int, goal_id: int, user_id: int) -> None:
+    payout_id = _payout_id_for_cycle(db, cycle_id)
     placement = db.scalar(
         select(models.GoalPlacement).where(
-            models.GoalPlacement.cycle_id == cycle_id,
+            models.GoalPlacement.payout_id == payout_id,
             models.GoalPlacement.goal_id == goal_id,
             models.GoalPlacement.user_id == user_id,
         )
@@ -1934,10 +2028,11 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         # docstring) -- every one tagged to this cycle counts as "coming up"
         # until it's deleted, and its calendar date's day-of-month fills the
         # same "Due" column a recurring expense's due_day would.
+        payout_id = _payout_id_for_cycle(db, cycle.id)
         upcoming_expenses += [
             UpcomingExpenseEntry(e.name, e.channel, e.date.day, float(e.amount))
             for e in list_one_time_expenses(db, user_id)
-            if e.cycle_id == cycle.id
+            if e.payout_id == payout_id
         ]
         upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
     return {
@@ -2146,12 +2241,16 @@ def cashflow_page_data(db: Session, user_id: int) -> dict:
     carry_in_by_cycle, balances_by_cycle = _all_channel_balances(db, user_id)
     payout_data = []
     for cycle in cycles:
+        # Resolved once per cycle and reused for every lookup below, rather
+        # than once per lookup, to avoid N+1 queries against payouts (#240
+        # phase 2's internal Cycle->Payout translation).
+        payout_id = _payout_id_for_cycle(db, cycle.id)
         expenses: list[models.Expense | models.OneTimeExpense] = [
             e for e in all_expenses if e.cycle_id == cycle.id
         ]
-        expenses += [e for e in all_one_time_expenses if e.cycle_id == cycle.id]
-        transfers = _order_transfers(channels, list_transfers(db, cycle.id, user_id))
-        goal_contributions = list_goal_contributions(db, cycle.id, user_id)
+        expenses += [e for e in all_one_time_expenses if e.payout_id == payout_id]
+        transfers = _order_transfers(channels, _transfers_for_payout(db, payout_id, user_id))
+        goal_contributions = _goal_contributions_for_payout(db, payout_id, user_id)
         balances = balances_by_cycle.get(cycle.id, [])
         # Matches `cashflow_warnings`'s own (non-summing, last-write-wins)
         # dict construction so the embedded "warnings" below stay identical
@@ -2163,8 +2262,8 @@ def cashflow_page_data(db: Session, user_id: int) -> dict:
                 gc.amount
             )
 
-        channel_placements = list_channel_placements(db, cycle.id, user_id)
-        goal_placements = list_goal_placements(db, cycle.id, user_id)
+        channel_placements = _channel_placements_for_payout(db, payout_id, user_id)
+        goal_placements = _goal_placements_for_payout(db, payout_id, user_id)
         position_by_channel = {p.channel_id: (p.x, p.y) for p in channel_placements}
         position_by_goal = {p.goal_id: (p.x, p.y) for p in goal_placements}
         placed_channel_ids = set(position_by_channel)
@@ -2248,6 +2347,10 @@ def cashflow_page_data(db: Session, user_id: int) -> dict:
 ORPHANABLE_MODELS: tuple[type[Any], ...] = (
     models.Channel,
     models.Cycle,
+    # Paired 1:1 with Cycle since #240 phase 2 (see create_cycle) -- kept
+    # orphan-assignable alongside it so assign-orphans can't leave a user's
+    # reclaimed cycles pointing at a still-orphaned Payout row.
+    models.Payout,
     models.Expense,
     models.OneTimeExpense,
     models.ExpenseCategory,
@@ -2331,12 +2434,19 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
             models.ClosedCycleBalance.closed_cycle_id.in_(cycle_ids)
         ).delete(synchronize_session=False)
     for model in (
+        # These 5 reference Payout (not Cycle directly) as of #240 phase 2 --
+        # see _payout_id_for_cycle -- so they must still come before Payout
+        # itself below.
         models.GoalContribution,
         models.ChannelPlacement,
         models.GoalPlacement,
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
+        # Must come after the 5 models above (they reference it via
+        # payout_id) and before Cycle below (it references Cycle via
+        # cycle_id) -- both RESTRICT, no cascade.
+        models.Payout,
         # Must come after Expense/OneTimeExpense -- both reference it via
         # category_id, so deleting it first would hit the same FK RESTRICT
         # violation this whole child-before-parent ordering exists to avoid.
