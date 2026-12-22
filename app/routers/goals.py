@@ -20,6 +20,10 @@ def _parse_channel_id(raw: str) -> int | None:
     return int(raw) if raw else None
 
 
+def _parse_allocated(raw: str) -> float:
+    return float(raw) if raw else 0.0
+
+
 @router.get("")
 def index(
     request: Request,
@@ -35,9 +39,9 @@ def create_goal(
     request: Request,
     name: str = Form(...),
     target: float = Form(...),
-    allocated: float = Form(0),
     months: int = Form(1),
     channel_id: str = Form(""),
+    allocated: str = Form(""),
     round_up_to_hundred: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -48,9 +52,9 @@ def create_goal(
             schemas.GoalCreate(
                 name=name,
                 target=target,
-                allocated=allocated,
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
+                allocated=_parse_allocated(allocated),
                 round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,

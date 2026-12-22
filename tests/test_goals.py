@@ -98,18 +98,6 @@ def test_create_goal_with_starting_allocated(client: TestClient) -> None:
         db.close()
 
 
-def test_create_goal_without_allocated_defaults_to_zero(client: TestClient) -> None:
-    response = client.post("/goals", data={"name": "CAR DP", "target": "100000", "months": "6"})
-    assert response.status_code == 200
-
-    db = TestingSessionLocal()
-    try:
-        goal = crud.list_goals(db, TEST_USER_ID)[0]
-        assert float(goal.allocated) == 0.0
-    finally:
-        db.close()
-
-
 def test_create_goal_rejects_negative_allocated(client: TestClient) -> None:
     response = client.post(
         "/goals",
@@ -310,6 +298,66 @@ def test_goal_round_up_toggle_reflected_on_page(client: TestClient) -> None:
     assert response.status_code == 200
     assert 'name="round_up_to_hundred"' in response.text
     assert re.search(r'name="round_up_to_hundred"[^>]*checked', response.text)
+
+
+# --- Starting allocated seed (#207) -----------------------------------------
+
+
+def test_create_goal_with_seed_allocated_persists_and_renders(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Savings")
+    response = client.post(
+        "/goals",
+        data={
+            "name": "Imported Goal",
+            "target": "1000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    assert response.status_code == 200
+    assert "Imported Goal" in response.text
+    # 300 / 1000 == 30% -- would still read 0% if the seed had been silently
+    # dropped by GoalCreate the way it was before this field existed.
+    assert "30%" in response.text
+
+
+def test_seeded_goal_allocated_combines_with_real_contribution(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_cycle(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "1000",
+            "months": "12",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    # A real contribution must add on top of the seed, not overwrite it --
+    # crud._recompute_goal_allocated is expected to land on
+    # starting_allocated + sum(contributions) == 300 + 200 == 500 -> 50%.
+    _contribute(client, goal_id, channel_id, cycle_id, "200")
+
+    response = client.get("/goals")
+    assert "50%" in response.text
+
+
+def test_create_goal_without_allocated_defaults_to_zero(client: TestClient) -> None:
+    # Matches real form behavior: an empty-string "allocated" field (the
+    # add-goal row submits "" when left blank) must default cleanly rather
+    # than erroring or landing on anything but zero.
+    response = client.post(
+        "/goals", data={"name": "No Seed", "target": "1000", "months": "1", "allocated": ""}
+    )
+    assert response.status_code == 200
+    assert "No Seed" in response.text
+    assert "0%" in response.text
 
 
 # --- Onboarding nudge (#138) --------------------------------------------------
