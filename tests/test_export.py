@@ -68,14 +68,12 @@ def test_export_payout_templates_csv(client: TestClient) -> None:
 
 def test_export_expenses_csv(client: TestClient) -> None:
     channel_id = _create_channel(client, "BDO", "#003DA5")
-    payout_template_id = _create_payout_template(client, 30, "2000", channel_id)
 
     client.post(
         "/expenses",
         data={
             "name": "Meralco",
             "amount": "1500",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -84,8 +82,8 @@ def test_export_expenses_csv(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.headers["content-disposition"] == 'attachment; filename="expenses.csv"'
-    assert "Name,Amount,Cycle,Channel" in response.text
-    assert "Meralco,1500.00,30th,BDO" in response.text
+    assert "Name,Amount,Channel" in response.text
+    assert "Meralco,1500.00,BDO" in response.text
 
 
 def test_export_one_time_expenses_csv(client: TestClient) -> None:

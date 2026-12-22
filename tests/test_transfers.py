@@ -142,7 +142,6 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
         data={
             "name": "A bill",
             "amount": "100",
-            "payout_template_id": cycle_id,
             "channel_id": a,
         },
     )
@@ -151,7 +150,6 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
         data={
             "name": "B bill",
             "amount": "50",
-            "payout_template_id": cycle_id,
             "channel_id": b,
         },
     )
@@ -177,7 +175,7 @@ def test_cashflow_canvas_shows_channel_nodes_with_balances(
 
     client.post(
         "/expenses",
-        data={"name": "B bill", "amount": "500", "payout_template_id": cycle_id, "channel_id": b},
+        data={"name": "B bill", "amount": "500", "channel_id": b},
     )
 
     response = client.get("/cashflow")
@@ -250,7 +248,6 @@ def test_channel_balances_carry_forward_across_many_periods() -> None:
                 schemas.ExpenseCreate(
                     name=f"A bill {i}",
                     amount=expense_a,
-                    payout_template_id=period.id,
                     channel_id=channel_a.id,
                 ),
                 TEST_USER_ID,
@@ -260,20 +257,28 @@ def test_channel_balances_carry_forward_across_many_periods() -> None:
                 schemas.ExpenseCreate(
                     name=f"B bill {i}",
                     amount=expense_b_amount,
-                    payout_template_id=period.id,
                     channel_id=channel_b.id,
                 ),
                 TEST_USER_ID,
             )
 
+        # Expense no longer ties to one PayoutTemplate (#240 phase 4) -- every
+        # recurring expense is deducted exactly once, up front, as part of
+        # the baseline every period's carry-in chains forward from (see
+        # crud._all_channel_balances), not once per period -- a monthly bill
+        # doesn't cost 9x as much just because this user configured 9 payout
+        # templates in the same month.
+        total_expense_a = sum(expense_a_amounts)
+        total_expense_b = expense_b_amount * period_count
+
         # Independent step-by-step simulation -- not calling any of crud's
         # carry-in logic -- that the balances below are checked against.
-        carry_a = 0.0
-        carry_b = 0.0
+        carry_a = -total_expense_a
+        carry_b = -total_expense_b
         expected: list[tuple[float, float]] = []
         for i in range(period_count):
-            net_a = carry_a + incomes[i] - transfer_amounts[i] - expense_a_amounts[i]
-            net_b = carry_b + transfer_amounts[i] - expense_b_amount
+            net_a = carry_a + incomes[i] - transfer_amounts[i]
+            net_b = carry_b + transfer_amounts[i]
             expected.append((net_a, net_b))
             carry_a, carry_b = net_a, net_b
 
@@ -293,9 +298,14 @@ def test_channel_balances_carry_forward_across_many_periods() -> None:
             assert balance_by_channel[channel_b.id] == pytest.approx(expected[i][1])
             if i == 0:
                 # Seeded from each channel's Channel.current_amount (default 0
-                # here, see issue #162), not an empty dict -- period 0 has no
-                # prior period, but it does have this baseline.
-                assert entry["carry_in"] == {channel_a.id: 0.0, channel_b.id: 0.0}
+                # here, see issue #162) with every active recurring expense
+                # already deducted once (#240 phase 4 -- see
+                # crud._all_channel_balances) -- period 0 has no prior
+                # period, but it does have this baseline.
+                assert entry["carry_in"] == {
+                    channel_a.id: pytest.approx(-total_expense_a),
+                    channel_b.id: pytest.approx(-total_expense_b),
+                }
             else:
                 assert entry["carry_in"][channel_a.id] == pytest.approx(expected[i - 1][0])
                 assert entry["carry_in"][channel_b.id] == pytest.approx(expected[i - 1][1])
@@ -340,7 +350,6 @@ def test_cashflow_page_data_completes_quickly_with_many_periods() -> None:
                 schemas.ExpenseCreate(
                     name=f"bill {i}",
                     amount=30,
-                    payout_template_id=period.id,
                     channel_id=channel_b.id,
                 ),
                 TEST_USER_ID,

@@ -65,13 +65,12 @@ def test_delete_category(client: TestClient) -> None:
 def test_delete_category_in_use_by_expense_is_rejected(client: TestClient) -> None:
     category_id = _create_category(client, "Rent and Utilities")
     channel_id = _create_channel(client, "BPI Payroll")
-    payout_template_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
     client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "12000",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
             "category_id": category_id,
         },
@@ -85,14 +84,13 @@ def test_delete_category_in_use_by_expense_is_rejected(client: TestClient) -> No
 def test_create_expense_with_category_shows_it_on_the_table(client: TestClient) -> None:
     category_id = _create_category(client, "Utilities")
     channel_id = _create_channel(client, "BPI Payroll")
-    payout_template_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
 
     response = client.post(
         "/expenses",
         data={
             "name": "Electricity",
             "amount": "2200",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
             "category_id": category_id,
         },
@@ -103,14 +101,13 @@ def test_create_expense_with_category_shows_it_on_the_table(client: TestClient) 
 
 def test_create_expense_without_category_still_works(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI Payroll")
-    payout_template_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
 
     response = client.post(
         "/expenses",
         data={
             "name": "Internet",
             "amount": "1699",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -120,7 +117,7 @@ def test_create_expense_without_category_still_works(client: TestClient) -> None
 
 def test_create_expense_rejects_unowned_category(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI Payroll")
-    payout_template_id = _create_payout_template(client, channel_id)
+    _create_payout_template(client, channel_id)
 
     db = TestingSessionLocal()
     try:
@@ -139,7 +136,6 @@ def test_create_expense_rejects_unowned_category(client: TestClient) -> None:
         data={
             "name": "Rent",
             "amount": "12000",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
             "category_id": str(other_category_id),
         },

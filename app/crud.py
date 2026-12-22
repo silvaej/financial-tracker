@@ -746,11 +746,11 @@ def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -
     # migration's backfill), so _payout_id_for_payout_template is safe to
     # call unconditionally here.
     payout_id = _payout_id_for_payout_template(db, payout_template_id)
+    # Expense no longer ties to one PayoutTemplate (#240 phase 4), so it's
+    # no longer part of this in-use check -- a recurring expense never
+    # blocks a payout template from being deleted now.
     in_use = (
-        db.query(models.Expense)
-        .filter_by(payout_template_id=payout_template_id, user_id=user_id)
-        .first()
-        or db.query(models.OneTimeExpense).filter_by(payout_id=payout_id, user_id=user_id).first()
+        db.query(models.OneTimeExpense).filter_by(payout_id=payout_id, user_id=user_id).first()
         or db.query(models.Transfer).filter_by(payout_id=payout_id, user_id=user_id).first()
         or db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).first()
         or db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).first()
@@ -758,9 +758,9 @@ def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -
     )
     if in_use is not None:
         raise PayoutTemplateInUseError(
-            "This payout template is still used by an expense, one-time "
-            "expense, transfer, goal contribution, or canvas placement, and "
-            "can't be deleted until those are removed or reassigned."
+            "This payout template is still used by a one-time expense, "
+            "transfer, goal contribution, or canvas placement, and can't be "
+            "deleted until those are removed or reassigned."
         )
 
     # The template's paired Payout row (see create_payout_template) has no
@@ -837,7 +837,6 @@ def list_expenses(db: Session, user_id: int, q: str | None = None) -> list[model
 
 
 def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None) -> models.Expense:
-    _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout template")
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
     expense = models.Expense(**data.model_dump(), user_id=user_id)
@@ -857,14 +856,12 @@ def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None
 def update_expense(
     db: Session, expense_id: int, data: schemas.ExpenseUpdate, user_id: int
 ) -> models.Expense | None:
-    _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout template")
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
     expense = _owned(db, models.Expense, expense_id, user_id)
     if expense is not None:
         expense.name = data.name
         expense.amount = data.amount
-        expense.payout_template_id = data.payout_template_id
         expense.channel_id = data.channel_id
         expense.category_id = data.category_id
         expense.due_day = data.due_day
@@ -1354,10 +1351,13 @@ def preview_canvas(
     payout_template = _owned(db, models.PayoutTemplate, payout_template_id, user_id)
     channels = list_channels(db, user_id)
     payout_id = _payout_id_for_payout_template(db, payout_template_id)
-    expenses: list[models.Expense | models.OneTimeExpense] = [
-        e for e in list_expenses(db, user_id) if e.payout_template_id == payout_template_id
+    # Recurring Expense no longer ties to one PayoutTemplate (#240 phase 4)
+    # and `carry_in` above already has every active one subtracted exactly
+    # once (see _all_channel_balances) -- re-applying them here would double
+    # -count. Only this payout's own one-time expenses need adding on top.
+    expenses: list[models.OneTimeExpense] = [
+        e for e in list_one_time_expenses(db, user_id) if e.payout_id == payout_id
     ]
-    expenses += [e for e in list_one_time_expenses(db, user_id) if e.payout_id == payout_id]
 
     channel_balances_out: dict[int, float] = {}
     for channel in channels:
@@ -1418,9 +1418,9 @@ def _all_channel_balances(
     all_expenses = [e for e in list_expenses(db, user_id) if e.active]
     # One-time expenses have no active flag -- they're all "live" until
     # deleted (individually or via Clear all) -- but share the same
-    # payout_template_id/channel_id/amount shape, so they combine into
-    # `expenses` below and get subtracted from that template's channel
-    # balance exactly like a recurring Expense row.
+    # channel_id/amount shape, so they combine into `expenses` below and
+    # get subtracted from that template's channel balance exactly like a
+    # recurring Expense row.
     all_one_time_expenses = list_one_time_expenses(db, user_id)
 
     carry_in_by_payout_template: dict[int, dict[int, float]] = {}
@@ -1430,6 +1430,17 @@ def _all_channel_balances(
     # (channel_balances, cashflow_page_data, preview_canvas, _live_cycle_balances)
     # inherits the baseline through.
     carry: dict[int, float] = {c.id: float(c.current_amount) for c in channels}
+    # Recurring Expense no longer ties to one PayoutTemplate (#240 phase 4) --
+    # it used to be scoped to exactly one template's step in this chain, so
+    # subtracting it once per template (inside the loop below) would now
+    # double/triple-count the same bill across every template a user has
+    # configured. Deduct the full active set exactly once, up front, as part
+    # of the baseline every template's step then carries forward from --
+    # one-time expenses stay scoped per-payout inside the loop, unaffected.
+    for channel in channels:
+        carry[channel.id] -= sum(
+            float(e.amount) for e in all_expenses if e.channel_id == channel.id
+        )
     for payout_template in payout_templates:
         carry_in_by_payout_template[payout_template.id] = carry
         # Resolved once per payout template and reused for both lookups
@@ -1437,10 +1448,9 @@ def _all_channel_balances(
         # payouts (#240 phase 2's internal PayoutTemplate->Payout
         # translation).
         payout_id = _payout_id_for_payout_template(db, payout_template.id)
-        expenses: list[models.Expense | models.OneTimeExpense] = [
-            e for e in all_expenses if e.payout_template_id == payout_template.id
+        expenses: list[models.OneTimeExpense] = [
+            e for e in all_one_time_expenses if e.payout_id == payout_id
         ]
-        expenses += [e for e in all_one_time_expenses if e.payout_id == payout_id]
         transfers = _transfers_for_payout(db, payout_id, user_id)
         goal_contributions = _goal_contributions_for_payout(db, payout_id, user_id)
 
@@ -1580,8 +1590,10 @@ def _live_cycle_balances(
     channels = list_channels(db, user_id)
     payout_id = _payout_id_for_payout_template(db, cycle.id)
     transfers = _transfers_for_payout(db, payout_id, user_id)
+    # Expense no longer ties to one PayoutTemplate (#240 phase 4) -- every
+    # recurring expense counts against every template's balance now.
     expenses: list[models.Expense | models.OneTimeExpense] = [
-        e for e in list_expenses(db, user_id) if e.payout_template_id == cycle.id and e.active
+        e for e in list_expenses(db, user_id) if e.active
     ]
     expenses += [e for e in list_one_time_expenses(db, user_id) if e.payout_id == payout_id]
     if net_by_channel_id is None:
@@ -2066,7 +2078,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         upcoming_expenses = [
             UpcomingExpenseEntry(e.name, e.channel, e.due_day, float(e.amount))
             for e in list_expenses(db, user_id)
-            if e.payout_template_id == payout_template.id and e.active and not e.paid
+            if e.active and not e.paid
         ]
         # OneTimeExpense has no due_day/paid/active concept (see its own
         # docstring) -- every one tagged to this payout template counts as
@@ -2303,9 +2315,17 @@ def cashflow_page_data(db: Session, user_id: int) -> dict:
         # payouts (#240 phase 2's internal PayoutTemplate->Payout
         # translation).
         payout_id = _payout_id_for_payout_template(db, cycle.id)
-        expenses: list[models.Expense | models.OneTimeExpense] = [
-            e for e in all_expenses if e.payout_template_id == cycle.id
-        ]
+        # Expense no longer ties to one PayoutTemplate (#240 phase 4) -- the
+        # full active set is shown under every template's "Expenses" node
+        # now (not just whichever one "owned" it before), an accepted
+        # interim display quirk since every recurring bill now genuinely
+        # applies to every template's balance (see _all_channel_balances).
+        # This list only feeds the display breakdown below, not balance
+        # math -- `balances`/`balance_by_channel` come from the already-
+        # correct (deducted-once) _all_channel_balances result. Multiple
+        # templates collapse into one combined section in #240's next phase,
+        # which removes this duplication naturally.
+        expenses: list[models.Expense | models.OneTimeExpense] = list(all_expenses)
         expenses += [e for e in all_one_time_expenses if e.payout_id == payout_id]
         transfers = _order_transfers(channels, _transfers_for_payout(db, payout_id, user_id))
         goal_contributions = _goal_contributions_for_payout(db, payout_id, user_id)

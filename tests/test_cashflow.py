@@ -87,11 +87,11 @@ def test_placing_channel_moves_it_from_toolbox_to_canvas(client: TestClient) -> 
 def test_unfunded_channel_shows_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    cycle_id = _create_payout_template(client, 15, "0", a)
+    _create_payout_template(client, 15, "0", a)
 
     client.post(
         "/expenses",
-        data={"name": "B bill", "amount": "500", "payout_template_id": cycle_id, "channel_id": b},
+        data={"name": "B bill", "amount": "500", "channel_id": b},
     )
 
     response = client.get("/cashflow")

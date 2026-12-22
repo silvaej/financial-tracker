@@ -146,37 +146,38 @@ def _seed_expenses(
     ):
         return
 
-    def expense(
-        name: str, amount: float, payout_template: models.PayoutTemplate, channel: models.Channel
-    ) -> None:
+    # p15/p30/freelance are no longer used to parameterize the seeded
+    # expenses themselves (Expense dropped its PayoutTemplate tie in #240
+    # phase 4) -- they're kept above only as a guard that payout templates
+    # have already been seeded before expenses are.
+    def expense(name: str, amount: float, channel: models.Channel) -> None:
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
                 name=name,
                 amount=amount,
-                payout_template_id=payout_template.id,
                 channel_id=channel.id,
             ),
             user_id,
         )
 
-    expense("Rent", 12000, p15, payroll)
-    expense("Electricity", 2200, p15, payroll)
-    expense("Water", 450, p15, payroll)
-    expense("Car Amortization", 8500, p15, payroll)
-    expense("Internet", 1699, p15, gcash)
+    expense("Rent", 12000, payroll)
+    expense("Electricity", 2200, payroll)
+    expense("Water", 450, payroll)
+    expense("Car Amortization", 8500, payroll)
+    expense("Internet", 1699, gcash)
     # Deliberately larger than what gets transferred into this card this
     # cycle, so it goes negative and trips the "channel is short" warning.
-    expense("Card Annual Fee", 600, p15, rcbc_cc)
+    expense("Card Annual Fee", 600, rcbc_cc)
 
-    expense("Groceries", 6000, p30, gcash)
-    expense("Phone Plan", 999, p30, gcash)
-    expense("Gym Membership", 1500, p30, gcash)
-    expense("Insurance Premium", 3200, p30, payroll)
-    expense("Streaming Subscriptions", 799, p30, maya)
+    expense("Groceries", 6000, gcash)
+    expense("Phone Plan", 999, gcash)
+    expense("Gym Membership", 1500, gcash)
+    expense("Insurance Premium", 3200, payroll)
+    expense("Streaming Subscriptions", 799, maya)
 
-    expense("Tax Reserve", 3600, freelance, unionbank)
-    expense("Software Subscriptions", 2200, freelance, unionbank)
+    expense("Tax Reserve", 3600, unionbank)
+    expense("Software Subscriptions", 2200, unionbank)
 
 
 def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int | None) -> None:

@@ -13,30 +13,14 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_payout_template(client: TestClient, payout_day: int, channel_id: str) -> str:
-    response = client.post(
-        "/payout-templates",
-        data={
-            "income_amount": "1000",
-            "receiving_channel_id": channel_id,
-            "payout_day": str(payout_day),
-        },
-    )
-    match = re.search(r"/payout-templates/(\d+)", response.text)
-    assert match is not None
-    return match.group(1)
-
-
 def test_create_and_delete_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -55,14 +39,12 @@ def test_create_and_delete_expense(client: TestClient) -> None:
 
 def test_create_expense_with_due_day(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "12000",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
             "due_day": "5",
         },
@@ -75,14 +57,12 @@ def test_create_expense_with_due_day(client: TestClient) -> None:
 
 def test_create_expense_without_due_day_leaves_it_blank(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -92,7 +72,6 @@ def test_create_expense_without_due_day_leaves_it_blank(client: TestClient) -> N
 
 def test_create_expense_rejects_zero_or_negative_amount(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     for amount in ("0", "-50"):
         response = client.post(
@@ -100,7 +79,6 @@ def test_create_expense_rejects_zero_or_negative_amount(client: TestClient) -> N
             data={
                 "name": "Groceries",
                 "amount": amount,
-                "payout_template_id": payout_template_id,
                 "channel_id": channel_id,
             },
         )
@@ -113,14 +91,12 @@ def test_validation_error_detail_is_a_plain_string_not_a_list(client: TestClient
     # app -- if `detail` were pydantic's default list-of-dicts shape instead
     # of a plain string, the user-facing alert would render "[object Object]".
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     response = client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "-50",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -132,14 +108,12 @@ def test_validation_error_detail_is_a_plain_string_not_a_list(client: TestClient
 
 def test_create_expense_rejects_whitespace_only_name(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     response = client.post(
         "/expenses",
         data={
             "name": "   ",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -149,16 +123,12 @@ def test_create_expense_rejects_whitespace_only_name(client: TestClient) -> None
 def test_update_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     other_channel_id = _create_channel(client, "GCash")
-    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
-    payout_template_id = _create_payout_template(client, 15, channel_id)
-    other_payout_template_id = _create_payout_template(client, 30, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -171,7 +141,6 @@ def test_update_expense(client: TestClient) -> None:
         data={
             "name": "Groceries (updated)",
             "amount": "200",
-            "payout_template_id": other_payout_template_id,
             "channel_id": other_channel_id,
             "due_day": "10",
         },
@@ -191,32 +160,17 @@ def test_update_expense_is_isolated_per_user() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_payout_template = crud.create_payout_template(
-            db,
-            schemas.PayoutTemplateCreate(
-                payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
-            ),
-            other_user_id,
-        )
         other_expense = crud.create_expense(
             db,
             schemas.ExpenseCreate(
                 name="Someone else's rent",
                 amount=5000,
-                payout_template_id=other_payout_template.id,
                 channel_id=other_channel.id,
             ),
             other_user_id,
         )
 
         my_channel = crud.create_channel(db, schemas.ChannelCreate(name="Mine"), TEST_USER_ID)
-        my_payout_template = crud.create_payout_template(
-            db,
-            schemas.PayoutTemplateCreate(
-                payout_day=30, income_amount=500, receiving_channel_id=my_channel.id
-            ),
-            TEST_USER_ID,
-        )
 
         result = crud.update_expense(
             db,
@@ -224,7 +178,6 @@ def test_update_expense_is_isolated_per_user() -> None:
             schemas.ExpenseUpdate(
                 name="Hijacked",
                 amount=1,
-                payout_template_id=my_payout_template.id,
                 channel_id=my_channel.id,
             ),
             TEST_USER_ID,
@@ -253,13 +206,11 @@ def test_update_expense_requires_owned_fks(client: TestClient) -> None:
         db.close()
 
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
     create = client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -272,7 +223,6 @@ def test_update_expense_requires_owned_fks(client: TestClient) -> None:
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": other_channel_id,
         },
     )
@@ -281,14 +231,12 @@ def test_update_expense_requires_owned_fks(client: TestClient) -> None:
 
 def test_mark_expense_paid_and_unpaid(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Rent",
             "amount": "12000",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -320,14 +268,12 @@ def test_pause_and_resume_expense(client: TestClient) -> None:
     """Regression test for #86: pausing an expense keeps the row (name still
     shown, "Paused" pill appears) instead of deleting it."""
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
 
     create = client.post(
         "/expenses",
         data={
             "name": "Netflix",
             "amount": "549",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -370,7 +316,6 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
             schemas.ExpenseCreate(
                 name="Netflix",
                 amount=549,
-                payout_template_id=payout_template.id,
                 channel_id=channel.id,
             ),
             TEST_USER_ID,
@@ -398,13 +343,11 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
 
 def test_expenses_filter_by_name(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    payout_template_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/expenses",
         data={
             "name": "Groceries",
             "amount": "150.75",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
@@ -413,7 +356,6 @@ def test_expenses_filter_by_name(client: TestClient) -> None:
         data={
             "name": "Electricity",
             "amount": "800",
-            "payout_template_id": payout_template_id,
             "channel_id": channel_id,
         },
     )
