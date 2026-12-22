@@ -2480,6 +2480,152 @@ def cashflow_page_data(
     }
 
 
+# --- Calendar -----------------------------------------------------------------
+
+
+def _calendar_day_entry(
+    day: date,
+    bills_by_day: dict[int, list[models.Expense]],
+    payouts_by_date: dict[date, list[models.Payout]],
+    today: date,
+) -> dict[str, Any]:
+    """One calendar-grid day cell's (or the day-detail panel's) bills/
+    payouts -- shared so the grid and the day-detail panel can't drift out
+    of sync. A bill is excluded only when `day` falls in the real current
+    month *and* it's already marked paid for that month
+    (`expense_is_paid`) -- the same due_day in a different month (viewed
+    month, past or future) still shows, since a paid marker only ever
+    applies to the real current month (#236). `overdue` (used for the
+    mockup's dashed-outline chip treatment) is set only for an unpaid bill
+    whose day has already passed in the real current month -- a due_day in
+    a past *viewed* month isn't flagged, since nothing about an old month's
+    unpaid-looking bill is actionable."""
+    is_real_current_month = (day.year, day.month) == (today.year, today.month)
+    bills = []
+    for expense in bills_by_day.get(day.day, []):
+        if is_real_current_month and expense_is_paid(expense, today):
+            continue
+        bills.append({"expense": expense, "overdue": is_real_current_month and day < today})
+    return {
+        "date": day,
+        "is_today": day == today,
+        "bills": bills,
+        "payouts": list(payouts_by_date.get(day, [])),
+    }
+
+
+def calendar_page_data(
+    db: Session,
+    user_id: int,
+    year: int | None = None,
+    month: int | None = None,
+    selected_date: date | None = None,
+) -> dict:
+    """New top-level Calendar section (#241): a month grid surfacing, per
+    day, which recurring Expense bills are due and which Payouts are
+    expected (and in which channel), plus a day-detail panel for a closer
+    look at one selected day.
+
+    Mirrors `cashflow_page_data`'s month-nav shape exactly (`nav` dict, same
+    `_shift_month`/today-default resolution). `ensure_payouts_for_month` is
+    called for the viewed month *and* its immediate neighbors, since the
+    grid's leading/trailing filler weeks show adjacent-month days too, and
+    those days' own real `Payout` rows should still be visible rather than
+    silently missing just because they fall outside the viewed month.
+
+    `selected_date` defaults to today if it's in the viewed month, else the
+    1st of the viewed month -- the same day the day-detail panel shows on a
+    plain `GET /calendar` before any day is clicked."""
+    today = date.today()
+    target_year = year if year is not None else today.year
+    target_month = month if month is not None else today.month
+
+    prev_year, prev_month = _shift_month(target_year, target_month, -1)
+    next_year, next_month = _shift_month(target_year, target_month, 1)
+    for ensure_year, ensure_month in (
+        (prev_year, prev_month),
+        (target_year, target_month),
+        (next_year, next_month),
+    ):
+        ensure_payouts_for_month(db, user_id, ensure_year, ensure_month)
+    db.commit()
+
+    nav = {
+        "year": target_year,
+        "month": target_month,
+        "prev_year": prev_year,
+        "prev_month": prev_month,
+        "next_year": next_year,
+        "next_month": next_month,
+        "is_current_month": (target_year, target_month) == (today.year, today.month),
+    }
+
+    first_of_month = date(target_year, target_month, 1)
+    last_day = calendar.monthrange(target_year, target_month)[1]
+    last_of_month = date(target_year, target_month, last_day)
+    # Sunday-first week, matching the approved mockup's Sun..Sat header row --
+    # date.weekday() is Monday=0..Sunday=6, shifted so Sunday=0 instead.
+    grid_start = first_of_month - timedelta(days=(first_of_month.weekday() + 1) % 7)
+    grid_end = last_of_month + timedelta(days=6 - (last_of_month.weekday() + 1) % 7)
+
+    bills_by_day: dict[int, list[models.Expense]] = {}
+    for expense in list_expenses(db, user_id):
+        if expense.active and expense.due_day is not None:
+            bills_by_day.setdefault(expense.due_day, []).append(expense)
+
+    payouts = db.scalars(
+        select(models.Payout)
+        .where(
+            models.Payout.user_id == user_id,
+            models.Payout.date >= grid_start,
+            models.Payout.date <= grid_end,
+        )
+        .order_by(models.Payout.date)
+    )
+    payouts_by_date: dict[date, list[models.Payout]] = {}
+    for payout in payouts:
+        payouts_by_date.setdefault(payout.date, []).append(payout)
+
+    weeks: list[list[dict[str, Any]]] = []
+    cursor = grid_start
+    while cursor <= grid_end:
+        week = []
+        for _ in range(7):
+            entry = _calendar_day_entry(cursor, bills_by_day, payouts_by_date, today)
+            entry["is_month"] = cursor.year == target_year and cursor.month == target_month
+            week.append(entry)
+            cursor += timedelta(days=1)
+        weeks.append(week)
+
+    if selected_date is None:
+        selected_date = today if nav["is_current_month"] else first_of_month
+    # Covers a selected day outside the grid_start..grid_end range this call
+    # already ensured Payouts for (e.g. a stale query param naming a day far
+    # from the viewed month) -- idempotent/cheap even when it's already
+    # covered, so no need to special-case the common case separately.
+    ensure_payouts_for_month(db, user_id, selected_date.year, selected_date.month)
+    db.commit()
+    selected_payouts = list(
+        db.scalars(
+            select(models.Payout).where(
+                models.Payout.user_id == user_id, models.Payout.date == selected_date
+            )
+        )
+    )
+    selected = _calendar_day_entry(
+        selected_date, bills_by_day, {selected_date: selected_payouts}, today
+    )
+    selected["label"] = (
+        f"{calendar.month_name[selected_date.month]} {selected_date.day}, {selected_date.year}"
+    )
+
+    return {
+        "nav": nav,
+        "weeks": weeks,
+        "selected": selected,
+    }
+
+
 # --- Admin --------------------------------------------------------------------
 # See issue #65. Gated by require_admin (app/auth.py), not a per-crud-call
 # check -- these functions operate across *all* users deliberately (an

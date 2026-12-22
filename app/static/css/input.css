@@ -754,6 +754,89 @@
     @apply font-serif font-semibold text-[15px] min-w-[9ch] text-center;
   }
 
+  /* Calendar section (#241) -- month grid of bill-due/payout chips plus a
+     day-detail panel below it. Prefixed `cal-` throughout since "day"/
+     "grid"/"chip"/"legend" are generic enough names to risk colliding with
+     an unrelated future component (this file already has its own,
+     differently-shaped `.legend` for the Assets allocation pie chart). */
+  .cal-legend {
+    @apply flex gap-4 flex-wrap text-[11.5px] text-ink-soft mb-3;
+  }
+  .cal-legend-item {
+    @apply inline-flex items-center gap-1.5;
+  }
+  .cal-legend-dot {
+    @apply w-2 h-2 rounded-full inline-block;
+  }
+  .cal-legend-dot-overdue {
+    @apply w-2 h-2 rounded-full inline-block;
+    outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-grid {
+    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg overflow-hidden mb-5;
+  }
+  .cal-dow {
+    @apply bg-paper-dim text-center py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-soft;
+  }
+  .cal-day {
+    @apply bg-card min-h-[92px] p-1.5 block w-full text-left align-top cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
+  }
+  .cal-day-not-month {
+    @apply bg-paper-dim opacity-45;
+  }
+  .cal-day-today {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+  .cal-day-selected {
+    box-shadow: inset 0 0 0 2px var(--color-gold);
+  }
+  .cal-day-today.cal-day-selected {
+    box-shadow:
+      inset 0 0 0 2px var(--color-accent),
+      inset 0 0 0 4px var(--color-gold);
+  }
+  .cal-day-num {
+    @apply font-mono text-[11px] text-ink-soft;
+  }
+  .cal-day-today .cal-day-num {
+    @apply text-accent font-bold;
+  }
+  .cal-chip-list {
+    @apply flex flex-col gap-1 mt-1;
+  }
+  .cal-chip {
+    @apply flex items-center gap-1 text-[10px] rounded px-1.5 py-0.5 overflow-hidden whitespace-nowrap;
+  }
+  .cal-chip-text {
+    @apply overflow-hidden text-ellipsis;
+  }
+  .cal-chip-bill {
+    @apply bg-rust-soft text-rust;
+  }
+  .cal-chip-payout {
+    @apply bg-accent/10 text-accent;
+  }
+  .cal-chip-overdue {
+    outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-detail-row {
+    @apply flex items-center justify-between gap-2.5 py-1.5 border-b border-line text-sm last:border-b-0;
+  }
+  .cal-detail-left {
+    @apply flex items-center gap-2;
+  }
+  .cal-detail-amt {
+    @apply font-mono font-semibold text-sm shrink-0;
+  }
+  .cal-detail-amt-pos {
+    @apply text-accent;
+  }
+  .cal-detail-overdue {
+    @apply text-[10px] font-semibold uppercase tracking-wide text-rust ml-1;
+  }
+
   .toolbox {
     @apply flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-lg border border-dashed border-line bg-paper-dim/40;
   }

@@ -26,6 +26,7 @@ from app.routers import (
     admin,
     assets,
     auth,
+    calendar,
     cashflow,
     channels,
     credit,
@@ -186,6 +187,7 @@ app.include_router(goals.router)
 app.include_router(credit.router)
 app.include_router(overview.router)
 app.include_router(cashflow.router)
+app.include_router(calendar.router)
 app.include_router(export.router)
 app.include_router(onboarding.router)
 app.include_router(admin.router)
