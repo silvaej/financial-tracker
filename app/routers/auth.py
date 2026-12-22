@@ -178,6 +178,16 @@ def delete_avatar(
     return _account_response(request, _account_context(profile_success=True))
 
 
+@router.post("/account/reset")
+def reset_data(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> Response:
+    crud.reset_user_data(db, current_user.id)
+    return _account_response(request, _account_context(reset_success=True))
+
+
 @router.get("/account/avatar")
 def get_avatar(current_user: models.User = Depends(get_current_user)) -> Response:
     if current_user.avatar_data is None or current_user.avatar_mimetype is None:

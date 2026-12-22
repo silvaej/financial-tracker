@@ -2536,6 +2536,32 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
     db.commit()
 
 
+def reset_user_data(db: Session, user_id: int) -> None:
+    """Wipe every row a user owns -- same FK-dependency ordering as
+    delete_user_and_data() above, minus its two trailing deletes
+    (OAuthIdentity, User) -- so the account itself and its linked login
+    identities survive and the user stays signed in. Self-service
+    equivalent of delete_user_and_data(), see issue #239."""
+    for model in (
+        models.GoalContribution,
+        models.ChannelPlacement,
+        models.GoalPlacement,
+        models.Transfer,
+        models.Expense,
+        models.OneTimeExpense,
+        models.CashFlowMonth,
+        models.Payout,
+        models.ExpenseCategory,
+        models.Goal,
+        models.CreditLine,
+        models.Asset,
+        models.PayoutTemplate,
+        models.Channel,
+    ):
+        db.query(model).filter_by(user_id=user_id).delete()
+    db.commit()
+
+
 def list_signup_keys(db: Session) -> list[models.SignupKey]:
     return list(db.scalars(select(models.SignupKey).order_by(models.SignupKey.created_at.desc())))
 

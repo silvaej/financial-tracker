@@ -292,6 +292,45 @@
         </div>
       </div>
     </div>
+    <!--
+      Deliberately separate from confirm-modal above, same reasoning as
+      #delete-user-modal (#217) -- this wipes every row the signed-in user
+      owns, so it needs stronger friction than the one-click hx-confirm
+      pattern. Unlike #delete-user-modal there's no second party's identity
+      to confirm (it's the user's own account), so the typed phrase is the
+      literal word "RESET" rather than an email -- see #239. The trigger
+      button is matched by class (.js-reset-data-trigger) via event
+      delegation below for the same reason the js-delete-user-trigger
+      handler above is delegated.
+    -->
+    <div id="reset-data-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+      <div class="card w-full max-w-sm mx-4"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="reset-data-modal-title"
+           aria-describedby="reset-data-modal-desc">
+        <p id="reset-data-modal-title"
+           class="text-sm font-semibold text-ink mb-2">Reset all your data</p>
+        <p id="reset-data-modal-desc" class="text-sm text-ink mb-3">
+          This permanently deletes every channel, payout, expense, transfer, goal, credit line, and asset on your account. This can't be undone. Your login and profile stay intact, and you'll stay signed in.
+        </p>
+        <label class="text-[11px] uppercase tracking-wide text-ink-soft font-semibold block mb-1"
+               for="reset-data-modal-input">Type RESET to confirm</label>
+        <input class="field mb-4"
+               id="reset-data-modal-input"
+               type="text"
+               autocomplete="off"
+               spellcheck="false">
+        <div class="flex justify-end gap-2">
+          <button type="button" id="reset-data-modal-cancel" class="btn-secondary">Cancel</button>
+          <button type="button"
+                  id="reset-data-modal-confirm"
+                  class="add-btn bg-rust mt-0"
+                  disabled>Reset my data</button>
+        </div>
+      </div>
+    </div>
     <script>
       const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
       window.CURRENCY_SYMBOL = document.querySelector('meta[name="currency-symbol"]').content;
@@ -587,6 +626,47 @@
         if (evt.target === deleteUserModal) closeDeleteUserModal();
       });
 
+      // Self-service "reset all my data" confirmation (#239) -- see the
+      // comment on #reset-data-modal's markup above for why this isn't just
+      // another hx-confirm. Same delegated-click trigger pattern as
+      // #delete-user-modal above, but gated on the literal word "RESET"
+      // rather than an email, since there's no second party's identity to
+      // confirm here.
+      const resetDataModal = document.getElementById("reset-data-modal");
+      const resetDataInput = document.getElementById("reset-data-modal-input");
+      const resetDataConfirmBtn = document.getElementById("reset-data-modal-confirm");
+      const resetDataCancelBtn = document.getElementById("reset-data-modal-cancel");
+
+      function closeResetDataModal() {
+        closeModal(resetDataModal);
+        resetDataInput.value = "";
+        resetDataConfirmBtn.disabled = true;
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const btn = evt.target.closest(".js-reset-data-trigger");
+        if (!btn) return;
+        resetDataInput.value = "";
+        resetDataConfirmBtn.disabled = true;
+        openModal(resetDataModal);
+      });
+
+      resetDataInput.addEventListener("input", () => {
+        resetDataConfirmBtn.disabled = resetDataInput.value !== "RESET";
+      });
+
+      resetDataConfirmBtn.addEventListener("click", () => {
+        if (resetDataConfirmBtn.disabled) return;
+        closeResetDataModal();
+        htmx.ajax("POST", "/account/reset", { target: "#account-page", swap: "outerHTML" });
+      });
+
+      resetDataCancelBtn.addEventListener("click", closeResetDataModal);
+
+      resetDataModal.addEventListener("click", (evt) => {
+        if (evt.target === resetDataModal) closeResetDataModal();
+      });
+
       document.addEventListener("keydown", (evt) => {
         if (isModalOpen(confirmModal)) {
           if (evt.key === "Escape") closeConfirmModal();
@@ -597,6 +677,9 @@
         } else if (isModalOpen(deleteUserModal)) {
           if (evt.key === "Escape") closeDeleteUserModal();
           else trapModalTab(evt, deleteUserModal);
+        } else if (isModalOpen(resetDataModal)) {
+          if (evt.key === "Escape") closeResetDataModal();
+          else trapModalTab(evt, resetDataModal);
         }
       });
 
