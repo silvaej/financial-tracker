@@ -134,6 +134,13 @@ class Cycle(Base):
     for the locked, dated snapshot of one occurrence of a Cycle."""
 
     __tablename__ = "cycles"
+    # payout_day is the sole identity/display anchor now that `label` is gone
+    # (see issue #189) -- without this, two cycles could both end up "15th"
+    # with no way to tell them apart anywhere they render (see issue #212).
+    # NULL user_id (orphaned/seed rows) isn't covered: Postgres treats every
+    # NULL as distinct for uniqueness purposes, same as every other
+    # UniqueConstraint("user_id", ...) in this file.
+    __table_args__ = (UniqueConstraint("user_id", "payout_day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -246,6 +253,7 @@ class Goal(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     target: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    starting_allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     months: Mapped[int] = mapped_column(default=1)
     channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id"), nullable=True)
     round_up_to_hundred: Mapped[bool] = mapped_column(default=False)

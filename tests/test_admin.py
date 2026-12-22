@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -63,6 +64,39 @@ def test_admin_dashboard_shows_orphan_counts(
     assert "channels" in response.text
 
 
+def test_admin_expense_count_includes_one_time_expenses(
+    client: TestClient, as_admin: None, db: Session
+) -> None:
+    """Regression test for #213: the admin dashboard's per-user "Expenses"
+    count only counted recurring Expense rows, silently undercounting a
+    user's real activity."""
+    channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
+    cycle = crud.create_cycle(db, schemas.CycleCreate(payout_day=15), TEST_USER_ID)
+    crud.create_expense(
+        db,
+        schemas.ExpenseCreate(name="Rent", amount=100, cycle_id=cycle.id, channel_id=channel.id),
+        TEST_USER_ID,
+    )
+    crud.create_one_time_expense(
+        db,
+        schemas.OneTimeExpenseCreate(
+            name="Vet Visit",
+            amount=50,
+            cycle_id=cycle.id,
+            channel_id=channel.id,
+            date=date(2026, 9, 10),
+        ),
+        TEST_USER_ID,
+    )
+    db.commit()
+
+    response = client.get("/admin")
+    assert response.status_code == 200
+    rows = crud.list_users_for_admin(db)
+    row = next(r for r in rows if r["user"].id == TEST_USER_ID)
+    assert row["expense_count"] == 2
+
+
 def test_delete_user_removes_their_data(client: TestClient, as_admin: None, db: Session) -> None:
     other = crud.create_user(db, "other@example.com")
     channel = crud.create_channel(
@@ -80,6 +114,30 @@ def test_delete_user_removes_their_data(client: TestClient, as_admin: None, db: 
     db.expire_all()
     assert crud.get_user_by_email(db, "other@example.com") is None
     assert db.get(type(channel), channel_id) is None
+
+
+def test_delete_user_who_owns_an_expense_category_does_not_500(
+    client: TestClient, as_admin: None, db: Session
+) -> None:
+    """Regression test: delete_user_and_data's per-model cleanup loop never
+    deleted ExpenseCategory rows before deleting the User, so a user who'd
+    created any category hit an unhandled IntegrityError on Postgres
+    (ExpenseCategory.user_id is a real FK; SQLite, used in tests via
+    create_all, doesn't enforce it the same way, which is why this needs its
+    own explicit assertion rather than relying on a bare "doesn't crash")."""
+    other = crud.create_user(db, "other@example.com")
+    category = crud.create_expense_category(
+        db, schemas.ExpenseCategoryCreate(name="Repairs"), user_id=other.id
+    )
+    db.commit()
+    other_id = other.id
+    category_id = category.id
+
+    response = client.post(f"/admin/users/{other_id}/delete")
+    assert response.status_code == 200
+    db.expire_all()
+    assert crud.get_user_by_email(db, "other@example.com") is None
+    assert db.get(type(category), category_id) is None
 
 
 def test_admin_cannot_delete_own_account(client: TestClient, as_admin: None) -> None:
