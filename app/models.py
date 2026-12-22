@@ -61,6 +61,10 @@ class User(Base):
     # existing user's actual row count in the migration that introduced
     # this column.
     cycles_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
+    # Same cap concept as cycles_per_month, but for Payout rows (issue #240
+    # phase 1) -- coexists with cycles_per_month rather than replacing it
+    # until the later phases of #240 actually wire Payout up.
+    payouts_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -157,6 +161,28 @@ class Cycle(Base):
     # closed cycle recorded since (issue #134).
     payout_day: Mapped[int] = mapped_column(nullable=False)
 
+    receiving_channel: Mapped[Channel | None] = relationship()
+
+
+class Payout(Base):
+    """A dated occurrence of a Cycle (Cycle is being renamed to "PayoutTemplate" in a later,
+    separate phase of issue #240 -- do not rename it here). Not yet referenced by any other model
+    or wired into any route/crud function -- this is pure additive schema prep; later phases wire
+    this up and repoint other tables' FKs onto it."""
+
+    __tablename__ = "payouts"
+    __table_args__ = (UniqueConstraint("cycle_id", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    date: Mapped[PyDate] = mapped_column(nullable=False)
+    income_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    receiving_channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id"), nullable=True
+    )
+
+    cycle: Mapped["Cycle"] = relationship()
     receiving_channel: Mapped[Channel | None] = relationship()
 
 
