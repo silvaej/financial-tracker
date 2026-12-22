@@ -28,7 +28,9 @@ from app.routers import (
     auth,
     cashflow,
     channels,
+    closed_cycles,
     credit,
+    cycles,
     expense_categories,
     expenses,
     export,
@@ -36,9 +38,8 @@ from app.routers import (
     goals,
     oauth,
     onboarding,
+    one_time_expenses,
     overview,
-    payout_cycles,
-    payout_periods,
     transfers,
 )
 from app.templating import templates
@@ -124,8 +125,7 @@ def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> Res
     # `alertMessage.textContent = data.detail` for every error path in this
     # app (see ValidationError/OwnershipError/ChannelInUseError below/
     # elsewhere), so a mismatched key would render as "undefined" instead of
-    # a real message on a rate-limited htmx request (e.g. /signup/check-key,
-    # triggered live as the user types an invite key).
+    # a real message on a rate-limited htmx request.
     return JSONResponse(
         status_code=429, content={"detail": "Too many requests. Please wait and try again."}
     )
@@ -176,10 +176,11 @@ def schema_validation_error_handler(request: Request, exc: ValidationError) -> R
 app.include_router(auth.router)
 app.include_router(oauth.router)
 app.include_router(channels.router)
-app.include_router(payout_periods.router)
-app.include_router(payout_cycles.router)
+app.include_router(cycles.router)
+app.include_router(closed_cycles.router)
 app.include_router(expense_categories.router)
 app.include_router(expenses.router)
+app.include_router(one_time_expenses.router)
 app.include_router(transfers.router)
 app.include_router(goal_contributions.router)
 app.include_router(assets.router)
