@@ -244,7 +244,10 @@ class OneTimeExpense(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from cycles.id to payouts.id in #240 phase 2 -- there is
+    # exactly one Payout per Cycle until a later phase introduces monthly
+    # generation, so this is still effectively "the cycle" for now.
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("expense_categories.id"), nullable=True
@@ -256,9 +259,24 @@ class OneTimeExpense(Base):
     receipt_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     receipt_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
-    cycle: Mapped[Cycle] = relationship()
+    payout: Mapped["Payout"] = relationship()
     channel: Mapped[Channel] = relationship()
     category: Mapped[ExpenseCategory | None] = relationship()
+
+    # Back-compat accessors for routers/templates that still read `.cycle`/
+    # `.cycle_id` directly off this model (app/routers/export.py,
+    # app/templates/partials/expenses_page.html) rather than through crud.py
+    # -- #240 phase 2 only repoints the stored FK, it deliberately does not
+    # widen scope to touch those call sites (see CLAUDE.md/task notes on this
+    # phase's "behavior-neutral" constraint). Safe since payout_id<->cycle_id
+    # stays 1:1 until a later phase of #240 introduces monthly generation.
+    @property
+    def cycle(self) -> "Cycle":
+        return self.payout.cycle
+
+    @property
+    def cycle_id(self) -> int:
+        return self.payout.cycle_id
 
 
 class Transfer(Base):
@@ -266,14 +284,23 @@ class Transfer(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from cycles.id to payouts.id in #240 phase 2 -- see
+    # OneTimeExpense.payout_id's comment above for why this is still 1:1
+    # with the owning Cycle for now.
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     from_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     to_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
 
-    cycle: Mapped[Cycle] = relationship()
+    payout: Mapped["Payout"] = relationship()
     from_channel: Mapped[Channel] = relationship(foreign_keys=[from_channel_id])
     to_channel: Mapped[Channel] = relationship(foreign_keys=[to_channel_id])
+
+    # Back-compat accessor -- see OneTimeExpense.cycle's comment above.
+    # app/routers/export.py's export_transfers reads `.cycle` directly.
+    @property
+    def cycle(self) -> "Cycle":
+        return self.payout.cycle
 
 
 class Goal(Base):
@@ -299,12 +326,14 @@ class GoalContribution(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from cycles.id to payouts.id in #240 phase 2 -- see
+    # OneTimeExpense.payout_id's comment above.
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
 
     goal: Mapped[Goal] = relationship()
     channel: Mapped[Channel] = relationship()
-    cycle: Mapped[Cycle] = relationship()
+    payout: Mapped["Payout"] = relationship()
 
 
 class ChannelPlacement(Base):
@@ -314,11 +343,13 @@ class ChannelPlacement(Base):
     that cycle's canvas -- it shows up in the toolbox instead."""
 
     __tablename__ = "channel_placements"
-    __table_args__ = (UniqueConstraint("cycle_id", "channel_id"),)
+    __table_args__ = (UniqueConstraint("payout_id", "channel_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from cycles.id to payouts.id in #240 phase 2 -- see
+    # OneTimeExpense.payout_id's comment above.
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
@@ -330,11 +361,13 @@ class GoalPlacement(Base):
     """A goal's presence + position on one specific cycle's canvas."""
 
     __tablename__ = "goal_placements"
-    __table_args__ = (UniqueConstraint("cycle_id", "goal_id"),)
+    __table_args__ = (UniqueConstraint("payout_id", "goal_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from cycles.id to payouts.id in #240 phase 2 -- see
+    # OneTimeExpense.payout_id's comment above.
+    payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
