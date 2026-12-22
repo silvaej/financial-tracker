@@ -134,6 +134,13 @@ class Cycle(Base):
     for the locked, dated snapshot of one occurrence of a Cycle."""
 
     __tablename__ = "cycles"
+    # payout_day is the sole identity/display anchor now that `label` is gone
+    # (see issue #189) -- without this, two cycles could both end up "15th"
+    # with no way to tell them apart anywhere they render (see issue #212).
+    # NULL user_id (orphaned/seed rows) isn't covered: Postgres treats every
+    # NULL as distinct for uniqueness purposes, same as every other
+    # UniqueConstraint("user_id", ...) in this file.
+    __table_args__ = (UniqueConstraint("user_id", "payout_day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
@@ -217,6 +224,11 @@ class OneTimeExpense(Base):
         ForeignKey("expense_categories.id"), nullable=True
     )
     date: Mapped[PyDate] = mapped_column(nullable=False)
+    # Optional proof of purchase -- see issue #208. Same
+    # data-plus-mimetype-column shape as Channel.logo_data/logo_mimetype and
+    # User.avatar_data/avatar_mimetype.
+    receipt_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    receipt_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     cycle: Mapped[Cycle] = relationship()
     channel: Mapped[Channel] = relationship()
@@ -356,6 +368,10 @@ class ClosedCycle(Base):
     )
     income_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     receiving_channel_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # A client-minted idempotency key, not a business concept -- see issue
+    # #211's docstring on crud.close_cycle. NULL for any row created without
+    # one (older rows, or a direct crud/API call that didn't pass request_id).
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     cycle: Mapped[Cycle] = relationship()
 
