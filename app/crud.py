@@ -1097,6 +1097,12 @@ def list_goal_contributions(
 
 
 def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) -> None:
+    """Re-derives Goal.allocated from starting_allocated + contributions
+    whenever a GoalContribution is added/edited/deleted. update_goal (#238)
+    lets a user edit allocated directly too, but it does so by re-solving
+    starting_allocated for the new value rather than calling this -- so the
+    two stay consistent with each other without this function needing to
+    know about that path."""
     total = (
         db.scalar(
             select(func.sum(models.GoalContribution.amount)).where(
@@ -1689,10 +1695,11 @@ def create_goal(db: Session, data: schemas.GoalCreate, user_id: int | None) -> m
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     payload = data.model_dump()
     seed = payload.pop("allocated")
-    # starting_allocated is the permanent seed; allocated is set to the same
-    # value up front since no GoalContribution exists yet to trigger
-    # _recompute_goal_allocated -- a freshly created goal should show its
-    # seed immediately rather than 0 until some future recompute.
+    # starting_allocated is the seed (also freely editable later via
+    # update_goal, #238); allocated is set to the same value up front since
+    # no GoalContribution exists yet to trigger _recompute_goal_allocated --
+    # a freshly created goal should show its seed immediately rather than 0
+    # until some future recompute.
     goal = models.Goal(**payload, starting_allocated=seed, allocated=seed, user_id=user_id)
     db.add(goal)
     db.commit()
@@ -1711,6 +1718,16 @@ def update_goal(
         goal.months = data.months
         goal.channel_id = data.channel_id
         goal.round_up_to_hundred = data.round_up_to_hundred
+        # allocated is freely editable (#238), not just a one-time seed --
+        # keep the invariant allocated == starting_allocated +
+        # sum(GoalContribution amounts) intact by re-solving
+        # starting_allocated for the new allocated value, same as
+        # create_goal's seed. Skip entirely when unchanged so an untouched
+        # field doesn't pick up floating-point drift on every save.
+        if data.allocated != float(goal.allocated):
+            contributions_total = float(goal.allocated) - float(goal.starting_allocated)
+            goal.starting_allocated = data.allocated - contributions_total
+            goal.allocated = data.allocated
         db.commit()
         db.refresh(goal)
     return goal

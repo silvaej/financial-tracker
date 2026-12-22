@@ -106,11 +106,20 @@
                          value="{{ goal.target }}">
                 </div>
               </td>
-              <td class="num led-inline led-inline-3"
-                  data-label="Allocated"
-                  title="Allocated is set once when a goal is created, then funded via Cash Flow goal contributions -- not editable here afterward">
-                {{ macros.peso(goal.allocated) }}
-                <div class="text-[11px] text-ink-soft mt-1">Set at creation, funded via Cash Flow</div>
+              <td class="num led-inline led-inline-3" data-label="Allocated">
+                <span class="view-goal-{{ goal.id }}">{{ macros.peso(goal.allocated) }}</span>
+                <div class="edit-goal-{{ goal.id }} hidden items-center justify-end gap-1">
+                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
+                  <input class="field field-mono w-24"
+                         type="number"
+                         step="0.01"
+                         min="0"
+                         name="allocated"
+                         form="goal-edit-form-{{ goal.id }}"
+                         aria-label="Allocated"
+                         value="{{ goal.allocated }}">
+                </div>
+                <div class="text-[11px] text-ink-soft mt-1">Also funded via Cash Flow</div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Months">
                 <span class="view-goal-{{ goal.id }}">{{ goal.months }}</span>
