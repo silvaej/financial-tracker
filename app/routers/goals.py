@@ -39,6 +39,7 @@ def create_goal(
     request: Request,
     name: str = Form(...),
     target: float = Form(...),
+    allocated: float = Form(0),
     months: int = Form(1),
     channel_id: str = Form(""),
     allocated: str = Form(""),
@@ -52,6 +53,7 @@ def create_goal(
             schemas.GoalCreate(
                 name=name,
                 target=target,
+                allocated=allocated,
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
                 allocated=_parse_allocated(allocated),
