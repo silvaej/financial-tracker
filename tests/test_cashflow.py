@@ -498,6 +498,184 @@ def test_ensure_cash_flow_month_copies_from_most_recent_month_that_has_placement
         db.close()
 
 
+# --- Auto-attached Goals (#209) -----------------------------------------------
+
+
+def test_goal_with_channel_auto_attaches_like_expenses(client: TestClient) -> None:
+    """A Goal whose channel_id is set gets the same auto-attached, no-
+    manual-placement treatment as an Expense node: it renders directly under
+    its channel with data-auto-attached="true", never creates a
+    GoalPlacement row, and never shows up in the toolbox."""
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
+    )
+    goal = client.post(
+        "/goals",
+        data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    response = client.get("/cashflow")
+    assert response.status_code == 200
+    # Rendered exactly once, as the auto-attached canvas node -- not also as
+    # a toolbox pill.
+    assert response.text.count(f'data-node-id="goal-{goal_id}"') == 1
+    assert 'data-auto-attached="true"' in response.text
+    assert f'data-channel-id="{a}"' in response.text
+    # A manually-placed goal node carries a placement endpoint and a remove
+    # button -- the auto-attached one has neither.
+    assert f'data-position-url="/goals/{goal_id}/placement"' not in response.text
+    toolbox_match = re.search(
+        r'<div class="toolbox">(.*?)<div class="canvas"', response.text, re.DOTALL
+    )
+    assert toolbox_match is not None
+    assert f"goal-{goal_id}" not in toolbox_match.group(1)
+
+    db = TestingSessionLocal()
+    try:
+        placements = db.scalars(
+            select(models.GoalPlacement).where(models.GoalPlacement.goal_id == int(goal_id))
+        ).all()
+        assert list(placements) == []
+    finally:
+        db.close()
+
+
+def test_goal_without_channel_keeps_manual_toolbox_flow(client: TestClient) -> None:
+    """A Goal with no channel_id is unaffected by #209 -- it still starts in
+    the toolbox and only lands on the canvas (with a GoalPlacement row) once
+    dragged/placed, exactly like before this feature existed."""
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+    goal = client.post(
+        "/goals",
+        data={"name": "Vacation Fund", "target": "1000", "months": "1"},
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    response = client.get("/cashflow")
+    assert response.status_code == 200
+    assert f'data-node-id="goal-{goal_id}"' in response.text
+    assert 'data-auto-attached="true"' not in response.text
+    assert f'data-position-url="/goals/{goal_id}/placement"' not in response.text
+
+    cash_flow_month_id = _cash_flow_month_id(client)
+    placed = client.post(
+        f"/goals/{goal_id}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "20", "y": "30"},
+    )
+    assert placed.status_code == 200
+    assert f'data-position-url="/goals/{goal_id}/placement"' in placed.text
+    assert 'data-x="20.0"' in placed.text
+
+    db = TestingSessionLocal()
+    try:
+        placement = db.scalar(
+            select(models.GoalPlacement).where(models.GoalPlacement.goal_id == int(goal_id))
+        )
+        assert placement is not None
+    finally:
+        db.close()
+
+
+def test_contribution_to_auto_attached_goal_updates_progress_and_warning(
+    client: TestClient,
+) -> None:
+    """A contribution made through the canvas save payload (same shape the
+    client sends today) to an auto-attached goal still updates its
+    progress/contributed total and feeds the underfunded-goal warning --
+    both of those are driven by real GoalContribution rows, independent of
+    placement (see crud._cashflow_warnings_from_balances)."""
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
+    )
+    goal = client.post(
+        "/goals",
+        data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = int(match.group(1))
+
+    before = client.get("/cashflow")
+    assert "Emergency Fund isn't fully funded this payout" in before.text
+
+    # The client never sends a goal_placements entry for an auto-attached
+    # goal (see buildCanvasPayload) -- only the channel placement and the
+    # goal-contribution edge are part of the payload.
+    saved = client.post(
+        f"/cashflow/{cash_flow_month_id}/save",
+        json={
+            "channel_placements": [{"channel_id": int(a), "x": 0, "y": 0}],
+            "goal_placements": [],
+            "transfers": [],
+            "goal_contributions": [{"channel_id": int(a), "goal_id": goal_id, "amount": 1000}],
+        },
+    )
+    assert saved.status_code == 200
+    assert "Emergency Fund isn't fully funded this payout" not in saved.text
+    assert "1,000.00 / " in saved.text
+
+    db = TestingSessionLocal()
+    try:
+        assert (
+            db.scalar(select(models.GoalPlacement).where(models.GoalPlacement.goal_id == goal_id))
+            is None
+        )
+        contribution = db.scalar(
+            select(models.GoalContribution).where(models.GoalContribution.goal_id == goal_id)
+        )
+        assert contribution is not None
+        assert float(contribution.amount) == 1000.0
+    finally:
+        db.close()
+
+
+def test_two_auto_attached_goals_under_same_channel_both_render(client: TestClient) -> None:
+    """Two channel-linked goals sharing one channel both render as separate
+    auto-attached nodes (client-side JS is responsible for stacking them
+    without overlap -- this only checks the server renders both)."""
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+    cash_flow_month_id = _cash_flow_month_id(client)
+    client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
+    )
+    goal_1 = client.post(
+        "/goals",
+        data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
+    )
+    goal_2 = client.post(
+        "/goals",
+        data={"name": "New Laptop", "target": "500", "months": "1", "channel_id": a},
+    )
+    id_1 = re.search(r'/goals/(\d+)"', goal_1.text)
+    id_2_matches = re.findall(r'/goals/(\d+)"', goal_2.text)
+    assert id_1 is not None
+    assert id_2_matches
+    goal_id_1 = id_1.group(1)
+    goal_id_2 = id_2_matches[-1]
+
+    response = client.get("/cashflow")
+    assert response.status_code == 200
+    assert response.text.count(f'data-node-id="goal-{goal_id_1}"') == 1
+    assert response.text.count(f'data-node-id="goal-{goal_id_2}"') == 1
+    assert response.text.count('data-auto-attached="true"') == 2
+
+
 def test_ensure_cash_flow_month_leaves_the_very_first_month_ever_empty() -> None:
     db = TestingSessionLocal()
     try:

@@ -106,7 +106,7 @@
               {% endif %}
             {% endfor %}
             {% for gc in data.goal_contributions %}
-              {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.position_by_goal %}
+              {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.goal_node_ids %}
                 <path class="canvas-edge-line" data-edge-id="goal-contribution-{{ gc.id }}" data-from="channel-{{ gc.channel_id }}" data-to="goal-{{ gc.goal_id }}">
                 </path>
               {% endif %}
@@ -167,6 +167,41 @@
               </div>
             {% endif %}
           {% endfor %}
+          {% for channel_id, entries in data.goals_by_channel.items() %}
+            {% if channel_id in data.position_by_channel %}
+              {% set channel_pos = data.position_by_channel[channel_id] %}
+              {% for g in entries %}
+                {% set goal = g.goal %}
+                {% set contributed = g.contributed %}
+                {% set pct = ((100 * contributed / g.per_payout) if g.per_payout else 100) | round(1) %}
+                {% set pct = [pct, 100] | min %}
+                {% set pct = [pct, 0] | max %}
+                <div class="canvas-node canvas-node-goal {{ 'canvas-node-warn' if goal.name in data.warnings.underfunded_goals else '' }}"
+                     data-node-id="goal-{{ goal.id }}"
+                     data-node-kind="goal"
+                     data-auto-attached="true"
+                     data-channel-id="{{ channel_id }}"
+                     data-per-payout="{{ g.per_payout }}"
+                     data-x="{{ channel_pos[0] }}"
+                     data-y="{{ channel_pos[1] }}">
+                  <div class="text-sm font-semibold">{{ goal.name }}</div>
+                  <div class="num text-sm mt-1" data-role="node-balance">
+                    {{ macros.peso(contributed) }} / {{ macros.peso(g.per_payout) }}
+                  </div>
+                  <div class="canvas-node-progress bar-track">
+                    <div class="bar-fill"
+                         data-role="node-progress-fill"
+                         style="width: {{ pct }}%"></div>
+                  </div>
+                  <span class="canvas-node-warn-badge">
+                    <svg viewBox="0 0 20 20" fill="currentColor">
+                      <path d="M10 2 1 17h18L10 2Zm0 5.5c.5 0 .9.4.9.9v4a.9.9 0 0 1-1.8 0v-4c0-.5.4-.9.9-.9Zm0 8.4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
+                    </svg>
+                  </span>
+                </div>
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
           {% for entry in data.placed_goals %}
             {% set goal = entry.goal %}
             {% set pos = data.position_by_goal[goal.id] %}
@@ -222,7 +257,7 @@
             {% endif %}
           {% endfor %}
           {% for gc in data.goal_contributions %}
-            {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.position_by_goal %}
+            {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.goal_node_ids %}
               <div class="canvas-edge-label"
                    data-edge-id="goal-contribution-{{ gc.id }}">
                 <span class="view-gc-{{ gc.id }}"

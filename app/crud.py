@@ -2334,6 +2334,12 @@ def cashflow_page_data(
     goal_entries: list[dict[str, Any]] = [
         {"goal": g, "per_payout": goal_payout_amount(g, payout_template_count)} for g in goals
     ]
+    # #209: a Goal with a channel_id gets the same auto-attached, no-manual-
+    # placement treatment as an Expense -- it never goes through
+    # GoalPlacement/the toolbox at all (see goals_by_channel below). A Goal
+    # without a channel_id keeps today's fully manual toolbox/placement flow
+    # unchanged, so only these split out of goal_entries for that flow.
+    toolbox_goal_entries = [e for e in goal_entries if e["goal"].channel_id is None]
 
     today = date.today()
     target_year = year if year is not None else today.year
@@ -2378,6 +2384,30 @@ def cashflow_page_data(
     position_by_goal = {p.goal_id: (p.x, p.y) for p in goal_placements}
     placed_channel_ids = set(position_by_channel)
     placed_goal_ids = set(position_by_goal)
+
+    # #209: one read-only, auto-attached goal node per channel-linked Goal,
+    # grouped by channel the same way expenses_by_channel groups Expenses --
+    # these never go through GoalPlacement/placed_goals/available_goals, so
+    # they're built from goal_entries directly rather than toolbox_goal_entries.
+    goals_by_channel: dict[int, list[dict[str, Any]]] = {}
+    for entry in goal_entries:
+        goal = entry["goal"]
+        if goal.channel_id is None:
+            continue
+        goals_by_channel.setdefault(goal.channel_id, []).append(
+            {
+                "goal": goal,
+                "per_payout": entry["per_payout"],
+                "contributed": contributed_by_goal.get(goal.id, 0.0),
+            }
+        )
+    # A goal-contribution edge stays fully interactive regardless of whether
+    # its goal is manually placed or auto-attached -- both kinds of goal
+    # "have a position on canvas" (gating whether to draw the edge) once
+    # their channel is actually on the canvas, same as an Expense node.
+    goal_node_ids = placed_goal_ids | {
+        g.id for g in goals if g.channel_id is not None and g.channel_id in placed_channel_ids
+    }
 
     # One read-only "Expenses" node per channel, aggregating that channel's
     # expenses for this month. Positioned client-side, directly below
@@ -2424,12 +2454,16 @@ def cashflow_page_data(
                 balances, goals, payout_template_count, contributed_for_warnings
             ),
             "expenses_by_channel": expenses_by_channel,
+            "goals_by_channel": goals_by_channel,
             "position_by_channel": position_by_channel,
             "position_by_goal": position_by_goal,
+            "goal_node_ids": goal_node_ids,
             "placed_channels": [c for c in channels if c.id in placed_channel_ids],
-            "placed_goals": [e for e in goal_entries if e["goal"].id in placed_goal_ids],
+            "placed_goals": [e for e in toolbox_goal_entries if e["goal"].id in placed_goal_ids],
             "available_channels": [c for c in channels if c.id not in placed_channel_ids],
-            "available_goals": [e for e in goal_entries if e["goal"].id not in placed_goal_ids],
+            "available_goals": [
+                e for e in toolbox_goal_entries if e["goal"].id not in placed_goal_ids
+            ],
         }
     ]
     return {
