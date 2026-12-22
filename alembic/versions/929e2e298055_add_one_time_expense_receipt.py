@@ -1,7 +1,7 @@
 """add one time expense receipt
 
 Revision ID: 929e2e298055
-Revises: 611719b3f44b
+Revises: 9dd2626d3d6d
 Create Date: 2026-09-15 00:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = '929e2e298055'
-down_revision: Union[str, None] = '611719b3f44b'
+down_revision: Union[str, None] = '9dd2626d3d6d'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
