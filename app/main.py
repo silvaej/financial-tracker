@@ -28,7 +28,6 @@ from app.routers import (
     auth,
     cashflow,
     channels,
-    closed_cycles,
     credit,
     expense_categories,
     expenses,
@@ -177,7 +176,6 @@ app.include_router(auth.router)
 app.include_router(oauth.router)
 app.include_router(channels.router)
 app.include_router(payout_templates.router)
-app.include_router(closed_cycles.router)
 app.include_router(expense_categories.router)
 app.include_router(expenses.router)
 app.include_router(one_time_expenses.router)

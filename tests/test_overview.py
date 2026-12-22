@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 from fastapi.testclient import TestClient
 
@@ -484,9 +484,15 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     """Regression test for #213: a one-time expense tagged to the next cycle
     already reduces that channel's balance and shows up in "Expense
     breakdown", but was invisible in "Upcoming" -- the two numbers looked
-    like they should reconcile and didn't."""
+    like they should reconcile and didn't.
+
+    Dated today (payout_day=today.day guarantees the payout template's own
+    Payout lands today too, i.e. the same CashFlowMonth) -- #240 phase 5a's
+    "Upcoming" widget only shows one-time expenses anchored to the single
+    most recent CashFlowMonth."""
+    today = datetime.now(UTC).date()
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, 15, "32000", channel_id)
+    payout_template_id = _create_payout_template(client, today.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -504,7 +510,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
             "amount": "1500",
             "cycle_id": payout_template_id,
             "channel_id": channel_id,
-            "date": "2026-09-10",
+            "date": today.isoformat(),
         },
     )
 
@@ -517,8 +523,12 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
 
 
 def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClient) -> None:
+    # The one-time expense's date must fall in the same CashFlowMonth as
+    # the payout template's own Payout (#240 phase 5a only shows the single
+    # most recent one) -- day 1 of the current month is always <= today.
+    today = datetime.now(UTC).date()
     channel_id = _create_channel(client, "Payroll")
-    payout_template_id = _create_payout_template(client, 15, "32000", channel_id)
+    payout_template_id = _create_payout_template(client, today.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -536,7 +546,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
             "amount": "300",
             "cycle_id": payout_template_id,
             "channel_id": channel_id,
-            "date": "2026-09-05",
+            "date": today.replace(day=1).isoformat(),
         },
     )
 

@@ -323,10 +323,6 @@
             <tr>
               <td class="num" data-label="Payout day">
                 <span class="view-payout-template-{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</span>
-                {% if payout_template.id in overdue_cycle_ids %}
-                  <span class="overdue-dot view-payout-template-{{ payout_template.id }}"
-                        title="Payday ({{ ordinal_label(payout_template.payout_day) }}) has passed — ready to close this cycle?"></span>
-                {% endif %}
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
                   <input class="field field-mono w-16"
                          type="number"
@@ -376,14 +372,6 @@
               </td>
               <td class="led-actions">
                 <div class="view-payout-template-{{ payout_template.id }} flex items-center gap-1">
-                  <a class="icon-btn"
-                     title="Cycle history"
-                     aria-label="Cycle history"
-                     href="/cycles/{{ payout_template.id }}/history"
-                     hx-boost="true"
-                     hx-target="#page-content"
-                     hx-swap="innerHTML"
-                     hx-push-url="true">{{ macros.icon_history() }}</a>
                   <button type="button"
                           class="icon-btn hover:bg-accent/15 hover:text-accent"
                           title="Edit"
@@ -914,7 +902,7 @@
         <thead>
           <tr>
             <th>Name</th>
-            <th>Payout</th>
+            <th>Month</th>
             <th>Channel</th>
             <th>Category</th>
             <th>Date</th>
@@ -965,8 +953,8 @@
                   {% endif %}
                 </form>
               </td>
-              <td class="led-inline led-inline-2" data-label="Payout">
-                <span class="view-one-time-expense-{{ expense.id }}">{{ ordinal_label(expense.cycle.payout_day) }}</span>
+              <td class="led-inline led-inline-2" data-label="Month">
+                <span class="view-one-time-expense-{{ expense.id }}">{{ month_label(expense.cash_flow_month.year, expense.cash_flow_month.month) }}</span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
                           name="cycle_id"
@@ -974,9 +962,7 @@
                           aria-label="Cycle"
                           required>
                     {% for payout_template in payout_templates %}
-                      <option value="{{ payout_template.id }}"
-                              {{ "selected" if payout_template.id == expense.cycle_id else "" }}>{{ ordinal_label(payout_template.payout_day) }}
-                      </option>
+                      <option value="{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</option>
                     {% endfor %}
                   </select>
                 </div>

@@ -400,7 +400,13 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_payout_template_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: TestClient) -> None:
+    """Regression guard for #240 phase 5a: OneTimeExpense now anchors to a
+    CashFlowMonth derived from its own date (not to a specific template's
+    Payout any more, see models.OneTimeExpense's docstring), so it can never
+    block deleting the template whose now-vestigial cycle_id it happened to
+    be created with -- this is the inverse of the old (now-removed) in-use
+    rejection."""
     channel_id = _create_channel(client, "BPI")
     cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
@@ -415,8 +421,8 @@ def test_delete_payout_template_in_use_by_one_time_expense_is_rejected(client: T
     )
 
     response = client.delete(f"/payout-templates/{cycle_id}")
-    assert response.status_code == 409
-    assert "still used" in response.json()["detail"]
+    assert response.status_code == 200
+    assert f'id="edit-payout-template-form-{cycle_id}"' not in response.text
 
 
 def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:

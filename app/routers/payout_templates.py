@@ -94,8 +94,5 @@ def delete_payout_template(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    try:
-        crud.delete_payout_template(db, payout_template_id, current_user.id)
-    except crud.PayoutTemplateInUseError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    crud.delete_payout_template(db, payout_template_id, current_user.id)
     return _render_page(request, db, current_user.id)

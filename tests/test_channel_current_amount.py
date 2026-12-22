@@ -55,46 +55,16 @@ def test_current_amount_seeds_carry_in_for_first_period(client: TestClient) -> N
         data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
     )
     cycle_id = _create_payout_template(client, "1000", channel_id)
-
-    live = client.get(f"/cycles/{cycle_id}/history")
-    assert live.status_code == 200
-    # 500 (Actual baseline) + 1000 (this period's income) = 1500.
-    assert "1,500.00" in live.text
-
-
-def test_close_cycle_increments_by_cycle_delta_not_full_net(client: TestClient) -> None:
-    channel_id = _create_channel(client, "Maya Wallet")
-    client.patch(
-        f"/channels/{channel_id}",
-        data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
+    # Balance text only renders for a channel placed on the canvas -- the
+    # toolbox items (unplaced channels) don't show it.
+    client.post(
+        f"/channels/{channel_id}/placement", data={"cycle_id": cycle_id, "x": "0", "y": "0"}
     )
-    cycle_id = _create_payout_template(client, "1000", channel_id)
 
-    client.post(f"/cycles/{cycle_id}/history")
-
-    db = TestingSessionLocal()
-    try:
-        channel = db.get(models.Channel, int(channel_id))
-        assert channel is not None
-        # delta = net(1500) - carry_in(500) = 1000, so current_amount = 500 + 1000 = 1500,
-        # NOT the full net (1500) added on top of the existing 500 (which would be 2000).
-        assert float(channel.current_amount) == 1500.0
-    finally:
-        db.close()
-
-    # Closing again (same period, unchanged) re-derives carry-in from the
-    # now-updated current_amount (1500), so the delta this time is another
-    # 1000 -- this period is a recurring template, so a second close
-    # legitimately represents receiving this income again, not a double-count
-    # of the first close.
-    client.post(f"/cycles/{cycle_id}/history")
-    db = TestingSessionLocal()
-    try:
-        channel = db.get(models.Channel, int(channel_id))
-        assert channel is not None
-        assert float(channel.current_amount) == 2500.0
-    finally:
-        db.close()
+    live = client.get("/cashflow")
+    assert live.status_code == 200
+    # 500 (Actual baseline) + 1000 (this month's income) = 1500.
+    assert "1,500.00" in live.text
 
 
 def test_current_amount_edit_is_isolated_per_user() -> None:

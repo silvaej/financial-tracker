@@ -1,6 +1,9 @@
 import re
+from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
+
+from app import crud
 
 
 def _create_channel(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
@@ -87,6 +90,9 @@ def test_export_expenses_csv(client: TestClient) -> None:
 
 
 def test_export_one_time_expenses_csv(client: TestClient) -> None:
+    # OneTimeExpense's exported "Month" comes straight from its own `date`
+    # (#240 phase 5a) -- independent of today's real date, unlike Transfer's
+    # below -- so a fixed date here is deterministic.
     channel_id = _create_channel(client, "BDO", "#003DA5")
     payout_template_id = _create_payout_template(client, 30, "2000", channel_id)
 
@@ -105,14 +111,19 @@ def test_export_one_time_expenses_csv(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.headers["content-disposition"] == 'attachment; filename="one-time-expenses.csv"'
-    assert "Name,Amount,Date,Cycle,Channel,Category" in response.text
-    assert "Vet Visit,1500.00,2026-09-10,30th,BDO," in response.text
+    assert "Name,Amount,Date,Month,Channel,Category" in response.text
+    assert "Vet Visit,1500.00,2026-09-10,September 2026,BDO," in response.text
 
 
 def test_export_transfers_csv(client: TestClient) -> None:
+    # payout_day=today.day guarantees the payout template's own Payout (and
+    # therefore the Transfer anchored to #240 phase 5a's single current
+    # CashFlowMonth) lands this exact month, so the expected "Month" label
+    # is deterministic regardless of which day this test actually runs.
+    today = datetime.now(UTC).date()
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
-    payout_template_id = _create_payout_template(client, 15, "1000", from_id)
+    payout_template_id = _create_payout_template(client, today.day, "1000", from_id)
 
     client.post(
         "/transfers",
@@ -128,8 +139,9 @@ def test_export_transfers_csv(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.headers["content-disposition"] == 'attachment; filename="transfers.csv"'
-    assert "Cycle,From Channel,To Channel,Amount" in response.text
-    assert "15th,Maya,Savings,300.00" in response.text
+    assert "Month,From Channel,To Channel,Amount" in response.text
+    expected_month = crud.month_label(today.year, today.month)
+    assert f"{expected_month},Maya,Savings,300.00" in response.text
 
 
 def test_export_empty_data_returns_header_only(client: TestClient) -> None:
