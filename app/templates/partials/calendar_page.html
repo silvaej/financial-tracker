@@ -1,0 +1,95 @@
+{% import "macros.html" as macros with context %}
+<div id="calendar-page">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Calendar</div>
+      <div class="page-sub">Bill due dates and expected payouts for the month, at a glance.</div>
+    </div>
+  </div>
+  <div class="month-nav">
+    <div class="month-nav-controls">
+      <a class="icon-btn"
+         aria-label="Previous month"
+         title="Previous month"
+         href="/calendar?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
+         hx-get="/calendar?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
+         hx-target="#calendar-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">
+        <svg viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M12 4l-6 6 6 6"></path>
+        </svg>
+      </a>
+      <span class="month-nav-label">{{ month_label(nav.year, nav.month) }}</span>
+      <a class="icon-btn"
+         aria-label="Next month"
+         title="Next month"
+         href="/calendar?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
+         hx-get="/calendar?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
+         hx-target="#calendar-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">
+        <svg viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M8 4l6 6-6 6"></path>
+        </svg>
+      </a>
+    </div>
+    {% if nav.is_current_month %}
+      <span class="pill">This month</span>
+    {% else %}
+      <a class="pill cursor-pointer"
+         href="/calendar"
+         hx-get="/calendar"
+         hx-target="#calendar-page"
+         hx-swap="outerHTML"
+         hx-push-url="true">Jump to today</a>
+    {% endif %}
+  </div>
+  <div class="cal-legend">
+    <span class="cal-legend-item"><span class="cal-legend-dot bg-rust"></span>Bill due</span>
+    <span class="cal-legend-item"><span class="cal-legend-dot bg-accent"></span>Payout expected</span>
+    <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
+  </div>
+  <div class="cal-grid">
+    {% for label in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div class="cal-dow">{{ label }}</div>{% endfor %}
+    {% for week in weeks %}
+      {% for cell in week %}
+        <button type="button"
+                class="cal-day{{ ' cal-day-not-month' if not cell.is_month else '' }}{{ ' cal-day-today' if cell.is_today else '' }}{{ ' cal-day-selected' if cell.date == selected.date else '' }}"
+                data-date="{{ cell.date.isoformat() }}"
+                hx-get="/calendar/day?year={{ nav.year }}&amp;month={{ nav.month }}&amp;date={{ cell.date.isoformat() }}"
+                hx-target="#calendar-day-detail"
+                hx-swap="outerHTML">
+          <span class="cal-day-num">{{ cell.date.day }}</span>
+          {% if cell.bills or cell.payouts %}
+            <div class="cal-chip-list">
+              {% for payout in cell.payouts %}
+                <div class="cal-chip cal-chip-payout">
+                  {% if payout.receiving_channel %}{{ macros.channel_badge(payout.receiving_channel, 15) }}{% endif %}
+                  <span class="cal-chip-text">{{ ordinal_label(payout.payout_template.payout_day) }} payout</span>
+                </div>
+              {% endfor %}
+              {% for bill in cell.bills %}
+                <div class="cal-chip cal-chip-bill{{ ' cal-chip-overdue' if bill.overdue else '' }}">
+                  {{ macros.channel_badge(bill.expense.channel, 15) }}
+                  <span class="cal-chip-text">{{ bill.expense.name }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </button>
+      {% endfor %}
+    {% endfor %}
+  </div>
+  <div class="cal-day-detail">{% include "partials/calendar_day_detail.html" %}</div>
+</div>
