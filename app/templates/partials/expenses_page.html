@@ -899,19 +899,35 @@
   <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not cycles else '' }}">
     <div class="section-title">
       <span>One-time expenses<span class="pill">{{ one_time_expenses|length }} items</span></span>
-      <button type="button"
-              class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed"
-              hx-post="/one-time-expenses/clear"
-              hx-target="#expenses-page"
-              hx-swap="outerHTML"
-              hx-confirm="Delete all {{ one_time_expenses|length }} one-time expense{{ 's' if one_time_expenses|length != 1 else '' }}? This can't be undone."
-              {{ "disabled" if not one_time_expenses else "" }}>
-        {{ macros.icon_delete() }}
-        Clear all
-      </button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <input id="one-time-expense-search"
+               class="field w-full sm:w-48"
+               type="search"
+               name="q"
+               value="{{ one_time_expense_q }}"
+               placeholder="Filter by name&hellip;"
+               aria-label="Filter one-time expenses by name"
+               autocomplete="off"
+               hx-preserve
+               hx-get="/one-time-expenses"
+               hx-trigger="keyup changed delay:300ms, search"
+               hx-target="#expenses-page"
+               hx-swap="outerHTML">
+        <button type="button"
+                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed"
+                hx-post="/one-time-expenses/clear"
+                hx-target="#expenses-page"
+                hx-swap="outerHTML"
+                hx-confirm="Delete all {{ one_time_expenses|length }} one-time expense{{ 's' if one_time_expenses|length != 1 else '' }}? This can't be undone."
+                {{ "disabled" if not one_time_expenses else "" }}>
+          {{ macros.icon_delete() }}
+          Clear all
+        </button>
+      </div>
     </div>
     <form id="add-one-time-expense-form"
           autocomplete="off"
+          hx-encoding="multipart/form-data"
           hx-post="/one-time-expenses"
           hx-target="#expenses-page"
           hx-swap="outerHTML">
@@ -942,19 +958,43 @@
           {% for expense in one_time_expenses %}
             <tr>
               <td class="led-inline led-inline-2" data-label="Name">
-                <span class="view-one-time-expense-{{ expense.id }}">{{ expense.name }}</span>
+                <span class="view-one-time-expense-{{ expense.id }} inline-flex items-center gap-1.5">
+                  {{ expense.name }}
+                  {% if expense.receipt_data %}
+                    <a href="/one-time-expenses/{{ expense.id }}/receipt"
+                       target="_blank"
+                       rel="noopener"
+                       class="text-ink-soft hover:text-accent"
+                       title="View receipt"
+                       aria-label="View receipt">{{ macros.icon_paperclip() }}</a>
+                  {% endif %}
+                </span>
                 <form id="one-time-expense-edit-form-{{ expense.id }}"
                       hx-patch="/one-time-expenses/{{ expense.id }}"
                       hx-target="#expenses-page"
                       hx-swap="outerHTML"
+                      hx-encoding="multipart/form-data"
                       autocomplete="off"
-                      class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-2">
+                      class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-2 flex-wrap">
                   <input class="field"
                          type="text"
                          name="name"
                          aria-label="Expense name"
                          value="{{ expense.name }}"
                          required>
+                  <input class="field text-xs"
+                         type="file"
+                         name="receipt"
+                         accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
+                         aria-label="Receipt">
+                  {% if expense.receipt_data %}
+                    <button type="button"
+                            class="icon-btn hover:bg-rust-soft hover:text-rust"
+                            hx-delete="/one-time-expenses/{{ expense.id }}/receipt"
+                            hx-target="#expenses-page"
+                            hx-swap="outerHTML"
+                            hx-confirm="Remove this expense's receipt?">Remove receipt</button>
+                  {% endif %}
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Payout">
@@ -1081,13 +1121,21 @@
           </tr>
           <tr id="add-one-time-expense-row" class="hidden">
             <td class="led-inline led-inline-2" data-label="Name">
-              <input class="field"
-                     type="text"
-                     name="name"
-                     form="add-one-time-expense-form"
-                     placeholder="Expense name"
-                     aria-label="Expense name"
-                     required>
+              <div class="flex flex-col gap-1">
+                <input class="field"
+                       type="text"
+                       name="name"
+                       form="add-one-time-expense-form"
+                       placeholder="Expense name"
+                       aria-label="Expense name"
+                       required>
+                <input class="field text-xs"
+                       type="file"
+                       name="receipt"
+                       form="add-one-time-expense-form"
+                       accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
+                       aria-label="Receipt">
+              </div>
             </td>
             <td class="led-inline led-inline-2" data-label="Payout">
               <select class="field"
