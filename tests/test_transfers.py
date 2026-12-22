@@ -1,10 +1,11 @@
 import re
 import time
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import crud, schemas
+from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
 
@@ -186,59 +187,73 @@ def test_cashflow_canvas_shows_channel_nodes_with_balances(
     assert "-₱500.00" in response.text
 
 
-def test_channel_balances_carry_forward_across_many_periods() -> None:
+def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
     """Regression test for #67 (exponential-time recursion in the balance
-    calculation): builds 9 payout periods where each period's balance
-    depends on carry-in from the one before it, then checks every period's
-    `channel_balances()` and `cashflow_page_data()` output against an
+    calculation) -- re-targeted for #240 phase 5a: chaining now happens
+    across calendar CashFlowMonths, not across PayoutTemplates sharing one
+    month (those combine into a single step now, see cashflow_page_data).
+    Builds 9 distinct CashFlowMonths directly (not through the real
+    day-of-month-relative-to-today flow that create_payout_template uses --
+    that would put every template's Payout in whichever 1-2 real months are
+    near "today", not 9 distinct ones), each with its own income/transfer,
+    then checks every month's `channel_balances()` output against an
     independent, hand-written step-by-step simulation. Also cross-checks
-    `cashflow_page_data()`'s per-period `carry_in`/`balance_by_channel`
-    against the single-period `channel_balances()` entry point, since the
-    fix must keep both call paths in agreement."""
+    `cashflow_page_data()`'s single combined-month entry (#240 phase 5a only
+    ever shows the most recent CashFlowMonth) against that same single-month
+    `channel_balances()` entry point."""
     db = TestingSessionLocal()
     try:
         channel_a = crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)
         channel_b = crud.create_channel(db, schemas.ChannelCreate(name="Channel B"), TEST_USER_ID)
-        user = crud.get_user(db, TEST_USER_ID)
-        assert user is not None
-        crud.update_payouts_per_month(db, user, 9)
+        # Only needed so cashflow_page_data has an owned PayoutTemplate to
+        # point its representative "cycle" key at (#240 phase 5a) -- built
+        # directly (not crud.create_payout_template) so it doesn't also
+        # create its own real-dated Payout/CashFlowMonth and disturb the 9
+        # manually-built months below.
+        template = models.PayoutTemplate(
+            user_id=TEST_USER_ID, income_amount=0, receiving_channel_id=channel_a.id, payout_day=1
+        )
+        db.add(template)
+        db.flush()
 
-        period_count = 9
-        periods = []
+        month_count = 9
+        months: list[models.CashFlowMonth] = []
         incomes = []
         transfer_amounts = []
         expense_a_amounts = []
         expense_b_amount = 25.0  # constant, alongside the varying amounts below
 
-        for i in range(1, period_count + 1):
+        for i in range(1, month_count + 1):
             income = 1000.0 + i * 10
-            # payout_day=i keeps these in the same order they're created in --
-            # periods are listed by payout_day ascending, and this test's
-            # carry-forward simulation below depends on that iteration order
-            # matching creation order.
-            period = crud.create_payout_template(
-                db,
-                schemas.PayoutTemplateCreate(
-                    payout_day=i,
-                    income_amount=income,
-                    receiving_channel_id=channel_a.id,
-                ),
-                TEST_USER_ID,
-            )
-            periods.append(period)
             incomes.append(income)
-
             transfer_amount = 150.0 + i * 5
             transfer_amounts.append(transfer_amount)
-            crud.create_transfer(
-                db,
-                schemas.TransferCreate(
-                    cycle_id=period.id,
+
+            # Months chronologically ascending (year=2026, month=i keeps
+            # this test's carry-forward simulation below in the same order
+            # these are built in).
+            cash_flow_month = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=i)
+            db.add(cash_flow_month)
+            db.flush()
+            months.append(cash_flow_month)
+
+            db.add(
+                models.Payout(
+                    user_id=TEST_USER_ID,
+                    payout_template_id=template.id,
+                    date=date(2026, i, 1),
+                    income_amount=income,
+                    receiving_channel_id=channel_a.id,
+                )
+            )
+            db.add(
+                models.Transfer(
+                    cash_flow_month_id=cash_flow_month.id,
                     from_channel_id=channel_a.id,
                     to_channel_id=channel_b.id,
                     amount=transfer_amount,
-                ),
-                TEST_USER_ID,
+                    user_id=TEST_USER_ID,
+                )
             )
 
             expense_a = 40.0 + i
@@ -261,54 +276,47 @@ def test_channel_balances_carry_forward_across_many_periods() -> None:
                 ),
                 TEST_USER_ID,
             )
+        db.commit()
 
         # Expense no longer ties to one PayoutTemplate (#240 phase 4) -- every
         # recurring expense is deducted exactly once, up front, as part of
-        # the baseline every period's carry-in chains forward from (see
-        # crud._all_channel_balances), not once per period -- a monthly bill
-        # doesn't cost 9x as much just because this user configured 9 payout
-        # templates in the same month.
+        # the baseline every month's carry-in chains forward from (see
+        # crud._all_channel_balances), not once per month -- a monthly bill
+        # doesn't cost 9x as much just because this user has 9 months of
+        # history.
         total_expense_a = sum(expense_a_amounts)
-        total_expense_b = expense_b_amount * period_count
+        total_expense_b = expense_b_amount * month_count
 
         # Independent step-by-step simulation -- not calling any of crud's
         # carry-in logic -- that the balances below are checked against.
         carry_a = -total_expense_a
         carry_b = -total_expense_b
         expected: list[tuple[float, float]] = []
-        for i in range(period_count):
+        for i in range(month_count):
             net_a = carry_a + incomes[i] - transfer_amounts[i]
             net_b = carry_b + transfer_amounts[i]
             expected.append((net_a, net_b))
             carry_a, carry_b = net_a, net_b
 
-        for i, period in enumerate(periods):
-            balances = {c.id: net for c, net in crud.channel_balances(db, period.id, TEST_USER_ID)}
+        for i, cash_flow_month in enumerate(months):
+            balances = {
+                c.id: net for c, net in crud.channel_balances(db, cash_flow_month.id, TEST_USER_ID)
+            }
             assert balances[channel_a.id] == pytest.approx(expected[i][0])
             assert balances[channel_b.id] == pytest.approx(expected[i][1])
 
-        # cashflow_page_data must produce identical balances/carry-in for
-        # every period as the single-period channel_balances() calls above --
-        # both code paths now share the same O(n) internal computation.
+        # cashflow_page_data shows only the single most recent CashFlowMonth
+        # (#240 phase 5a) -- its balance_by_channel/carry_in must agree with
+        # that last month's channel_balances() and the second-to-last
+        # month's ending balance, respectively -- both code paths share the
+        # same O(n) internal computation.
         page_data = crud.cashflow_page_data(db, TEST_USER_ID)
-        assert len(page_data["payout_data"]) == period_count
-        for i, entry in enumerate(page_data["payout_data"]):
-            balance_by_channel = entry["balance_by_channel"]
-            assert balance_by_channel[channel_a.id] == pytest.approx(expected[i][0])
-            assert balance_by_channel[channel_b.id] == pytest.approx(expected[i][1])
-            if i == 0:
-                # Seeded from each channel's Channel.current_amount (default 0
-                # here, see issue #162) with every active recurring expense
-                # already deducted once (#240 phase 4 -- see
-                # crud._all_channel_balances) -- period 0 has no prior
-                # period, but it does have this baseline.
-                assert entry["carry_in"] == {
-                    channel_a.id: pytest.approx(-total_expense_a),
-                    channel_b.id: pytest.approx(-total_expense_b),
-                }
-            else:
-                assert entry["carry_in"][channel_a.id] == pytest.approx(expected[i - 1][0])
-                assert entry["carry_in"][channel_b.id] == pytest.approx(expected[i - 1][1])
+        assert len(page_data["payout_data"]) == 1
+        entry = page_data["payout_data"][0]
+        assert entry["balance_by_channel"][channel_a.id] == pytest.approx(expected[-1][0])
+        assert entry["balance_by_channel"][channel_b.id] == pytest.approx(expected[-1][1])
+        assert entry["carry_in"][channel_a.id] == pytest.approx(expected[-2][0])
+        assert entry["carry_in"][channel_b.id] == pytest.approx(expected[-2][1])
     finally:
         db.close()
 

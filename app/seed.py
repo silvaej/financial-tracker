@@ -230,14 +230,14 @@ def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int |
     )
 
 
-# Per-payout-template transfer graph: (from channel name, to channel name,
-# amount). Multi-hop chains (Payroll -> Savings -> Time Deposit, Gateway ->
-# UnionBank -> Savings/Cash) and funding-source pass-throughs (GCash/Maya ->
-# their credit cards) exercise the canvas's shortest-path routing and the
-# balance/warning rollups the same way real usage would. Keyed by
-# payout_day now that payout templates no longer have a distinct free-text
-# label (see issue #189) -- 5 is the "Freelance Payout" template seeded
-# above.
+# Keyed by payout_day purely for readability/history (these were once each
+# template's own separate canvas, pre-#240-phase-5a) -- _seed_canvas now
+# merges every day's specs into one combined canvas, since every template
+# shares a single CashFlowMonth. Multi-hop chains (Payroll -> Savings ->
+# Time Deposit, Gateway -> UnionBank -> Savings/Cash) and funding-source
+# pass-throughs (GCash/Maya -> their credit cards) exercise the canvas's
+# shortest-path routing and the balance/warning rollups the same way real
+# usage would. 5 is the "Freelance Payout" template seeded above.
 _TRANSFERS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
     15: [
         ("BPI Payroll", "GCash", 5000),
@@ -262,10 +262,10 @@ _TRANSFERS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
     ],
 }
 
-# Per-payout-template goal contributions: (channel name, goal name, amount).
-# Vacation Fund is fed from two different channels under two different
-# templates, and Emergency Fund/Wedding Fund share a channel -- both common
-# real patterns.
+# Same per-payout-day keying/merge note as _TRANSFERS_BY_PAYOUT_DAY above:
+# (channel name, goal name, amount). Vacation Fund is fed from two different
+# channels under two different templates, and Emergency Fund/Wedding Fund
+# share a channel -- both common real patterns.
 _CONTRIBUTIONS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
     15: [
         ("BPI Savings", "Emergency Fund", 2000),
@@ -291,54 +291,62 @@ def _seed_canvas(
     goals: dict[str, models.Goal],
     user_id: int | None,
 ) -> None:
-    for day, payout_template in payout_templates.items():
-        transfer_specs = _TRANSFERS_BY_PAYOUT_DAY.get(day, [])
-        contribution_specs = _CONTRIBUTIONS_BY_PAYOUT_DAY.get(day, [])
-        if not (transfer_specs or contribution_specs):
-            continue
+    """One combined `save_canvas` call for every template's specs merged
+    together -- #240 phase 5a: `save_canvas` always resolves to the single
+    current CashFlowMonth now, regardless of which payout_template_id is
+    passed, so calling it once per template (the old per-template shape)
+    would have each call's delete-and-recreate wipe out the previous
+    call's placements/transfers/contributions for that same shared month."""
+    transfer_specs = [spec for specs in _TRANSFERS_BY_PAYOUT_DAY.values() for spec in specs]
+    contribution_specs = [spec for specs in _CONTRIBUTIONS_BY_PAYOUT_DAY.values() for spec in specs]
+    if not payout_templates or not (transfer_specs or contribution_specs):
+        return
 
-        transfers = [
-            schemas.CanvasTransferIn(
-                from_channel_id=channels[from_name].id,
-                to_channel_id=channels[to_name].id,
-                amount=amount,
-            )
-            for from_name, to_name, amount in transfer_specs
-            if from_name in channels and to_name in channels
-        ]
-        contributions = [
-            schemas.CanvasGoalContributionIn(
-                channel_id=channels[channel_name].id, goal_id=goals[goal_name].id, amount=amount
-            )
-            for channel_name, goal_name, amount in contribution_specs
-            if channel_name in channels and goal_name in goals
-        ]
-
-        channel_ids = (
-            {t.from_channel_id for t in transfers}
-            | {t.to_channel_id for t in transfers}
-            | {c.channel_id for c in contributions}
+    transfers = [
+        schemas.CanvasTransferIn(
+            from_channel_id=channels[from_name].id,
+            to_channel_id=channels[to_name].id,
+            amount=amount,
         )
-        goal_ids = {c.goal_id for c in contributions}
-
-        error = crud.save_canvas(
-            db,
-            payout_template.id,
-            schemas.CanvasSaveIn(
-                channel_placements=[
-                    schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0)
-                    for cid in channel_ids
-                ],
-                goal_placements=[
-                    schemas.CanvasGoalPlacementIn(goal_id=gid, x=0, y=0) for gid in goal_ids
-                ],
-                transfers=transfers,
-                goal_contributions=contributions,
-            ),
-            user_id,
+        for from_name, to_name, amount in transfer_specs
+        if from_name in channels and to_name in channels
+    ]
+    contributions = [
+        schemas.CanvasGoalContributionIn(
+            channel_id=channels[channel_name].id, goal_id=goals[goal_name].id, amount=amount
         )
-        if error:
-            raise RuntimeError(f"seed canvas failed for payout day {day!r}: {error}")
+        for channel_name, goal_name, amount in contribution_specs
+        if channel_name in channels and goal_name in goals
+    ]
+
+    channel_ids = (
+        {t.from_channel_id for t in transfers}
+        | {t.to_channel_id for t in transfers}
+        | {c.channel_id for c in contributions}
+    )
+    goal_ids = {c.goal_id for c in contributions}
+
+    # Any one owned template works -- save_canvas no longer cares which
+    # specific one is passed, it just needs to belong to this user.
+    representative = min(payout_templates.values(), key=lambda p: p.payout_day)
+
+    error = crud.save_canvas(
+        db,
+        representative.id,
+        schemas.CanvasSaveIn(
+            channel_placements=[
+                schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0) for cid in channel_ids
+            ],
+            goal_placements=[
+                schemas.CanvasGoalPlacementIn(goal_id=gid, x=0, y=0) for gid in goal_ids
+            ],
+            transfers=transfers,
+            goal_contributions=contributions,
+        ),
+        user_id,
+    )
+    if error:
+        raise RuntimeError(f"seed canvas failed: {error}")
 
 
 def _seed_credit_lines(

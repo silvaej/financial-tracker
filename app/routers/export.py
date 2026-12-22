@@ -89,7 +89,7 @@ def export_one_time_expenses(
             e.name,
             e.amount,
             e.date.isoformat(),
-            crud.ordinal_label(e.cycle.payout_day),
+            crud.month_label(e.cash_flow_month.year, e.cash_flow_month.month),
             e.channel.name,
             e.category.name if e.category else "",
         ]
@@ -97,7 +97,7 @@ def export_one_time_expenses(
     ]
     return _csv_response(
         rows,
-        ["Name", "Amount", "Date", "Cycle", "Channel", "Category"],
+        ["Name", "Amount", "Date", "Month", "Channel", "Category"],
         "one-time-expenses.csv",
     )
 
@@ -110,11 +110,11 @@ def export_transfers(
     transfers = crud.list_all_transfers(db, current_user.id)
     rows = [
         [
-            crud.ordinal_label(t.cycle.payout_day),
+            crud.month_label(t.cash_flow_month.year, t.cash_flow_month.month),
             t.from_channel.name,
             t.to_channel.name,
             t.amount,
         ]
         for t in transfers
     ]
-    return _csv_response(rows, ["Cycle", "From Channel", "To Channel", "Amount"], "transfers.csv")
+    return _csv_response(rows, ["Month", "From Channel", "To Channel", "Amount"], "transfers.csv")

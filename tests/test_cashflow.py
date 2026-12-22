@@ -1,6 +1,11 @@
 import re
+from datetime import UTC, date, datetime
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app import models
+from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -43,21 +48,63 @@ def test_expenses_page_no_longer_shows_cash_flow(client: TestClient) -> None:
     assert "Generate transfers" not in response.text
 
 
-def test_channel_balance_carries_over_to_next_cycle(client: TestClient) -> None:
-    """A ends period 1 with 1000 leftover (pure income, no expenses/transfers), so
-    period 2 (also receiving 500 income) should show a 1500 ending balance."""
+def test_two_payout_templates_sharing_a_month_combine_into_one_section(
+    client: TestClient,
+) -> None:
+    """#240 phase 5a: two payout templates whose Payouts land in the same
+    calendar month no longer get two separate Cash Flow sections -- their
+    income combines into one shared balance. Both templates' real-dated
+    Payouts are forced onto the same explicit month directly (rather than
+    relying on today's real date putting two different payout_day values in
+    the same month, which isn't reliable near a month boundary) so this is
+    deterministic regardless of what day the suite runs on."""
     a = _create_channel(client, "Channel A")
     client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
     cycle_1 = _create_payout_template(client, 15, "1000", a)
-    cycle_2 = _create_payout_template(client, 30, "500", a)
+    cycle_2 = _create_payout_template(client, 16, "500", a)
+
+    db = TestingSessionLocal()
+    try:
+        payout_1 = db.scalar(
+            select(models.Payout).where(models.Payout.payout_template_id == int(cycle_1))
+        )
+        payout_2 = db.scalar(
+            select(models.Payout).where(models.Payout.payout_template_id == int(cycle_2))
+        )
+        assert payout_1 is not None and payout_2 is not None
+        payout_1.date = date(2026, 6, 15)
+        payout_2.date = date(2026, 6, 16)
+        shared_month = db.scalar(
+            select(models.CashFlowMonth).where(
+                models.CashFlowMonth.user_id == TEST_USER_ID,
+                models.CashFlowMonth.year == 2026,
+                models.CashFlowMonth.month == 6,
+            )
+        )
+        if shared_month is None:
+            shared_month = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=6)
+            db.add(shared_month)
+            db.flush()
+        # Collapse down to exactly that one CashFlowMonth -- whichever
+        # other one(s) create_payout_template made for today's real date
+        # would otherwise also exist and (being more recent) win the "most
+        # recent month" pick cashflow_page_data makes.
+        db.query(models.CashFlowMonth).filter(
+            models.CashFlowMonth.user_id == TEST_USER_ID,
+            models.CashFlowMonth.id != shared_month.id,
+        ).delete()
+        db.commit()
+    finally:
+        db.close()
+
     client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_1, "x": "0", "y": "0"})
-    client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_2, "x": "0", "y": "0"})
 
     response = client.get("/cashflow")
     assert response.status_code == 200
-    assert "1,000.00" in response.text
+    # Exactly one combined section, not two.
+    assert response.text.count('class="section-title">June 2026 cash flow') == 1
+    # Combined income: 1000 + 500 = 1500, not two separate 1000/500 sections.
     assert "1,500.00" in response.text
-    assert "carried in" in response.text
 
 
 def test_new_channel_starts_in_toolbox_not_on_canvas(client: TestClient) -> None:
@@ -178,9 +225,15 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     """A one-time expense tagged to a channel folds into that channel's
     "Expenses" node breakdown the same way a recurring one does, so the
     canvas stays consistent with the balance it's subtracted from -- see
-    crud.cashflow_page_data's comment on all_one_time_expenses."""
+    crud.cashflow_page_data's comment on all_one_time_expenses.
+
+    Dated today (payout_day=today.day guarantees this template's Payout also
+    lands today, i.e. the same CashFlowMonth) -- #240 phase 5a only shows
+    the single most recent CashFlowMonth, so a one-time expense dated
+    outside it wouldn't appear here at all (that's covered elsewhere)."""
+    today = datetime.now(UTC).date()
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
+    cycle_id = _create_payout_template(client, today.day, "1000", a)
     client.post(f"/channels/{a}/placement", data={"cycle_id": cycle_id, "x": "0", "y": "0"})
     client.post(
         "/one-time-expenses",
@@ -189,7 +242,7 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
             "amount": "350",
             "cycle_id": cycle_id,
             "channel_id": a,
-            "date": "2026-09-10",
+            "date": today.isoformat(),
         },
     )
 
