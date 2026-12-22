@@ -716,7 +716,7 @@
                        hx-swap="outerHTML"
                        hx-trigger="change"
                        name="paid"
-                       {{ "checked" if expense.paid else "" }}>
+                       {{ "checked" if expense_is_paid(expense, today) else "" }}>
               </td>
               <td class="num led-inline led-inline-2" data-label="Amount">
                 <span class="view-expense-{{ expense.id }}">{{ macros.peso(expense.amount) }}</span>

@@ -265,6 +265,47 @@ def test_paid_expenses_drop_off_the_upcoming_list(client: TestClient) -> None:
     assert "expenses due this period" in response.text  # empty-state row, no expenses left unpaid
 
 
+def test_overview_upcoming_excludes_only_current_month_paid() -> None:
+    """Regression test for #236: the upcoming-expenses list excludes a bill
+    paid for *this* real calendar month, but would include it again were the
+    month different -- simulated directly (rather than waiting for a real
+    month to pass) by setting paid_year/paid_month to a month that isn't
+    today's, the same way a month boundary rolling over would leave it."""
+    db = TestingSessionLocal()
+    try:
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
+        crud.create_payout_template(
+            db,
+            schemas.PayoutTemplateCreate(
+                payout_day=15, income_amount=32000, receiving_channel_id=channel.id
+            ),
+            TEST_USER_ID,
+        )
+        expense = crud.create_expense(
+            db,
+            schemas.ExpenseCreate(name="Meralco", amount=2500.50, channel_id=channel.id),
+            TEST_USER_ID,
+        )
+
+        # Paid for the current real month -- excluded from "upcoming".
+        crud.set_expense_paid(db, expense.id, TEST_USER_ID, True)
+        data = crud.overview_page_data(db, TEST_USER_ID)
+        assert all(e.name != "Meralco" for e in data["upcoming_expenses"])
+
+        # Simulate the calendar having rolled over to a different month
+        # without touching the marker at all -- #236's whole point is that
+        # nothing has to manually reset it for this to happen.
+        db.refresh(expense)
+        expense.paid_year = date.today().year - 1
+        expense.paid_month = 1
+        db.commit()
+
+        data = crud.overview_page_data(db, TEST_USER_ID)
+        assert any(e.name == "Meralco" for e in data["upcoming_expenses"])
+    finally:
+        db.close()
+
+
 def _create_category(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
     response = client.post("/expense-categories", data={"name": name, "color": color})
     match = re.search(

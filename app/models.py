@@ -223,12 +223,17 @@ class Expense(Base):
         ForeignKey("expense_categories.id"), nullable=True
     )
     due_day: Mapped[int | None] = mapped_column(nullable=True)
-    # A simple manually-maintained marker ("did I pay this bill"), not tied
-    # to a specific closed cycle -- Expense rows are perpetual templates with
-    # no dated-cycle concept (see issue #84), so this doesn't auto-reset at
-    # the start of a new cycle; the user checks it off, then unchecks it
-    # themselves next cycle. See issue #85.
-    paid: Mapped[bool] = mapped_column(default=False)
+    # Replaces the old plain `paid: bool` (issue #85) -- that marker never
+    # expired, so a bill checked off in November was still shown as paid in
+    # December with no way to "forget" it short of manually unchecking it.
+    # Set together (to whichever real calendar year/month it was marked
+    # paid in) when marking paid, cleared together when unmarked; see
+    # crud.set_expense_paid/crud.expense_is_paid. An expense reads as paid
+    # only when these match *today's* real (year, month) -- see
+    # crud.expense_is_paid -- so the marker auto-expires at the next month
+    # boundary with zero reset action required (#236).
+    paid_year: Mapped[int | None] = mapped_column(nullable=True)
+    paid_month: Mapped[int | None] = mapped_column(nullable=True)
     # Paused expenses are excluded from channel_balances() (see
     # _all_channel_balances in crud.py) but the row itself is kept --
     # cancelling a subscription for one cycle shouldn't mean losing its

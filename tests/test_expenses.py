@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 from fastapi.testclient import TestClient
 
@@ -257,6 +258,35 @@ def test_mark_expense_paid_and_unpaid(client: TestClient) -> None:
     unpaid = client.patch(f"/expenses/{expense_id}/paid", data={})
     assert unpaid.status_code == 200
     assert re.search(rf'expenses/{expense_id}/paid"[^>]*checked>', unpaid.text) is None
+
+
+def test_expense_paid_resets_at_month_boundary() -> None:
+    """Regression test for #236: marking an expense paid doesn't persist past
+    a real calendar month boundary -- crud.expense_is_paid reads paid/unpaid
+    against whatever `today` is passed in, so the marker simply stops
+    applying once the month rolls over, with no reset action to perform."""
+    db = TestingSessionLocal()
+    try:
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
+        expense = crud.create_expense(
+            db,
+            schemas.ExpenseCreate(name="Rent", amount=12000, channel_id=channel.id),
+            TEST_USER_ID,
+        )
+
+        crud.set_expense_paid(db, expense.id, TEST_USER_ID, True)
+        db.refresh(expense)
+
+        assert crud.expense_is_paid(expense, date.today()) is True
+        # A different real calendar month reads it as unpaid again -- the
+        # marker doesn't carry over, and nothing had to be unchecked.
+        assert crud.expense_is_paid(expense, date(2099, 1, 1)) is False
+
+        crud.set_expense_paid(db, expense.id, TEST_USER_ID, False)
+        db.refresh(expense)
+        assert crud.expense_is_paid(expense, date.today()) is False
+    finally:
+        db.close()
 
 
 def test_mark_expense_paid_requires_ownership(client: TestClient) -> None:

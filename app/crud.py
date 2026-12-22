@@ -888,13 +888,30 @@ def delete_expense(db: Session, expense_id: int, user_id: int) -> None:
     _delete_owned(db, models.Expense, expense_id, user_id)
 
 
+def expense_is_paid(expense: models.Expense, today: date) -> bool:
+    """True only if this expense was marked paid for the real calendar month
+    `today` falls in -- marking it paid doesn't persist past a month
+    boundary, so there's nothing to manually reset (#236). `today` is a
+    parameter (not computed inside this function) so callers can pass a
+    single, consistent `date.today()` for a whole request/render."""
+    return expense.paid_year == today.year and expense.paid_month == today.month
+
+
 def set_expense_paid(db: Session, expense_id: int, user_id: int, paid: bool) -> None:
-    """A simple manual paid/unpaid marker -- see Expense.paid's docstring
-    for why this doesn't auto-reset per payout cycle (issue #85)."""
+    """Marks/unmarks an expense paid for the current real calendar month --
+    see Expense.paid_year/paid_month's docstring and crud.expense_is_paid
+    for why this auto-resets at the next month boundary with no manual
+    uncheck needed (#236, reversing #85's original design)."""
     expense = _owned(db, models.Expense, expense_id, user_id)
     if expense is None:
         raise OwnershipError("Expense not found.")
-    expense.paid = paid
+    if paid:
+        today = datetime.now(UTC).date()
+        expense.paid_year = today.year
+        expense.paid_month = today.month
+    else:
+        expense.paid_year = None
+        expense.paid_month = None
     db.commit()
 
 
@@ -1989,12 +2006,13 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     total_assets = sum(float(a.amount) for a in assets)
     total_liabilities = sum(float(c.used) for c in credit_lines)
     payout_template = next_payout_template(db, user_id)
+    today = date.today()
     upcoming_expenses: list[UpcomingExpenseEntry] = []
     if payout_template is not None:
         upcoming_expenses = [
             UpcomingExpenseEntry(e.name, e.channel, e.due_day, float(e.amount))
             for e in list_expenses(db, user_id)
-            if e.active and not e.paid
+            if e.active and not expense_is_paid(e, today)
         ]
         # OneTimeExpense has no due_day/paid/active concept (see its own
         # docstring) -- every one anchored to the one combined month Cash
@@ -2200,6 +2218,7 @@ def expenses_page_data(
             or (onboarding_latest_channel.id if onboarding_latest_channel else None)
         )
     expense_categories = list_expense_categories(db, user_id)
+    today = date.today()
     return {
         # Unfiltered -- these two also populate every channel_id/category_id
         # <select> on this page (payout templates, expenses, transfers,
@@ -2218,7 +2237,8 @@ def expenses_page_data(
         "payouts_per_month": user.payouts_per_month if user is not None else 1,
         "expenses": list_expenses(db, user_id, q),
         "one_time_expenses": list_one_time_expenses(db, user_id, one_time_expense_q),
-        "today_iso": date.today().isoformat(),
+        "today": today,
+        "today_iso": today.isoformat(),
         "q": q or "",
         "one_time_expense_q": one_time_expense_q or "",
         "onboarding_step": onboarding_step,
