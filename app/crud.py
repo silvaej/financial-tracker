@@ -626,6 +626,18 @@ def delete_cycle(db: Session, cycle_id: int, user_id: int) -> None:
     if cycle is None:
         return
 
+    # Checked separately from the "still in use" case below: closing a cycle
+    # is deliberately permanent (see ClosedCycle's docstring) -- there's no
+    # route that deletes a ClosedCycle -- so a cycle with any closed-cycle
+    # history can never become deletable, not just "not yet". Without this
+    # check, deleting one hits an unhandled IntegrityError instead, since
+    # ClosedCycle.cycle_id is a NOT NULL FK with no cascade.
+    if db.query(models.ClosedCycle).filter_by(cycle_id=cycle_id, user_id=user_id).first():
+        raise CycleInUseError(
+            "This cycle has closed-cycle history and can't be deleted -- "
+            "closing a cycle is permanent."
+        )
+
     in_use = (
         db.query(models.Expense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
         or db.query(models.OneTimeExpense).filter_by(cycle_id=cycle_id, user_id=user_id).first()
@@ -906,7 +918,7 @@ def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) ->
     )
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
-        goal.allocated = total
+        goal.allocated = goal.starting_allocated + total
         db.commit()
 
 
@@ -1530,7 +1542,13 @@ def list_goals(db: Session, user_id: int | None) -> list[models.Goal]:
 
 def create_goal(db: Session, data: schemas.GoalCreate, user_id: int | None) -> models.Goal:
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
-    goal = models.Goal(**data.model_dump(), user_id=user_id)
+    payload = data.model_dump()
+    seed = payload.pop("allocated")
+    # starting_allocated is the permanent seed; allocated is set to the same
+    # value up front since no GoalContribution exists yet to trigger
+    # _recompute_goal_allocated -- a freshly created goal should show its
+    # seed immediately rather than 0 until some future recompute.
+    goal = models.Goal(**payload, starting_allocated=seed, allocated=seed, user_id=user_id)
     db.add(goal)
     db.commit()
     db.refresh(goal)
@@ -2165,6 +2183,10 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
+        # Must come after Expense/OneTimeExpense -- both reference it via
+        # category_id, so deleting it first would hit the same FK RESTRICT
+        # violation this whole child-before-parent ordering exists to avoid.
+        models.ExpenseCategory,
         models.ClosedCycle,
         models.Goal,
         models.CreditLine,
