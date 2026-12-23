@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 
@@ -180,3 +182,17 @@ def test_page_skeleton_overlay_present_on_full_page_load(client: TestClient) -> 
     boosted = client.get("/", headers={"HX-Request": "true"}).text
     assert "page-skeleton-overlay" not in boosted
     assert "data-skel-route" not in boosted
+
+
+def test_page_content_has_hx_history_elt(client: TestClient) -> None:
+    """Regression test for #257: without hx-history-elt, htmx's Back/Forward
+    history restore snapshots/restores the whole <body>, recreating every
+    element in it -- including the nav skeleton overlay, the More sheet, and
+    the confirm/alert/delete/reset modals in base.html -- as new DOM nodes,
+    silently detaching the references base.html's script cached once at page
+    load and breaking all of those features for the rest of the tab's
+    session. Scoping history to #page-content (already what every boosted
+    nav link swaps on an ordinary click) keeps everything outside it,
+    element identity included, untouched by Back/Forward."""
+    text = client.get("/").text
+    assert re.search(r'id="page-content"[^>]*\bhx-history-elt\b', text) is not None

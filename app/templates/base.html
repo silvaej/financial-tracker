@@ -120,7 +120,21 @@
         </form>
       </nav>
       <div class="page-shell" id="page-shell">
-        <div class="page" id="page-content">
+        <!--
+          hx-history-elt (#257) -- without it, htmx's Back/Forward history
+          restore snapshots/restores the *whole* <body> wholesale, recreating
+          every element in it (this one included) as new DOM nodes. Every
+          other top-level element this script caches once at page load
+          (moreSheetOverlay, confirmModal, alertModal, deleteUserModal,
+          resetDataModal, skelOverlay) held a now-detached reference after
+          any Back/Forward navigation, silently breaking all of them for the
+          rest of that tab's session. Scoping history to just this element
+          (already what every boosted nav link's hx-target="#page-content"
+          swaps on an ordinary click) means Back/Forward swaps only this
+          div's innerHTML too, leaving every element outside it -- including
+          all the ones above -- untouched and still valid.
+        -->
+        <div class="page" id="page-content" hx-history-elt>
           {% block content %}
           {% endblock content %}
         </div>
