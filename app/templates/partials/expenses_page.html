@@ -124,43 +124,38 @@
                       hx-swap="outerHTML"
                       hx-encoding="multipart/form-data"
                       autocomplete="off"
-                      class="edit-channel-{{ channel.id }} hidden items-center gap-2 flex-wrap">
+                      class="edit-channel-{{ channel.id }} hidden flex-col gap-1">
                   <input class="field"
                          type="text"
                          name="name"
                          aria-label="Name"
+                         required
                          value="{{ channel.name }}">
-                  <input class="w-10 h-8 rounded border border-line cursor-pointer"
-                         type="color"
-                         name="color"
-                         aria-label="Color"
-                         value="{{ channel.color }}">
-                  <input class="field text-xs"
-                         type="file"
-                         name="logo"
-                         accept="image/png,image/jpeg,image/webp,image/gif"
-                         aria-label="Logo">
-                  {% if channel.logo_data %}
-                    <button type="button"
-                            class="icon-btn icon-btn-danger"
-                            hx-delete="/channels/{{ channel.id }}/logo"
-                            hx-target="#expenses-page"
-                            hx-swap="outerHTML"
-                            hx-confirm="Remove this channel's uploaded logo?">Remove logo</button>
-                  {% endif %}
-                  <input class="field text-xs"
-                         type="file"
-                         name="qr"
-                         accept="image/png,image/jpeg,image/webp,image/gif"
-                         aria-label="QR code">
-                  {% if channel.qr_data %}
-                    <button type="button"
-                            class="icon-btn icon-btn-danger"
-                            hx-delete="/channels/{{ channel.id }}/qr"
-                            hx-target="#expenses-page"
-                            hx-swap="outerHTML"
-                            hx-confirm="Remove this channel's uploaded QR code?">Remove QR code</button>
-                  {% endif %}
+                  <div class="ed-extras">
+                    <input class="ed-color"
+                           type="color"
+                           name="color"
+                           aria-label="Color"
+                           value="{{ channel.color }}">
+                    {{ macros.file_link('logo', 'Logo') }}
+                    {% if channel.logo_data %}
+                      <button type="button"
+                              class="ed-link ed-link-danger"
+                              hx-delete="/channels/{{ channel.id }}/logo"
+                              hx-target="#expenses-page"
+                              hx-swap="outerHTML"
+                              hx-confirm="Remove this channel's uploaded logo?">Remove logo</button>
+                    {% endif %}
+                    {{ macros.file_link('qr', 'QR code') }}
+                    {% if channel.qr_data %}
+                      <button type="button"
+                              class="ed-link ed-link-danger"
+                              hx-delete="/channels/{{ channel.id }}/qr"
+                              hx-target="#expenses-page"
+                              hx-swap="outerHTML"
+                              hx-confirm="Remove this channel's uploaded QR code?">Remove QR code</button>
+                    {% endif %}
+                  </div>
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Type">
@@ -214,24 +209,89 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this channel?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-channel-{{ channel.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="channel-edit-form-{{ channel.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('channel-{{ channel.id }}', 'channel-edit-form-{{ channel.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('channel-' ~ channel.id, 'channel-edit-form-' ~ channel.id) }}
               </td>
             </tr>
           {% else %}
             {{ macros.empty_row(4, 'channels') }}
           {% endfor %}
           {{ macros.nomatch_row(4, 'channels') }}
+          <tr class="tr-add-btn">
+            <td colspan="4">
+              <button type="button"
+                      id="add-channel-trigger"
+                      class="add-btn w-20 justify-center{{ ' hidden' if onboarding_step == 1 }}"
+                      onclick="toggleAddRow('add-channel-row', this)">+ Add</button>
+            </td>
+          </tr>
+          <tr id="add-channel-row"
+              class="row-editing{{ ' hidden' if onboarding_step != 1 }}"
+              data-add-trigger="add-channel-trigger">
+            <td class="led-inline led-inline-2" data-label="Name">
+              <div class="flex flex-col gap-1">
+                <input class="field"
+                       type="text"
+                       name="name"
+                       form="add-channel-form"
+                       placeholder="Channel name"
+                       aria-label="Channel name"
+                       oninput="this.form.elements.badge_label.value = ''"
+                       required>
+                <div class="ed-extras">
+                  <input class="ed-color"
+                         type="color"
+                         name="color"
+                         form="add-channel-form"
+                         value="#8a8a8a"
+                         aria-label="Color">
+                  <div class="preset-popover-wrap">
+                    <button type="button"
+                            class="preset-trigger ed-link"
+                            onclick="togglePresetPopover(this)">
+                      Presets
+                      <svg class="preset-trigger-chev"
+                           viewBox="0 0 24 24"
+                           fill="none"
+                           stroke="currentColor"
+                           stroke-width="3">
+                        <path d="M6 9l6 6 6-6"></path>
+                      </svg>
+                    </button>
+                    <div class="preset-popover hidden">
+                      {% for group, presets in channel_preset_groups.items() %}
+                        <div class="preset-group-label">{{ group }}</div>
+                        <div class="preset-grid">
+                          {% for preset in presets %}
+                            <button type="button"
+                                    class="preset-tile"
+                                    onclick="applyChannelPreset('{{ preset.name }}', '{{ preset.color }}', '{{ preset.type }}', '{{ preset.short }}', this)">
+                              <span class="badge badge-lg {{ 'text-white' if badge_text_is_white(preset.color) else 'text-black' }}"
+                                    style="background: {{ preset.color }}">{{ preset.short }}</span>
+                              <span class="preset-tile-name">{{ preset.name }}</span>
+                            </button>
+                          {% endfor %}
+                        </div>
+                      {% endfor %}
+                    </div>
+                  </div>
+                  {{ macros.file_link("logo", "Logo", form="add-channel-form", title="Optional custom logo image (overrides the preset badge)") }}
+                  {{ macros.file_link("qr", "QR code", form="add-channel-form", title="Optional QR code for paying into this channel") }}
+                </div>
+                <input type="hidden" name="badge_label" form="add-channel-form">
+              </div>
+            </td>
+            <td class="led-inline led-inline-2" data-label="Type">
+              <select class="field"
+                      name="channel_type"
+                      form="add-channel-form"
+                      aria-label="Type">
+                <option value="">No type</option>
+                {% for ct in channel_types %}<option value="{{ ct }}">{{ ct }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="num" data-label="Actual balance"></td>
+            {{ macros.add_actions("channel") }}
+          </tr>
         </tbody>
       </table>
     </div>
@@ -241,94 +301,6 @@
         {"key": "type", "label": "Type", "type": "chips", "options": channel_type_options},
         {"key": "balance", "label": "Actual balance", "type": "range"}
         ]) }}
-    <button type="button"
-            id="add-channel-trigger"
-            class="add-btn w-20 justify-center{{ ' hidden' if onboarding_step == 1 else '' }}"
-            onclick="toggleAddRow('add-channel-row', this)">+ Add</button>
-    <div id="add-channel-row"
-         class="{{ 'flex' if onboarding_step == 1 else 'hidden' }} items-center gap-2 flex-wrap mt-3">
-      <div class="preset-popover-wrap">
-        <button type="button"
-                class="preset-trigger"
-                onclick="togglePresetPopover(this)">
-          <svg viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="2">
-            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-          </svg>
-          Presets
-          <svg class="preset-trigger-chev"
-               viewBox="0 0 24 24"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="3">
-            <path d="M6 9l6 6 6-6"></path>
-          </svg>
-        </button>
-        <div class="preset-popover hidden">
-          {% for group, presets in channel_preset_groups.items() %}
-            <div class="preset-group-label">{{ group }}</div>
-            <div class="preset-grid">
-              {% for preset in presets %}
-                <button type="button"
-                        class="preset-tile"
-                        onclick="applyChannelPreset('{{ preset.name }}', '{{ preset.color }}', '{{ preset.type }}', '{{ preset.short }}', this)">
-                  <span class="badge badge-lg {{ 'text-white' if badge_text_is_white(preset.color) else 'text-black' }}"
-                        style="background: {{ preset.color }}">{{ preset.short }}</span>
-                  <span class="preset-tile-name">{{ preset.name }}</span>
-                </button>
-              {% endfor %}
-            </div>
-          {% endfor %}
-        </div>
-      </div>
-      <input class="field flex-1 min-w-[140px]"
-             type="text"
-             name="name"
-             form="add-channel-form"
-             placeholder="Channel name"
-             aria-label="Channel name"
-             oninput="this.form.elements.badge_label.value = ''"
-             required>
-      <input class="w-10 h-8 rounded border border-line cursor-pointer"
-             type="color"
-             name="color"
-             form="add-channel-form"
-             value="#8a8a8a"
-             aria-label="Color">
-      <select class="field w-40"
-              name="channel_type"
-              form="add-channel-form"
-              aria-label="Type">
-        <option value="">No type</option>
-        {% for ct in channel_types %}<option value="{{ ct }}">{{ ct }}</option>{% endfor %}
-      </select>
-      <input class="field w-48 text-xs"
-             type="file"
-             name="logo"
-             form="add-channel-form"
-             accept="image/png,image/jpeg,image/webp,image/gif"
-             title="Optional custom logo image (overrides the preset badge)"
-             aria-label="Logo">
-      <input class="field w-48 text-xs"
-             type="file"
-             name="qr"
-             form="add-channel-form"
-             accept="image/png,image/jpeg,image/webp,image/gif"
-             title="Optional QR code for paying into this channel"
-             aria-label="QR code">
-      <input type="hidden" name="badge_label" form="add-channel-form">
-      <div class="flex items-center gap-2">
-        <button class="add-btn mt-0" type="submit" form="add-channel-form">Add</button>
-        <button type="button"
-                class="btn-secondary"
-                onclick="cancelAddRow('add-channel-row', 'add-channel-trigger', 'add-channel-form')">Cancel</button>
-      </div>
-    </div>
   </div>
   <div class="section section-cards{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
        data-list="payouts"
@@ -398,8 +370,8 @@
                          name="payout_day"
                          form="edit-payout-template-form-{{ payout_template.id }}"
                          aria-label="Payout day"
-                         value="{{ payout_template.payout_day }}"
-                         required>
+                         required
+                         value="{{ payout_template.payout_day }}">
                 </div>
               </td>
               <td class="num" data-label="Income">
@@ -450,18 +422,7 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this recurring payout?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-payout-template-{{ payout_template.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="edit-payout-template-form-{{ payout_template.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('payout-template-{{ payout_template.id }}', 'edit-payout-template-form-{{ payout_template.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('payout-template-' ~ payout_template.id, 'edit-payout-template-form-' ~ payout_template.id) }}
               </td>
             </tr>
           {% else %}
@@ -481,7 +442,8 @@
             </td>
           </tr>
           <tr id="add-payout-template-row"
-              class="{{ '' if onboarding_step == 2 else 'hidden' }}">
+              class="row-editing{{ ' hidden' if onboarding_step != 2 }}"
+              data-add-trigger="add-payout-template-trigger">
             <td class="num" data-label="Payout day">
               <input class="field field-mono w-16"
                      type="number"
@@ -519,14 +481,7 @@
                 {% endfor %}
               </select>
             </td>
-            <td>
-              <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-payout-template-form">Add</button>
-                <button type="button"
-                        class="btn-secondary"
-                        onclick="cancelAddRow('add-payout-template-row', 'add-payout-template-trigger', 'add-payout-template-form')">Cancel</button>
-              </div>
-            </td>
+            {{ macros.add_actions("payout-template") }}
           </tr>
         </tbody>
       </table>
@@ -575,13 +530,14 @@
                       hx-target="#expenses-page"
                       hx-swap="outerHTML"
                       autocomplete="off"
-                      class="edit-category-{{ category.id }} hidden items-center gap-2 flex-wrap">
+                      class="edit-category-{{ category.id }} hidden items-center gap-2">
                   <input class="field"
                          type="text"
                          name="name"
                          aria-label="Name"
+                         required
                          value="{{ category.name }}">
-                  <input class="w-10 h-8 rounded border border-line cursor-pointer"
+                  <input class="ed-color"
                          type="color"
                          name="color"
                          aria-label="Color"
@@ -603,24 +559,43 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this category?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-category-{{ category.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="category-edit-form-{{ category.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('category-{{ category.id }}', 'category-edit-form-{{ category.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('category-' ~ category.id, 'category-edit-form-' ~ category.id) }}
               </td>
             </tr>
           {% else %}
             {{ macros.empty_row(2, 'categories') }}
           {% endfor %}
           {{ macros.nomatch_row(2, 'categories') }}
+          <tr class="tr-add-btn">
+            <td colspan="2">
+              <button type="button"
+                      id="add-category-trigger"
+                      class="add-btn w-20 justify-center"
+                      onclick="toggleAddRow('add-category-row', this)">+ Add</button>
+            </td>
+          </tr>
+          <tr id="add-category-row"
+              class="row-editing hidden"
+              data-add-trigger="add-category-trigger">
+            <td data-label="Name">
+              <div class="flex items-center gap-2">
+                <input class="field"
+                       type="text"
+                       name="name"
+                       form="add-category-form"
+                       placeholder="Category name"
+                       aria-label="Category name"
+                       required>
+                <input class="ed-color"
+                       type="color"
+                       name="color"
+                       form="add-category-form"
+                       value="#8a8a8a"
+                       aria-label="Color">
+              </div>
+            </td>
+            {{ macros.add_actions("category") }}
+          </tr>
         </tbody>
       </table>
     </div>
@@ -629,32 +604,6 @@
         {"key": "name", "label": "Name contains", "type": "text"},
         {"key": "used", "label": "Used by recurring expenses", "type": "chips", "options": used_options}
         ]) }}
-    <button type="button"
-            id="add-category-trigger"
-            class="add-btn w-20 justify-center"
-            onclick="toggleAddRow('add-category-row', this)">+ Add</button>
-    <div id="add-category-row"
-         class="hidden items-center gap-2 flex-wrap mt-3">
-      <input class="field flex-1 min-w-[140px]"
-             type="text"
-             name="name"
-             form="add-category-form"
-             placeholder="Category name"
-             aria-label="Category name"
-             required>
-      <input class="w-10 h-8 rounded border border-line cursor-pointer"
-             type="color"
-             name="color"
-             form="add-category-form"
-             value="#8a8a8a"
-             aria-label="Color">
-      <div class="flex items-center gap-2">
-        <button class="add-btn mt-0" type="submit" form="add-category-form">Add</button>
-        <button type="button"
-                class="btn-secondary"
-                onclick="cancelAddRow('add-category-row', 'add-category-trigger', 'add-category-form')">Cancel</button>
-      </div>
-    </div>
   </div>
   <div class="section section-cards{{ ' section-onboarding-active' if onboarding_step == 3 else '' }}"
        data-list="expenses"
@@ -745,8 +694,8 @@
                          type="text"
                          name="name"
                          aria-label="Expense name"
-                         value="{{ expense.name }}"
-                         required>
+                         required
+                         value="{{ expense.name }}">
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
@@ -850,8 +799,8 @@
                          name="amount"
                          form="expense-edit-form-{{ expense.id }}"
                          aria-label="Amount"
-                         value="{{ expense.amount }}"
-                         required>
+                         required
+                         value="{{ expense.amount }}">
                 </div>
               </td>
               <td class="led-actions">
@@ -876,18 +825,7 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this expense?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="expense-edit-form-{{ expense.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('expense-{{ expense.id }}', 'expense-edit-form-{{ expense.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('expense-' ~ expense.id, 'expense-edit-form-' ~ expense.id) }}
               </td>
             </tr>
           {% else %}
@@ -905,7 +843,8 @@
             </td>
           </tr>
           <tr id="add-expense-row"
-              class="{{ '' if onboarding_step == 3 else 'hidden' }}">
+              class="row-editing{{ ' hidden' if onboarding_step != 3 }}"
+              data-add-trigger="add-expense-trigger">
             <td class="led-inline led-inline-2" data-label="Name">
               <input class="field"
                      type="text"
@@ -962,7 +901,11 @@
                      placeholder="Day"
                      aria-label="Due day">
             </td>
-            <td class="led-inline led-inline-2" data-label="Paid"></td>
+            <td class="led-inline led-inline-2" data-label="Paid">
+              <label class="paid-box">
+                <input type="checkbox" name="paid" form="add-expense-form" aria-label="Paid">
+              </label>
+            </td>
             <td class="num led-inline led-inline-2" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
                 <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
@@ -976,14 +919,7 @@
                        required>
               </div>
             </td>
-            <td>
-              <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-expense-form">Add</button>
-                <button type="button"
-                        class="btn-secondary"
-                        onclick="cancelAddRow('add-expense-row', 'add-expense-trigger', 'add-expense-form')">Cancel</button>
-              </div>
-            </td>
+            {{ macros.add_actions("expense") }}
           </tr>
         </tbody>
       </table>
@@ -1085,26 +1021,24 @@
                       hx-swap="outerHTML"
                       hx-encoding="multipart/form-data"
                       autocomplete="off"
-                      class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-2 flex-wrap">
+                      class="edit-one-time-expense-{{ expense.id }} hidden flex-col gap-1">
                   <input class="field"
                          type="text"
                          name="name"
                          aria-label="Expense name"
-                         value="{{ expense.name }}"
-                         required>
-                  <input class="field text-xs"
-                         type="file"
-                         name="receipt"
-                         accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
-                         aria-label="Receipt">
-                  {% if expense.receipt_data %}
-                    <button type="button"
-                            class="icon-btn icon-btn-danger"
-                            hx-delete="/one-time-expenses/{{ expense.id }}/receipt"
-                            hx-target="#expenses-page"
-                            hx-swap="outerHTML"
-                            hx-confirm="Remove this expense's receipt?">Remove receipt</button>
-                  {% endif %}
+                         required
+                         value="{{ expense.name }}">
+                  <div class="ed-extras">
+                    {{ macros.file_link("receipt", "Receipt", accept="image/png,image/jpeg,image/webp,image/gif,application/pdf") }}
+                    {% if expense.receipt_data %}
+                      <button type="button"
+                              class="ed-link ed-link-danger"
+                              hx-delete="/one-time-expenses/{{ expense.id }}/receipt"
+                              hx-target="#expenses-page"
+                              hx-swap="outerHTML"
+                              hx-confirm="Remove this expense's receipt?">Remove receipt</button>
+                    {% endif %}
+                  </div>
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
@@ -1176,8 +1110,8 @@
                          name="date"
                          form="one-time-expense-edit-form-{{ expense.id }}"
                          aria-label="Date"
-                         value="{{ expense.date.isoformat() }}"
-                         required>
+                         required
+                         value="{{ expense.date.isoformat() }}">
                 </div>
               </td>
               <td class="num led-inline led-inline-2" data-label="Amount">
@@ -1190,8 +1124,8 @@
                          name="amount"
                          form="one-time-expense-edit-form-{{ expense.id }}"
                          aria-label="Amount"
-                         value="{{ expense.amount }}"
-                         required>
+                         required
+                         value="{{ expense.amount }}">
                 </div>
               </td>
               <td class="led-actions">
@@ -1209,18 +1143,7 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this expense?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="one-time-expense-edit-form-{{ expense.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('one-time-expense-{{ expense.id }}', 'one-time-expense-edit-form-{{ expense.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('one-time-expense-' ~ expense.id, 'one-time-expense-edit-form-' ~ expense.id) }}
               </td>
             </tr>
           {% else %}
@@ -1237,7 +1160,9 @@
               </button>
             </td>
           </tr>
-          <tr id="add-one-time-expense-row" class="hidden">
+          <tr id="add-one-time-expense-row"
+              class="row-editing hidden"
+              data-add-trigger="add-one-time-expense-trigger">
             <td class="led-inline led-inline-2" data-label="Name">
               <div class="flex flex-col gap-1">
                 <input class="field"
@@ -1247,12 +1172,9 @@
                        placeholder="Expense name"
                        aria-label="Expense name"
                        required>
-                <input class="field text-xs"
-                       type="file"
-                       name="receipt"
-                       form="add-one-time-expense-form"
-                       accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
-                       aria-label="Receipt">
+                <div class="ed-extras">
+                  {{ macros.file_link("receipt", "Receipt", form="add-one-time-expense-form", accept="image/png,image/jpeg,image/webp,image/gif,application/pdf") }}
+                </div>
               </div>
             </td>
             <td class="led-inline led-inline-2" data-label="Channel">
@@ -1292,8 +1214,8 @@
                      name="date"
                      form="add-one-time-expense-form"
                      aria-label="Date"
-                     value="{{ today_iso }}"
-                     required>
+                     required
+                     value="{{ today_iso }}">
             </td>
             <td class="num led-inline led-inline-2" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
@@ -1308,14 +1230,7 @@
                        required>
               </div>
             </td>
-            <td>
-              <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-one-time-expense-form">Add</button>
-                <button type="button"
-                        class="btn-secondary"
-                        onclick="cancelAddRow('add-one-time-expense-row', 'add-one-time-expense-trigger', 'add-one-time-expense-form')">Cancel</button>
-              </div>
-            </td>
+            {{ macros.add_actions("one-time-expense") }}
           </tr>
         </tbody>
       </table>

@@ -146,7 +146,7 @@ def test_expenses_page_shows_step_1_banner_with_open_channel_row(
     response = real_client.get("/expenses")
     assert response.status_code == 200
     assert "Step 1 of 3" in response.text
-    assert "flex" in _element_classes(response.text, "add-channel-row")
+    assert "hidden" not in _element_classes(response.text, "add-channel-row")
     assert "hidden" in _element_classes(response.text, "add-channel-trigger")
 
 
