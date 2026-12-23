@@ -389,6 +389,14 @@
   .page-title {
     @apply font-serif text-2xl font-semibold text-ink;
   }
+  /* A section whose prerequisite is missing. Applied to its parts rather than
+     the whole .section so the Filter button, its dialog, "Clear filters" and
+     the pager keep working (the rows already there can still be browsed). */
+  .is-locked,
+  .table-locked thead,
+  .table-locked tbody tr:not(.list-nomatch) {
+    @apply opacity-50 pointer-events-none;
+  }
   .page-sub {
     @apply text-xs text-ink-soft mt-0.5;
   }

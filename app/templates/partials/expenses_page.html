@@ -320,16 +320,16 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels else (' section-onboarding-active' if onboarding_step == 2 else '') }}"
+  <div class="section{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
        data-list="payouts">
     <div class="section-title">
-      <span>Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
+      <span class="{{ 'is-locked' if not channels }}">Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
       <form id="payouts-per-month-form"
             hx-patch="/payout-templates/count"
             hx-target="#expenses-page"
             hx-swap="outerHTML"
             autocomplete="off"
-            class="flex items-center gap-1.5 text-xs text-ink-soft">
+            class="flex items-center gap-1.5 text-xs text-ink-soft{{ ' is-locked' if not channels }}">
         <label for="payouts_per_month">Payouts per month</label>
         <input class="field field-mono w-14"
                type="number"
@@ -355,7 +355,7 @@
             autocomplete="off">
       </form>
     {% endfor %}
-    <div class="table-wrap">
+    <div class="table-wrap{{ ' table-locked' if not channels }}">
       <table class="led led-ledger">
         <colgroup>
           <col class="col-name">
@@ -640,10 +640,10 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not payout_templates else (' section-onboarding-active' if onboarding_step == 3 else '') }}"
+  <div class="section{{ ' section-onboarding-active' if onboarding_step == 3 else '' }}"
        data-list="expenses">
     <div class="section-title">
-      <span>Recurring expenses{{ macros.count_pill(expenses|length, "items") }}</span>
+      <span class="{{ 'is-locked' if not channels or not payout_templates }}">Recurring expenses{{ macros.count_pill(expenses|length, "items") }}</span>
       {{ macros.filter_button('expenses', 'recurring expenses') }}
     </div>
     <form id="add-expense-form"
@@ -652,7 +652,7 @@
           hx-target="#expenses-page"
           hx-swap="outerHTML">
     </form>
-    <div class="table-wrap">
+    <div class="table-wrap{{ ' table-locked' if not channels or not payout_templates }}">
       <table class="led led-expenses">
         <colgroup>
           <col class="col-name">
@@ -707,7 +707,7 @@
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-expense-{{ expense.id }} inline-flex items-center gap-1">
                   {{ macros.channel_label(expense.channel) }}
-                  {{ macros.qr_button(expense.channel) }}
+                  {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                 </span>
                 <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
@@ -914,14 +914,13 @@
         {"key": "amount", "label": "Amount", "type": "range"}
         ]) }}
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels else '' }}"
-       data-list="one-time">
+  <div class="section" data-list="one-time">
     <div class="section-title">
-      <span>One-time expenses{{ macros.count_pill(one_time_expenses|length, "items") }}</span>
+      <span class="{{ 'is-locked' if not channels }}">One-time expenses{{ macros.count_pill(one_time_expenses|length, "items") }}</span>
       <div class="flex items-center gap-2 flex-wrap">
         {{ macros.filter_button('one-time', 'one-time expenses') }}
         <button type="button"
-                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed"
+                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed{{ ' is-locked' if not channels }}"
                 hx-post="/one-time-expenses/clear"
                 hx-target="#expenses-page"
                 hx-swap="outerHTML"
@@ -939,7 +938,7 @@
           hx-target="#expenses-page"
           hx-swap="outerHTML">
     </form>
-    <div class="table-wrap">
+    <div class="table-wrap{{ ' table-locked' if not channels }}">
       <table class="led led-expenses">
         <colgroup>
           <col class="col-name">
@@ -1016,7 +1015,7 @@
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-one-time-expense-{{ expense.id }} inline-flex items-center gap-1">
                   {{ macros.channel_label(expense.channel) }}
-                  {{ macros.qr_button(expense.channel) }}
+                  {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                 </span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"

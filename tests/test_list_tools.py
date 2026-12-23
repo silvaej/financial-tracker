@@ -215,3 +215,22 @@ def test_css_has_shared_focus_ring_widths_and_hidden_rows() -> None:
     assert ":focus-visible {\n    outline: 2px solid var(--color-accent);" in _CSS
     assert "col.col-name-wide {" in _CSS
     assert ".list-row-hidden {\n  display: none !important;" in _CSS
+
+
+@pytest.mark.parametrize("list_id", ["payouts", "expenses", "one-time"])
+def test_locked_section_keeps_list_controls_usable(client: TestClient, list_id: str) -> None:
+    """With no channel or payout yet, only the parts are dimmed: a dimmed
+    wrapper would also block the pager and the filter button and dialog."""
+    html = client.get("/expenses").text
+
+    opening = re.search(rf'<div class="section[^>]*data-list="{list_id}"', html)
+    assert opening is not None
+    assert "pointer-events-none" not in opening.group(0)
+    assert "locked" not in opening.group(0)
+
+    section = _section(html, list_id)
+    assert "table-wrap table-locked" in section
+    assert "pointer-events-none" not in section
+    for control in ("data-pager", "data-filter-open", "data-filter-dialog"):
+        for tag in re.findall(rf"<[^>]*{control}[^>]*>", section):
+            assert "locked" not in tag
