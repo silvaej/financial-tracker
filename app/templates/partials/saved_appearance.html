@@ -1,0 +1,11 @@
+{# Signed-out pages have no user to read, so apply what base.html and the
+   theme toggle left in this browser. Inline and in <head> so it runs before
+   first paint; anything not on the allowed list keeps the default. #}
+<script>
+  try {
+    const theme = localStorage.getItem("theme");
+    if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+    const palette = localStorage.getItem("palette");
+    if ({{ palette_keys|tojson }}.includes(palette)) document.documentElement.setAttribute("data-palette", palette);
+  } catch (e) {}
+</script>

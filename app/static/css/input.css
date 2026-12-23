@@ -1271,35 +1271,7 @@
      extends base.html), so these don't share the authenticated app's rail
      nav or #page-content wrapper. */
   .auth-shell {
-    @apply w-full max-w-4xl mx-auto bg-card border border-line rounded-2xl overflow-hidden grid;
-    grid-template-columns: 1.05fr 1fr;
-  }
-  .auth-visual {
-    @apply bg-paper-dim border-r border-line p-8 flex flex-col justify-between;
-  }
-  .auth-visual-eyebrow {
-    @apply text-[10.5px] font-bold uppercase tracking-wide text-ink-soft mb-3.5;
-  }
-  .auth-visual-copy {
-    @apply text-sm text-ink leading-relaxed mt-4;
-  }
-  .ledger-preview {
-    @apply flex flex-col gap-2.5;
-  }
-  .ledger-row {
-    @apply flex items-center justify-between gap-2.5 bg-card border border-line rounded-lg px-3 py-2.5;
-  }
-  .ledger-row-name {
-    @apply flex items-center gap-2 text-[13px] font-semibold text-ink;
-  }
-  .ledger-row-amount {
-    @apply font-mono text-[13px] font-semibold;
-  }
-  .ledger-connector {
-    @apply flex items-center gap-1.5 pl-5 text-[11px] text-ink-soft;
-  }
-  .ledger-connector svg {
-    @apply w-3 h-3;
+    @apply w-full max-w-[420px] mx-auto bg-card border border-line rounded-2xl overflow-hidden;
   }
   .auth-form-pane {
     @apply p-8 sm:p-10 flex flex-col justify-center gap-5;
@@ -1424,13 +1396,40 @@
     padding-bottom: 4.5rem;
   }
 
-  /* The ledger-preview brand pane has nothing interactive in it, so it's
-     dropped rather than stacked above the form on narrow viewports. */
-  .auth-shell {
-    grid-template-columns: 1fr;
+  /* Sign-in and sign-up fill the screen instead of floating as a card. */
+  .auth-page {
+    align-items: stretch;
+    padding: 0;
   }
-  .auth-visual {
-    display: none;
+  .auth-shell {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .auth-form-pane {
+    justify-content: flex-start;
+    gap: 1rem;
+    padding: 1.5rem 1.25rem;
+  }
+  .auth-heading {
+    margin-top: 3rem;
+  }
+  .auth-footer-line {
+    margin-top: 1.5rem;
+  }
+  .provider-btn {
+    min-height: 46px;
+  }
+  .checkbox-row {
+    min-height: 44px;
+  }
+  .checkbox-row input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  /* The Terms checkbox sits above the sign-up buttons on small screens. */
+  .auth-signup-form .checkbox-row {
+    order: -1;
   }
 
   /* Bigger tap targets for the text/icon action buttons. */

@@ -767,6 +767,20 @@ def test_update_palette_persists_and_marks_selected(
     assert 'data-palette="forest"' in page.text
 
 
+def test_signed_in_page_stores_the_account_palette_in_the_browser(
+    real_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_user("alice@example.com")
+    _oauth_login(real_client, monkeypatch, email="alice@example.com", provider_user_id="g-1")
+    real_client.post("/account/palette", data={"palette": "forest"})
+
+    page = real_client.get("/account").text
+
+    assert 'localStorage.setItem("palette", "forest")' in page
+    # A swatch click updates it too, without waiting for a full page load.
+    assert "localStorage.setItem('palette', 'sunset')" in page
+
+
 def test_update_palette_rejects_unknown_value(
     real_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

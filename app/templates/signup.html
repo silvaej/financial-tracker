@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="ledger">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,7 @@
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
           href="{{ url_for('static', path='favicon.svg') }}">
+    {% include "partials/saved_appearance.html" %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet">
@@ -17,19 +18,16 @@
   </head>
   <body class="font-sans text-ink bg-paper">
     {% import "macros.html" as macros %}
-    <div class="min-h-screen flex items-center justify-center p-4">
+    <div class="auth-page min-h-screen flex items-center justify-center p-4">
       <div class="auth-shell">
-        {% with tagline = "You're setting up a new ledger — channels, payouts and bills, wired together." %}
-          {% include "partials/auth_visual.html" %}
-        {% endwith %}
         <div class="auth-form-pane">
           {{ macros.brand_wordmark("lg") }}
-          <div>
+          <div class="auth-heading">
             <div class="page-title">Create your account</div>
             <div class="page-sub">Access is invite-only. Ask whoever runs this ledger for a key.</div>
           </div>
           {% if error %}<p class="text-sm text-rust">{{ error }}</p>{% endif %}
-          <form method="get" class="flex flex-col gap-5">
+          <form method="get" class="auth-signup-form flex flex-col gap-5">
             <input type="hidden" name="intent" value="signup">
             {% include "partials/signup_key_section.html" %}
             <label class="checkbox-row">
