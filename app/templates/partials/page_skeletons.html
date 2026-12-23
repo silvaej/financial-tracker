@@ -18,6 +18,7 @@
 {% macro head(page) %}
   <div class="page-head">
     <div>{{ macros.page_title(page, interactive=false) }}</div>
+    {% if page == "overview" %}<div class="page-head-brand">{{ macros.brand_wordmark() }}</div>{% endif %}
   </div>
 {% endmacro %}
 {% macro filter() %}

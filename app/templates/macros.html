@@ -419,3 +419,32 @@
     <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
   </div>
 {% endmacro %}
+{# Phone-only pieces (#276); both are hidden from 768px up, where everything
+   they switch or add is already on the page.
+
+   segmented_control: options is a list of (value, text) pairs, the first one
+   selected to start with. Mark each element it switches between with
+   data-segment-group="<id>" data-segment-panel="<value>". The selection is
+   kept by static/js/list-tools.js. #}
+{% macro segmented_control(id, options, label="Show") %}
+  <div class="segments"
+       role="group"
+       aria-label="{{ label }}"
+       data-segments="{{ id }}">
+    {% for value, text in options %}
+      <button type="button"
+              class="segment"
+              data-segment="{{ value }}"
+              aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{# add_bar: the full-width button fixed above the tab bar. attrs go on the
+   button. With a segmented control, pass the group and panel it belongs to. #}
+{% macro add_bar(label, attrs={}, group=None, panel=None) %}
+  <div class="add-bar"
+       {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>+ {{ label }}
+    </button>
+  </div>
+{% endmacro %}

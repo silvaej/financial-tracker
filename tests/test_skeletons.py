@@ -6,16 +6,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
-from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
-from starlette.requests import Request
 
-from app import models
-from app.auth import get_current_user
 from app.config import settings
-from app.database import get_db
-from app.main import app
 from tests.conftest import payout_id
 
 VOID = {"br", "col", "hr", "img", "input", "link", "meta", "source"}
@@ -133,20 +126,6 @@ def _shape(root: Node) -> dict[str, object]:
         "add_buttons": [n.text() for n in root.by_class("add-btn") if n.text().startswith("+ Add")],
         "cards": [n.text() for n in root.by_class("card-label")],
     }
-
-
-@pytest.fixture
-def signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The real get_current_user leaves the user on request.state, which is what
-    base.html reads; the suite's override doesn't."""
-    override = app.dependency_overrides[get_current_user]
-
-    def with_state(request: Request, db: Session = Depends(get_db)) -> models.User:
-        user: models.User = override(db)
-        request.state.user = user
-        return user
-
-    monkeypatch.setitem(app.dependency_overrides, get_current_user, with_state)
 
 
 @pytest.fixture

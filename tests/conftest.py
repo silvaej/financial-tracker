@@ -124,6 +124,20 @@ def client() -> TestClient:
     return TestClient(app)
 
 
+@pytest.fixture
+def signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real get_current_user leaves the user on request.state, which is what
+    base.html reads; the override above doesn't."""
+    override = app.dependency_overrides[get_current_user]
+
+    def with_state(request: Request, db: Session = Depends(get_db)) -> models.User:
+        user: models.User = override(db)
+        request.state.user = user
+        return user
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, with_state)
+
+
 class _FakeOAuthResponse:
     """Stands in for an httpx.Response -- only .json() is ever used."""
 
