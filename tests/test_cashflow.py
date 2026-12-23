@@ -148,6 +148,39 @@ def test_placing_channel_moves_it_from_toolbox_to_canvas(client: TestClient) -> 
     assert 'data-y="60.0"' in response.text
 
 
+def _png_bytes() -> bytes:
+    # Valid 1x1 transparent PNG.
+    return bytes.fromhex(
+        "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+        "0000000d49444154789c6360606060000000050001a5f6454000000000"
+        "49454e44ae426082"
+    )
+
+
+def test_qr_button_renders_on_toolbox_item_and_canvas_node(client: TestClient) -> None:
+    a = _create_channel(client, "Channel A")
+    _create_payout_template(client, 15, "1000", a)
+
+    no_qr = client.get("/cashflow")
+    assert f'data-qr-url="/channels/{a}/qr"' not in no_qr.text
+
+    client.patch(
+        f"/channels/{a}",
+        data={"name": "Channel A", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", _png_bytes(), "image/png")},
+    )
+
+    toolbox = client.get("/cashflow")
+    assert f'data-qr-url="/channels/{a}/qr"' in toolbox.text
+
+    cash_flow_month_id = _cash_flow_month_id(client)
+    placed = client.post(
+        f"/channels/{a}/placement",
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
+    )
+    assert f'data-qr-url="/channels/{a}/qr"' in placed.text
+
+
 def test_unfunded_channel_shows_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
