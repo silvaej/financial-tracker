@@ -346,6 +346,18 @@
     @apply h-px bg-line my-1;
   }
 
+  /* Wraps #page-content (.page below) and #page-skeleton-overlay (#247) --
+     relative positioning context so the overlay's absolute inset-0 lands
+     exactly on top of #page-content, and now holds the flex-1 role #page-
+     content used to hold directly: #page-content itself becomes absolute
+     inset-0 within this shell (see .page below) so both it and the
+     overlay occupy the exact same box regardless of which is visible.
+     This is what lets base.html keep the overlay as a sibling of
+     #page-content rather than nested inside it, so htmx's innerHTML swap
+     of #page-content on every nav request never touches the overlay. */
+  .page-shell {
+    @apply relative flex-1 min-w-0;
+  }
   .page {
     /* Full-width scroll container -- overflow-y-auto stays here so its
        native scrollbar sits at the true browser-window edge. The width
@@ -357,8 +369,11 @@
        confirming the exact math: page capped to 1280px, viewport ~1912px,
        scrollbar sitting ~280px short of the true edge) after #139 shipped
        centered. Splitting "what scrolls" from "what's width-capped" fixes
-       that without giving up centering. */
-    @apply flex-1 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
+       that without giving up centering. absolute inset-0 (rather than the
+       old flex-1, now on .page-shell above) so .page fills .page-shell's
+       box precisely -- same resulting box as before, since .page-shell
+       occupies the flex row slot .page used to occupy directly. */
+    @apply absolute inset-0 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
   }
   /* Every page partial's root element is <div id="{section}-page">
      (expenses-page, goals-page, cashflow-page, ...) -- targeting that
@@ -1128,6 +1143,59 @@
   .provider-btn:disabled {
     @apply opacity-45 cursor-not-allowed hover:bg-transparent;
   }
+
+  /* Nav-bar navigation skeleton overlay (#247) -- see base.html for the
+     click/timer logic that shows/hides this and app/templates/partials/
+     page_skeletons.html for the per-route markup. Baked hidden here
+     (same pattern as .sheet-overlay above): JS toggles the plain "hidden"/
+     "block" utility classes on top to show/hide it and the one matching
+     [data-skel-route] block inside, rather than this component class
+     ever changing. z-40 clears every z-index used *inside* page content
+     (max z-30, the cash-flow canvas tooltip/zoom controls) so the overlay
+     always fully covers the stale page underneath it. */
+  .skel-overlay {
+    @apply hidden absolute inset-0 z-40 overflow-y-auto overflow-x-hidden bg-paper px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8;
+  }
+  .skel-route {
+    @apply hidden max-w-7xl mx-auto;
+  }
+
+  /* Shimmering placeholder bar standing in for a line of text, a number,
+     or a card/table cell's worth of data. The animated sweep is wrapped in
+     prefers-reduced-motion below so a reduced-motion user still gets a
+     static (non-animated) placeholder bar -- still useful as a loading
+     indicator, just without the motion. */
+  .skel-bar {
+    @apply block rounded bg-line;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .skel-bar {
+      background-image: linear-gradient(
+        90deg,
+        var(--color-line) 25%,
+        var(--color-paper-dim) 50%,
+        var(--color-line) 75%
+      );
+      background-size: 200% 100%;
+      animation: skel-shimmer 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes skel-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  /* Calendar skeleton's day cells reuse .cal-grid/.cal-dow from the real
+     Calendar page as-is -- only the day cell itself needs a placeholder
+     variant, since the real .cal-day is a <button> with hover/focus states
+     that don't apply here. */
+  .skel-cal-day {
+    @apply bg-card min-h-[92px] p-1.5;
+  }
 }
 
 /* Temporary gate (see issue #168): the app's mobile responsive layout below
@@ -1140,6 +1208,7 @@
     display: flex;
   }
   #page-content,
+  #page-shell,
   .rail,
   .tabbar,
   .sheet-overlay {

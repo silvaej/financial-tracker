@@ -1,0 +1,405 @@
+<!--
+  Nav-bar navigation skeleton (#247) -- one simplified, sample-shaped
+  placeholder block per top-level route, keyed by `data-skel-route` (the
+  clicked nav link's `href`). base.html's click handler shows exactly one
+  of these inside #page-skeleton-overlay if the real response for that
+  nav click hasn't swapped into #page-content within 120ms; "_fallback" is
+  used for any route without its own block (currently just /admin, which
+  is rarely reached and gated anyway, so not worth a bespoke layout).
+
+  Titles/sub-copy are rendered as real static text (they don't depend on
+  server data, so there's no reason to shimmer them) -- only the
+  data-shaped parts (numbers, rows, cards) are placeholder bars.
+-->
+<div class="skel-route" data-skel-route="/">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Overview</div>
+      <div class="page-sub">Net worth and progress at a glance</div>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-4 mb-5">
+    {% for _ in range(3) %}
+      <div class="card flex-1 min-w-[10rem]">
+        <div class="card-label">&nbsp;</div>
+        <span class="skel-bar h-6 w-20"></span>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-24"></span>
+      <span class="skel-bar h-4 w-16"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="led">
+        <thead>
+          <tr>
+            <th>Expense</th>
+            <th>Channel</th>
+            <th>Due</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for _ in range(3) %}
+            <tr>
+              <td>
+                <span class="skel-bar h-3 w-28"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-20"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-8"></span>
+              </td>
+              <td class="num">
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-16"></span>
+      <span class="skel-bar h-4 w-16"></span>
+    </div>
+    <div class="item-grid">
+      {% for _ in range(3) %}
+        <div class="item-card">
+          <div class="item-card-head">
+            <span class="skel-bar h-4 w-24"></span>
+            <span class="skel-bar h-3 w-8"></span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width: 45%"></div>
+          </div>
+          <div class="flex items-center justify-between mt-1.5">
+            <span class="skel-bar h-3 w-12"></span>
+            <span class="skel-bar h-3 w-12"></span>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/expenses">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Expenses</div>
+      <div class="page-sub">Channels, recurring payouts, and recurring bills</div>
+    </div>
+  </div>
+  {% for title, cols in [("Channels", ["Name", "Type", "Actual balance", ""]), ("Expenses", ["Expense", "Channel", "Due", "Amount", ""])] %}
+    <div class="section">
+      <div class="section-title">
+        <span class="skel-bar h-4 w-24"></span>
+        <span class="skel-bar h-4 w-28"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="led">
+          <thead>
+            <tr>
+              {% for col in cols %}<th>{{ col }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for _ in range(3) %}
+              <tr>
+                {% for col in cols %}
+                  <td>
+                    <span class="skel-bar h-3 {{ 'w-6' if not col else 'w-24' }}"></span>
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+<div class="skel-route" data-skel-route="/cashflow">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Cash Flow</div>
+      <div class="page-sub">Drag a channel or goal from the toolbox onto the canvas.</div>
+    </div>
+  </div>
+  <div class="month-nav">
+    <div class="month-nav-controls">
+      <span class="skel-bar h-4 w-4"></span>
+      <span class="month-nav-label skel-bar h-4 w-20"></span>
+      <span class="skel-bar h-4 w-4"></span>
+    </div>
+    <span class="skel-bar h-4 w-20"></span>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-32"></span>
+    </div>
+    <div class="toolbox">
+      {% for _ in range(4) %}
+        <span class="skel-bar h-7 w-24 rounded-full"></span>
+      {% endfor %}
+    </div>
+    <div class="canvas flex flex-wrap content-start gap-4 p-6">
+      {% for _ in range(3) %}<span class="skel-bar h-14 w-40 rounded-lg"></span>{% endfor %}
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/goals">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Goals</div>
+      <div class="page-sub">Savings targets and the pace to hit them</div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-16"></span>
+      <span class="skel-bar h-4 w-28"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="led">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Channel</th>
+            <th>Target</th>
+            <th>Allocated</th>
+            <th>Months</th>
+            <th>Progress</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for _ in range(3) %}
+            <tr>
+              <td>
+                <span class="skel-bar h-3 w-24"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-16"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-8"></span>
+              </td>
+              <td>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width: 60%"></div>
+                </div>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-6"></span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/credit">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Credit</div>
+      <div class="page-sub">Credit lines and how close they are to their limit</div>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-24"></span>
+      <span class="skel-bar h-4 w-28"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="led">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Channel</th>
+            <th>Limit</th>
+            <th>Used</th>
+            <th>Utilization</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for _ in range(3) %}
+            <tr>
+              <td>
+                <span class="skel-bar h-3 w-24"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-16"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+              <td>
+                <div class="bar-track">
+                  <div class="bar-fill" style="width: 30%"></div>
+                </div>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-6"></span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/assets">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Assets</div>
+      <div class="page-sub">What you own, at a glance</div>
+    </div>
+  </div>
+  <div class="card mb-5 max-w-xs">
+    <div class="card-label">Total assets</div>
+    <span class="skel-bar h-6 w-20"></span>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-16"></span>
+      <span class="skel-bar h-4 w-28"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="led">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Channel</th>
+            <th>Amount</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for _ in range(3) %}
+            <tr>
+              <td>
+                <span class="skel-bar h-3 w-24"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-16"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-6"></span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/calendar">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Calendar</div>
+      <div class="page-sub">Bill due dates and expected payouts for the month, at a glance.</div>
+    </div>
+  </div>
+  <div class="month-nav">
+    <div class="month-nav-controls">
+      <span class="skel-bar h-4 w-4"></span>
+      <span class="month-nav-label skel-bar h-4 w-20"></span>
+      <span class="skel-bar h-4 w-4"></span>
+    </div>
+    <span class="skel-bar h-4 w-16"></span>
+  </div>
+  <div class="cal-legend">
+    {% for _ in range(3) %}
+      <span class="skel-bar h-3 w-20"></span>
+    {% endfor %}
+  </div>
+  <div class="cal-grid">
+    {% for label in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div class="cal-dow">{{ label }}</div>{% endfor %}
+    {% for _ in range(35) %}<div class="skel-cal-day"></div>{% endfor %}
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/account">
+  <div class="page-head">
+    <div>
+      <div class="page-title">Account</div>
+      <div class="page-sub">Manage your profile and preferences</div>
+    </div>
+  </div>
+  <div class="flex flex-col gap-4 max-w-md">
+    <div class="card">
+      <span class="skel-bar h-3.5 w-16 mb-1.5"></span>
+      <span class="skel-bar h-3 w-40 mb-4"></span>
+      <div class="flex items-start gap-4">
+        <span class="skel-bar w-16 h-16 rounded-full"></span>
+        <div class="flex-1 flex flex-col gap-2">
+          <span class="skel-bar h-3 w-20"></span>
+          <span class="skel-bar h-7 w-full"></span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <span class="skel-bar h-3.5 w-24 mb-1.5"></span>
+      <span class="skel-bar h-3 w-40 mb-4"></span>
+      <div class="flex flex-col gap-3">
+        <span class="skel-bar h-7 w-full"></span>
+        <span class="skel-bar h-7 w-full"></span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="skel-route" data-skel-route="_fallback">
+  <div class="page-head">
+    <div>
+      <span class="skel-bar h-6 w-32"></span>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span class="skel-bar h-4 w-24"></span>
+    </div>
+    <div class="table-wrap">
+      <table class="led">
+        <thead>
+          <tr>
+            <th>&nbsp;</th>
+            <th>&nbsp;</th>
+            <th>&nbsp;</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for _ in range(3) %}
+            <tr>
+              <td>
+                <span class="skel-bar h-3 w-24"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-20"></span>
+              </td>
+              <td>
+                <span class="skel-bar h-3 w-14"></span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
