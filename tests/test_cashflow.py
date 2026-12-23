@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
 
+# Without the app shell, whose loading skeletons repeat page headings.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -268,7 +271,7 @@ def test_month_nav_shows_jump_to_today_when_viewing_another_month(client: TestCl
     today = datetime.now(UTC).date()
     year, month = _next_month(today.year, today.month)
 
-    response = client.get("/cashflow", params={"year": year, "month": month})
+    response = client.get("/cashflow", params={"year": year, "month": month}, headers=FRAGMENT)
     assert response.status_code == 200
     assert "Jump to today" in response.text
     assert ">This month<" not in response.text

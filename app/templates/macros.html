@@ -258,6 +258,24 @@
     {% endif %}
   </div>
 {% endmacro %}
+{# The signed-in pages' titles and descriptions, in one place so each page and
+   its loading skeleton (partials/page_skeletons.html) can't drift apart. #}
+{% macro page_title(page, interactive=true) %}
+  {# djlint:off #}
+  {% set titles = {
+    "overview": ("Overview", "Net worth and progress at a glance"),
+    "expenses": ("Expenses", "Channels, recurring payouts, and recurring bills"),
+    "cashflow": ("Cash Flow", "Drag channels and goals onto the canvas, connect them, then press Save"),
+    "goals": ("Goals", "Savings targets and the pace to hit them"),
+    "credit": ("Credit", "Credit lines and how close they are to their limit"),
+    "assets": ("Assets", "What you own, at a glance"),
+    "calendar": ("Calendar", "Bill due dates and expected payouts for the month, at a glance"),
+    "account": ("Account", "Manage your profile and preferences"),
+    "admin": ("Admin", "User accounts, invite keys, and orphaned data hygiene")
+  } %}
+  {# djlint:on #}
+  {{ info_title(titles[page][0], titles[page][1], interactive) }}
+{% endmacro %}
 {% macro icon_info() %}
   <svg class="w-4 h-4"
        viewBox="0 0 24 24"
@@ -284,17 +302,20 @@
           data-filter-open="filter-{{ list_id }}"
           aria-haspopup="dialog"
           aria-label="Filter {{ label }}">
-    <svg class="w-3.5 h-3.5"
-         viewBox="0 0 24 24"
-         fill="none"
-         stroke="currentColor"
-         stroke-width="2"
-         aria-hidden="true">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 12h10M10 18h4" />
-    </svg>
+    {{ icon_filter() }}
     Filter
     <span class="filter-count hidden" data-filter-count></span>
   </button>
+{% endmacro %}
+{% macro icon_filter() %}
+  <svg class="w-3.5 h-3.5"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="2"
+       aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 12h10M10 18h4" />
+  </svg>
 {% endmacro %}
 {% macro filter_dialog(list_id, label, fields) %}
   <div class="filter-overlay hidden"
@@ -390,4 +411,11 @@
               {% if pages == 1 %}disabled{% endif %}>&rsaquo;</button>
     </div>
   </nav>
+{% endmacro %}
+{% macro cal_legend() %}
+  <div class="cal-legend">
+    <span class="cal-legend-item"><span class="cal-legend-dot bg-rust"></span>Bill due</span>
+    <span class="cal-legend-item"><span class="cal-legend-dot bg-accent"></span>Payout expected</span>
+    <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
+  </div>
 {% endmacro %}

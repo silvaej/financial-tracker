@@ -1,391 +1,526 @@
 <!--
-  Nav-bar navigation skeleton (#247) -- one simplified, sample-shaped
-  placeholder block per top-level route, keyed by `data-skel-route` (the
-  clicked nav link's `href`). base.html's click handler shows exactly one
-  of these inside #page-skeleton-overlay if the real response for that
-  nav click hasn't swapped into #page-content within 120ms; "_fallback" is
-  used for any route without its own block (currently just /admin, which
-  is rarely reached and gated anyway, so not worth a bespoke layout).
+  Nav-bar navigation skeleton (#247, #275) -- one placeholder block per
+  top-level route, keyed by `data-skel-route` (the clicked nav link's `href`).
+  base.html's click handler shows exactly one of these inside
+  #page-skeleton-overlay if the real response for that nav click hasn't
+  swapped into #page-content within 120ms; "_fallback" covers any route
+  without its own block.
 
-  Titles/sub-copy are rendered as real static text (they don't depend on
-  server data, so there's no reason to shimmer them) -- only the
-  data-shaped parts (numbers, rows, cards) are placeholder bars.
+  Each block mirrors its page: titles, headings, column headers and button
+  labels are the real static text, and only data is a shimmer bar. These are
+  on every full page load next to the real page, so they carry no ids, form
+  controls, data-list hooks or classes the page scripts act on.
 -->
 {% import "macros.html" as macros with context %}
-<div class="skel-route" data-skel-route="/">
+{% macro bar(classes) %}
+  <span class="skel-bar {{ classes }}"></span>
+{% endmacro %}
+{% macro head(page) %}
   <div class="page-head">
-    <div>{{ macros.info_title("Overview", "Net worth and progress at a glance", interactive=false) }}</div>
+    <div>{{ macros.page_title(page, interactive=false) }}</div>
   </div>
-  <div class="flex flex-wrap gap-4 mb-5">
+{% endmacro %}
+{% macro filter() %}
+  <span class="btn-secondary filter-btn">
+    {{ macros.icon_filter() }}
+    Filter
+  </span>
+{% endmacro %}
+{% macro add_button(label="+ Add", classes="w-20 justify-center") %}
+  <span class="add-btn {{ classes }}">{{ label }}</span>
+{% endmacro %}
+{% macro section_title(title, filtered=false) %}
+  <div class="section-title">
+    <span>{{ title }}{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
+    {% if filtered %}{{ filter() }}{% endif %}
+  </div>
+{% endmacro %}
+{# columns: (col class, header, cell class). A blank header is the actions
+   column. The cell classes and data-label drive the narrow card layout. #}
+{% macro table(columns, table_class="", add_row=false) %}
+  <div class="table-wrap">
+    <table class="led{{ ' ' ~ table_class if table_class else '' }}">
+      <colgroup>
+        {% for col_class, _, _ in columns %}
+          <col {% if col_class %}class="{{ col_class }}"{% endif %}>
+        {% endfor %}
+      </colgroup>
+      <thead>
+        <tr>
+          {% for _, header, _ in columns %}<th>{{ header }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for _ in range(3) %}
+          <tr>
+            {% for _, header, cell_class in columns %}
+              <td {% if cell_class %}class="{{ cell_class }}"{% endif %}
+                  {% if header %}data-label="{{ header }}"{% endif %}>
+                {% if not header %}
+                  {{ bar("h-3 w-12") }}
+                {% elif header in ("Progress", "Utilization") %}
+                  {{ bar("h-1.5 w-full rounded-full") }}
+                {% else %}
+                  {{ bar("inline-block h-3 w-3/4 max-w-32") }}
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+        {% if add_row %}
+          <tr class="tr-add-btn">
+            <td colspan="{{ columns|length }}">{{ add_button() }}</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+{% macro pager() %}
+  <div class="pager">
+    {{ bar("h-3 w-16") }}
+    {{ bar("h-7 w-24") }}
+  </div>
+{% endmacro %}
+{% macro stat_card(label, classes) %}
+  <div class="card {{ classes }}">
+    <div class="card-label">{{ label }}</div>
+    {{ bar("h-7 w-24") }}
+  </div>
+{% endmacro %}
+{% macro item_cards() %}
+  <div class="item-grid">
     {% for _ in range(3) %}
-      <div class="card flex-1 min-w-[10rem]">
-        <div class="card-label">&nbsp;</div>
-        <span class="skel-bar h-6 w-20"></span>
+      <div class="item-card">
+        <div class="item-card-head">
+          {{ bar("h-4 w-24") }}
+          {{ bar("h-3 w-8") }}
+        </div>
+        {{ bar("h-1.5 w-full rounded-full") }}
+        <div class="flex items-center justify-between mt-1.5">
+          {{ bar("h-3 w-12") }}
+          {{ bar("h-3 w-12") }}
+        </div>
       </div>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{% macro month_nav() %}
+  <div class="month-nav">
+    <div class="month-nav-controls">
+      <span class="icon-btn">
+        <svg class="w-3.5 h-3.5"
+             viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M12 4l-6 6 6 6"></path>
+        </svg>
+      </span>
+      <span class="month-nav-label">{{ bar("inline-block align-middle h-4 w-24") }}</span>
+      <span class="icon-btn">
+        <svg class="w-3.5 h-3.5"
+             viewBox="0 0 20 20"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+          <path d="M8 4l6 6-6 6"></path>
+        </svg>
+      </span>
+    </div>
+    {# A nav click always lands on the current month. #}
+    <span class="pill">This month</span>
+  </div>
+{% endmacro %}
+{% macro field_label(text) %}
+  <span class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5 block">{{ text }}</span>
+{% endmacro %}
+{# Each table's columns, mirroring its page. djlint off keeps one per line. #}
+{# djlint:off #}
+{% set upcoming_columns = [
+  ("min-w-28", "Expense", ""),
+  ("w-36", "Channel", ""),
+  ("w-24", "Due", ""),
+  ("w-24", "Amount", "num")
+] %}
+{% set channels_columns = [
+  ("col-name", "Name", "led-inline led-inline-2"),
+  ("", "Type", "led-inline led-inline-2"),
+  ("col-num", "Actual balance", "num"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set payouts_columns = [
+  ("col-name", "Payout day", "num"),
+  ("col-num", "Income", "num"),
+  ("", "Receiving channel", ""),
+  ("col-actions", "", "led-actions")
+] %}
+{% set categories_columns = [
+  ("", "Name", "led-inline led-inline-2"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set expenses_columns = [
+  ("col-name", "Name", "led-inline led-inline-2"),
+  ("col-channel", "Channel", "led-inline led-inline-2"),
+  ("col-short", "Payout", "led-inline led-inline-2"),
+  ("", "Category", "led-inline led-inline-2"),
+  ("col-short", "Due", "led-inline led-inline-2"),
+  ("col-short", "Paid", "led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set one_time_columns = [
+  ("col-name", "Name", "led-inline led-inline-2"),
+  ("col-channel", "Channel", "led-inline led-inline-2"),
+  ("col-short", "Payout", "led-inline led-inline-2"),
+  ("", "Category", "led-inline led-inline-2"),
+  ("col-num", "Month", "led-inline led-inline-2"),
+  ("col-date", "Date", "led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set goals_columns = [
+  ("col-name-wide", "Name", ""),
+  ("col-channel", "Channel", ""),
+  ("col-num", "Target", "num led-inline led-inline-3"),
+  ("col-num", "Allocated", "num led-inline led-inline-3"),
+  ("col-short", "Months", "num led-inline led-inline-3"),
+  ("", "Progress", ""),
+  ("col-actions", "", "led-actions")
+] %}
+{% set credit_columns = [
+  ("col-name-wide", "Name", "led-inline led-inline-2"),
+  ("col-channel", "Channel", "led-inline led-inline-2"),
+  ("col-num", "Limit", "num led-inline led-inline-2"),
+  ("col-num", "Used", "num led-inline led-inline-2"),
+  ("", "Utilization", ""),
+  ("col-actions", "", "led-actions")
+] %}
+{% set assets_columns = [
+  ("col-name-wide", "Name", "led-inline led-inline-2"),
+  ("", "Channel", "led-inline led-inline-2"),
+  ("col-num", "Amount", "num"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set users_columns = [
+  ("min-w-40", "Email", ""),
+  ("w-32", "Signed up", ""),
+  ("w-24", "Providers", ""),
+  ("w-24", "Channels", "num"),
+  ("w-24", "Expenses", "num"),
+  ("w-20", "", "led-actions")
+] %}
+{% set signup_keys_columns = [
+  ("min-w-32", "Key", ""),
+  ("w-20", "Uses", "num"),
+  ("w-24", "Expires", ""),
+  ("w-20", "Status", ""),
+  ("w-20", "", "led-actions")
+] %}
+{# djlint:on #}
+<div class="skel-route" data-skel-route="/">
+  {{ head("overview") }}
+  <div class="flex flex-wrap gap-4 mb-5">
+    {% for label in ["Total assets", "Total liabilities", "Net worth"] %}
+      {{ stat_card(label, "flex-1 min-w-[10rem]") }}
     {% endfor %}
   </div>
   <div class="section">
     <div class="section-title">
-      <span class="skel-bar h-4 w-24"></span>
-      <span class="skel-bar h-4 w-16"></span>
+      <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
+      {{ bar("h-4 w-14 rounded-full") }}
     </div>
-    <div class="table-wrap">
-      <table class="led">
-        <thead>
-          <tr>
-            <th>Expense</th>
-            <th>Channel</th>
-            <th>Due</th>
-            <th>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for _ in range(3) %}
-            <tr>
-              <td>
-                <span class="skel-bar h-3 w-28"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-20"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-8"></span>
-              </td>
-              <td class="num">
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ table(upcoming_columns) }}
   </div>
   <div class="section">
     <div class="section-title">
-      <span class="skel-bar h-4 w-16"></span>
-      <span class="skel-bar h-4 w-16"></span>
+      Expense breakdown<span class="pill">by category</span>
     </div>
-    <div class="item-grid">
-      {% for _ in range(3) %}
-        <div class="item-card">
-          <div class="item-card-head">
-            <span class="skel-bar h-4 w-24"></span>
-            <span class="skel-bar h-3 w-8"></span>
-          </div>
-          <div class="bar-track">
-            <div class="bar-fill" style="width: 45%"></div>
-          </div>
-          <div class="flex items-center justify-between mt-1.5">
-            <span class="skel-bar h-3 w-12"></span>
-            <span class="skel-bar h-3 w-12"></span>
-          </div>
-        </div>
-      {% endfor %}
+    <div class="pie-row">
+      <div class="skel-bar pie-chart rounded-full"></div>
+      <div class="legend">
+        {% for _ in range(4) %}
+          <div class="legend-row">{{ bar("h-3 w-full") }}</div>
+        {% endfor %}
+      </div>
     </div>
+  </div>
+  <div class="section">
+    {{ section_title("Goals") }}
+    {{ item_cards() }}
+  </div>
+  <div class="section">
+    {{ section_title("Credit") }}
+    {{ item_cards() }}
   </div>
 </div>
 <div class="skel-route" data-skel-route="/expenses">
-  <div class="page-head">
-    <div>{{ macros.info_title("Expenses", "Channels, recurring payouts, and recurring bills", interactive=false) }}</div>
+  {{ head("expenses") }}
+  <div class="section">
+    {{ section_title("Channels", filtered=true) }}
+    {{ table(channels_columns, table_class="led-ledger") }}
+    {{ pager() }}
+    {{ add_button() }}
   </div>
-  {% for title, cols in [("Channels", ["Name", "Type", "Actual balance", ""]), ("Expenses", ["Expense", "Channel", "Due", "Amount", ""])] %}
+  <div class="section">
+    <div class="section-title">
+      <span>Recurring payouts{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
+      <div class="flex items-center gap-1.5 text-xs text-ink-soft">
+        <span>Payouts per month</span>
+        {{ bar("h-7 w-14") }}
+        <span class="btn-secondary">Save</span>
+      </div>
+    </div>
+    {{ table(payouts_columns, table_class="led-ledger", add_row=true) }}
+    {{ pager() }}
+  </div>
+  <div class="section">
+    {{ section_title("Categories", filtered=true) }}
+    {{ table(categories_columns) }}
+    {{ pager() }}
+    {{ add_button() }}
+  </div>
+  <div class="section">
+    {{ section_title("Recurring expenses", filtered=true) }}
+    {{ table(expenses_columns, table_class="led-expenses", add_row=true) }}
+    {{ pager() }}
+  </div>
+  <div class="section">
+    <div class="section-title">
+      <span>One-time expenses{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
+      <div class="flex items-center gap-2 flex-wrap">
+        {{ filter() }}
+        <span class="btn-secondary gap-1.5 text-rust border-rust/40">
+          {{ macros.icon_delete() }}
+          Clear all
+        </span>
+      </div>
+    </div>
+    {{ table(one_time_columns, table_class="led-expenses", add_row=true) }}
+    {{ pager() }}
+  </div>
+</div>
+<div class="skel-route" data-skel-route="/cashflow">
+  {{ head("cashflow") }}
+  {{ month_nav() }}
+  {% for _ in range(2) %}
     <div class="section">
       <div class="section-title">
-        <span class="skel-bar h-4 w-24"></span>
-        <span class="skel-bar h-4 w-28"></span>
+        <span>{{ bar("inline-block align-middle h-4 w-10 mr-1") }}cash flow</span>
       </div>
-      <div class="table-wrap">
-        <table class="led">
-          <thead>
-            <tr>
-              {% for col in cols %}<th>{{ col }}</th>{% endfor %}
-            </tr>
-          </thead>
-          <tbody>
-            {% for _ in range(3) %}
-              <tr>
-                {% for col in cols %}
-                  <td>
-                    <span class="skel-bar h-3 {{ 'w-6' if not col else 'w-24' }}"></span>
-                  </td>
-                {% endfor %}
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="toolbox">
+        {% for _ in range(4) %}
+          {{ bar("h-7 w-24 rounded-full") }}
+        {% endfor %}
+      </div>
+      <div class="skel-canvas">
+        <div class="flex flex-wrap content-start gap-4 p-6">
+          {% for _ in range(3) %}
+            {{ bar("h-20 w-40 rounded-lg") }}
+          {% endfor %}
+        </div>
+        <span class="canvas-recenter-btn">
+          <svg viewBox="0 0 20 20"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="1.7"
+               stroke-linecap="round">
+            <circle cx="10" cy="10" r="2.1" fill="currentColor" stroke="none"></circle>
+            <path d="M10 2.5v3M10 14.5v3M17.5 10h-3M5.5 10h-3"></path>
+          </svg>
+        </span>
+        <div class="canvas-zoom-control">
+          <span class="canvas-zoom-btn">
+            <svg viewBox="0 0 20 20"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.8"
+                 stroke-linecap="round">
+              <path d="M6 10h8"></path>
+            </svg>
+          </span>
+          <span class="canvas-zoom-level">100%</span>
+          <span class="canvas-zoom-btn">
+            <svg viewBox="0 0 20 20"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.8"
+                 stroke-linecap="round">
+              <path d="M10 6v8M6 10h8"></path>
+            </svg>
+          </span>
+        </div>
+      </div>
+      <div class="canvas-save-bar">
+        <span class="canvas-save-status">All changes saved</span>
+        <div class="flex items-center gap-2">
+          <span class="btn-secondary opacity-40">Undo</span>
+          <span class="add-btn mt-0 opacity-40">Save changes</span>
+        </div>
       </div>
     </div>
   {% endfor %}
 </div>
-<div class="skel-route" data-skel-route="/cashflow">
-  <div class="page-head">
-    <div>
-      {{ macros.info_title("Cash Flow", "Drag channels and goals onto the canvas, connect them, then press Save", interactive=false) }}
-    </div>
-  </div>
-  <div class="month-nav">
-    <div class="month-nav-controls">
-      <span class="skel-bar h-4 w-4"></span>
-      <span class="month-nav-label skel-bar h-4 w-20"></span>
-      <span class="skel-bar h-4 w-4"></span>
-    </div>
-    <span class="skel-bar h-4 w-20"></span>
-  </div>
-  <div class="section">
-    <div class="section-title">
-      <span class="skel-bar h-4 w-32"></span>
-    </div>
-    <div class="toolbox">
-      {% for _ in range(4) %}
-        <span class="skel-bar h-7 w-24 rounded-full"></span>
-      {% endfor %}
-    </div>
-    <div class="canvas flex flex-wrap content-start gap-4 p-6">
-      {% for _ in range(3) %}<span class="skel-bar h-14 w-40 rounded-lg"></span>{% endfor %}
-    </div>
-  </div>
-</div>
 <div class="skel-route" data-skel-route="/goals">
-  <div class="page-head">
-    <div>{{ macros.info_title("Goals", "Savings targets and the pace to hit them", interactive=false) }}</div>
-  </div>
+  {{ head("goals") }}
   <div class="section">
-    <div class="section-title">
-      <span class="skel-bar h-4 w-16"></span>
-      <span class="skel-bar h-4 w-28"></span>
-    </div>
-    <div class="table-wrap">
-      <table class="led">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Channel</th>
-            <th>Target</th>
-            <th>Allocated</th>
-            <th>Months</th>
-            <th>Progress</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for _ in range(3) %}
-            <tr>
-              <td>
-                <span class="skel-bar h-3 w-24"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-16"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-8"></span>
-              </td>
-              <td>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: 60%"></div>
-                </div>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-6"></span>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ section_title("Goals", filtered=true) }}
+    {{ table(goals_columns, table_class="led-goals", add_row=true) }}
+    {{ pager() }}
   </div>
 </div>
 <div class="skel-route" data-skel-route="/credit">
-  <div class="page-head">
-    <div>{{ macros.info_title("Credit", "Credit lines and how close they are to their limit", interactive=false) }}</div>
-  </div>
+  {{ head("credit") }}
   <div class="section">
-    <div class="section-title">
-      <span class="skel-bar h-4 w-24"></span>
-      <span class="skel-bar h-4 w-28"></span>
-    </div>
-    <div class="table-wrap">
-      <table class="led">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Channel</th>
-            <th>Limit</th>
-            <th>Used</th>
-            <th>Utilization</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for _ in range(3) %}
-            <tr>
-              <td>
-                <span class="skel-bar h-3 w-24"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-16"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-              <td>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: 30%"></div>
-                </div>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-6"></span>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ section_title("Credit lines", filtered=true) }}
+    {{ table(credit_columns, table_class="led-goals", add_row=true) }}
+    {{ pager() }}
   </div>
 </div>
 <div class="skel-route" data-skel-route="/assets">
-  <div class="page-head">
-    <div>{{ macros.info_title("Assets", "What you own, at a glance", interactive=false) }}</div>
-  </div>
-  <div class="card mb-5 max-w-xs">
-    <div class="card-label">Total assets</div>
-    <span class="skel-bar h-6 w-20"></span>
-  </div>
+  {{ head("assets") }}
+  {{ stat_card('Total assets', 'mb-5 max-w-xs') }}
   <div class="section">
-    <div class="section-title">
-      <span class="skel-bar h-4 w-16"></span>
-      <span class="skel-bar h-4 w-28"></span>
-    </div>
-    <div class="table-wrap">
-      <table class="led">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Channel</th>
-            <th>Amount</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for _ in range(3) %}
-            <tr>
-              <td>
-                <span class="skel-bar h-3 w-24"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-16"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-6"></span>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    {{ section_title("Assets", filtered=true) }}
+    {{ table(assets_columns, table_class="led-ledger", add_row=true) }}
+    {{ pager() }}
   </div>
 </div>
 <div class="skel-route" data-skel-route="/calendar">
-  <div class="page-head">
-    <div>
-      {{ macros.info_title("Calendar", "Bill due dates and expected payouts for the month, at a glance", interactive=false) }}
-    </div>
-  </div>
-  <div class="month-nav">
-    <div class="month-nav-controls">
-      <span class="skel-bar h-4 w-4"></span>
-      <span class="month-nav-label skel-bar h-4 w-20"></span>
-      <span class="skel-bar h-4 w-4"></span>
-    </div>
-    <span class="skel-bar h-4 w-16"></span>
-  </div>
-  <div class="cal-legend">
-    {% for _ in range(3) %}
-      <span class="skel-bar h-3 w-20"></span>
-    {% endfor %}
-  </div>
+  {{ head("calendar") }}
+  {{ month_nav() }}
+  {{ macros.cal_legend() }}
   <div class="cal-grid">
     {% for label in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div class="cal-dow">{{ label }}</div>{% endfor %}
-    {% for _ in range(35) %}<div class="skel-cal-day"></div>{% endfor %}
+    {% for _ in range(35) %}
+      <div class="skel-cal-day">{{ bar("h-3 w-4") }}</div>
+    {% endfor %}
+  </div>
+  <div class="cal-day-detail">
+    <div class="section">
+      <div class="section-title">{{ bar("h-4 w-40") }}</div>
+      {% for _ in range(2) %}
+        <div class="cal-detail-row">
+          <div class="cal-detail-left">
+            {{ bar("h-5 w-5 rounded-full") }}
+            {{ bar("h-3 w-40") }}
+          </div>
+          {{ bar("h-3 w-16") }}
+        </div>
+      {% endfor %}
+    </div>
   </div>
 </div>
 <div class="skel-route" data-skel-route="/account">
-  <div class="page-head">
-    <div>{{ macros.info_title("Account", "Manage your profile and preferences", interactive=false) }}</div>
-  </div>
+  {{ head("account") }}
   <div class="account-fill">
     <div class="card">
-      <span class="skel-bar h-3.5 w-16 mb-1.5"></span>
-      <span class="skel-bar h-3 w-40 mb-4"></span>
-      <div class="flex items-start gap-4">
-        <span class="skel-bar w-16 h-16 rounded-full"></span>
-        <div class="flex-1 flex flex-col gap-2">
-          <span class="skel-bar h-3 w-20"></span>
-          <span class="skel-bar h-7 w-full"></span>
+      <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
+      <p class="text-xs text-ink-soft mb-4">Your name and photo.</p>
+      <div class="flex flex-col sm:flex-row items-start gap-4">
+        <div class="shrink-0 flex flex-col items-center gap-2">
+          {{ bar("badge-xl rounded-full") }}
+          <span class="btn-secondary">Change</span>
+        </div>
+        <div class="flex-1 min-w-0 w-full">
+          {{ field_label("Display name") }}
+          {{ bar("h-8 w-full") }}
         </div>
       </div>
     </div>
     <div class="card">
-      <span class="skel-bar h-3.5 w-24 mb-1.5"></span>
-      <span class="skel-bar h-3 w-40 mb-4"></span>
-      <div class="flex flex-col gap-3">
-        <span class="skel-bar h-7 w-full"></span>
-        <span class="skel-bar h-7 w-full"></span>
+      <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
+      <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
+      <div class="flex flex-col gap-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {% for label in ["Currency", "Timezone"] %}
+            <div>
+              {{ field_label(label) }}
+              {{ bar("h-8 w-full") }}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="flex items-start gap-2.5 pt-3.5 border-t border-line">
+          {{ bar("h-3.5 w-3.5 mt-0.5 shrink-0") }}
+          <span class="text-sm">
+            <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
+              Email me when a channel is projected to go negative
+              <span class="pill">Coming soon</span>
+            </span>
+            <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
+              <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
+              Not active yet — we'll turn this on once email delivery ships
+            </span>
+          </span>
+        </div>
+        <span class="add-btn justify-center mt-1">Save profile</span>
+      </div>
+      <div class="pt-3.5 mt-3.5 border-t border-line">
+        <p class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
+        <p class="text-xs text-ink-soft mb-3">
+          Choose an accent palette for the app. Saved to your account, so it follows you across devices.
+        </p>
+        <div class="palette-grid">{% for _ in range(4) %}{{ bar("h-16 w-full rounded-lg") }}{% endfor %}</div>
       </div>
     </div>
     <div class="card border-rust/40">
-      <span class="skel-bar h-3.5 w-24 mb-1.5"></span>
-      <span class="skel-bar h-3 w-full mb-4"></span>
-      <span class="skel-bar h-7 w-32"></span>
+      <p class="text-sm font-bold text-rust mb-0.5">Danger zone</p>
+      <p class="text-xs text-ink-soft mb-4">
+        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected, and you'll stay signed in -- a blank slate to start fresh.
+      </p>
+      <span class="add-btn bg-rust text-on-rust mt-0">Reset all my data</span>
     </div>
   </div>
 </div>
-<div class="skel-route" data-skel-route="_fallback">
-  <div class="page-head">
-    <div>
-      <span class="skel-bar h-6 w-32"></span>
+{% if is_admin %}
+  <div class="skel-route" data-skel-route="/admin">
+    {{ head("admin") }}
+    <div class="flex flex-wrap gap-4 mb-5">
+      {% for label in ["Total users", "Signups this week", "Active signup keys", "Orphaned rows"] %}
+        {{ stat_card(label, "flex-1 min-w-[10rem]") }}
+      {% endfor %}
+    </div>
+    <div class="section">
+      {{ section_title("Users") }}
+      {{ table(users_columns) }}
+    </div>
+    <div class="flex flex-wrap gap-5">
+      <div class="section flex-1 min-w-[20rem]">
+        {{ section_title("Signup keys") }}
+        <div class="flex items-end gap-2 mb-4 flex-wrap">
+          <div>
+            {{ field_label("Max uses") }}
+            {{ bar("h-8 w-20") }}
+          </div>
+          <div>
+            {{ field_label("Expires in (days)") }}
+            {{ bar("h-8 w-24") }}
+          </div>
+          <span class="add-btn mt-0">Create key</span>
+        </div>
+        {{ table(signup_keys_columns) }}
+      </div>
+      <div class="section flex-1 min-w-[20rem]">
+        {{ section_title("Orphaned data") }}
+        {% for _ in range(3) %}
+          {{ bar("h-3 w-full mb-3") }}
+        {% endfor %}
+      </div>
     </div>
   </div>
+{% endif %}
+<div class="skel-route" data-skel-route="_fallback">
+  <div class="page-head">
+    <div>{{ bar("h-6 w-32") }}</div>
+  </div>
   <div class="section">
-    <div class="section-title">
-      <span class="skel-bar h-4 w-24"></span>
-    </div>
-    <div class="table-wrap">
-      <table class="led">
-        <thead>
-          <tr>
-            <th>&nbsp;</th>
-            <th>&nbsp;</th>
-            <th>&nbsp;</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for _ in range(3) %}
-            <tr>
-              <td>
-                <span class="skel-bar h-3 w-24"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-20"></span>
-              </td>
-              <td>
-                <span class="skel-bar h-3 w-14"></span>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
+    <div class="section-title">{{ bar("h-4 w-24") }}</div>
+    {% for _ in range(3) %}
+      {{ bar("h-3 w-full mb-3") }}
+    {% endfor %}
   </div>
 </div>

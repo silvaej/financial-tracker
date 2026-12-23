@@ -1037,12 +1037,18 @@
     @apply border border-gold pl-3;
   }
 
-  .canvas {
+  /* .skel-canvas is the loading skeleton's board: same look, but cashflow.js
+     only picks up .canvas. */
+  .canvas,
+  .skel-canvas {
     @apply relative w-full min-h-[520px] rounded-lg border border-line overflow-hidden touch-none;
     background-color: var(--color-paper);
     background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
     background-size: 18px 18px;
     cursor: grab;
+  }
+  .skel-canvas {
+    cursor: default;
   }
   .canvas.canvas-panning {
     cursor: grabbing;

@@ -13,7 +13,7 @@
 {% endmacro %}
 <div id="calendar-page">
   <div class="page-head">
-    <div>{{ macros.info_title('Calendar', 'Bill due dates and expected payouts for the month, at a glance') }}</div>
+    <div>{{ macros.page_title("calendar") }}</div>
   </div>
   <div class="month-nav">
     <div class="month-nav-controls">
@@ -64,11 +64,7 @@
          hx-push-url="true">Jump to today</a>
     {% endif %}
   </div>
-  <div class="cal-legend">
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-rust"></span>Bill due</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-accent"></span>Payout expected</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
-  </div>
+  {{ macros.cal_legend() }}
   <div class="cal-grid">
     {% for label in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div class="cal-dow">{{ label }}</div>{% endfor %}
     {% for week in weeks %}

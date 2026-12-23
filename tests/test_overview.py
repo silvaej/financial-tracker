@@ -6,6 +6,9 @@ from fastapi.testclient import TestClient
 from app import crud, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
 
+# Without the app shell, whose loading skeletons repeat page headings.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -31,7 +34,7 @@ def _create_payout_template(
 
 
 def test_overview_empty_state(client: TestClient) -> None:
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "No goals yet" in response.text
     assert "No credit lines yet" in response.text
@@ -113,7 +116,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
 def test_overview_no_upcoming_banner_without_cycles(client: TestClient) -> None:
     client.post("/assets", data={"name": "Some Asset", "amount": "100"})
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Upcoming" not in response.text
 
@@ -359,7 +362,7 @@ def _create_category(client: TestClient, name: str, color: str = "#8a8a8a") -> s
 
 
 def test_overview_shows_no_expense_breakdown_when_no_active_expenses(client: TestClient) -> None:
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" not in response.text
 
@@ -481,7 +484,7 @@ def test_overview_expense_breakdown_excludes_paused_expenses(client: TestClient)
 
     client.patch(f"/expenses/{expense_id}/active", data={"active": "false"})
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" not in response.text
 
