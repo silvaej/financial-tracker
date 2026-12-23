@@ -386,7 +386,8 @@
   .segment {
     @apply flex-auto h-11 px-1 rounded-md text-xs font-semibold text-ink cursor-pointer;
   }
-  .segment[aria-pressed="true"] {
+  .segment[aria-pressed="true"],
+  .segment-on {
     @apply bg-card shadow-sm;
   }
   .add-bar {
@@ -1462,8 +1463,17 @@
   .page {
     scroll-padding-top: 5rem;
   }
+  /* The segments make the header band taller. */
+  .page:has(.segments) {
+    scroll-padding-top: 8.5rem;
+  }
   .page:has(.add-bar:not(.segment-off)) {
     padding-bottom: 76px;
+    scroll-padding-bottom: 76px;
+  }
+  .add-bar-btn:disabled {
+    background: var(--color-ink-soft);
+    cursor: not-allowed;
   }
 
   /* The title becomes a full-width band that stays put. */
@@ -1752,6 +1762,266 @@
     background: none;
     border: none;
     padding: 0;
+  }
+}
+
+/* Expenses lists as cards (#276). Rows stay the desktop table's own, so their
+   inline forms keep working: a row being edited (its view- actions hidden)
+   falls back to the labelled card above. */
+@media (max-width: 767px) {
+  /* The segment already names the list; the count pill stays. */
+  .expenses-lists .section-title > span:first-child {
+    font-size: 0;
+  }
+  /* The add bar takes over from the buttons under each list. */
+  .expenses-lists .add-btn[id$="-trigger"],
+  .expenses-lists span.add-btn {
+    display: none;
+  }
+  .expenses-lists .led td[data-label="Month"] {
+    display: none;
+  }
+  /* Lists whose rows make their own cards. */
+  .section.section-cards {
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  .section-cards .led tbody tr:not(.tr-add-btn) {
+    background: var(--color-card);
+  }
+
+  .led tbody tr.group-head {
+    display: block;
+    margin: 0;
+    padding: 0.625rem 1rem;
+    border-width: 1px 1px 0;
+    border-radius: 0.5rem 0.5rem 0 0;
+  }
+  .led tbody tr.group-head td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .group-title {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .group-total {
+    text-align: right;
+    font-weight: 600;
+  }
+  .group-note {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--color-ink-soft);
+  }
+
+  .led tbody tr.row-card:not(:has(.led-actions > .hidden[class*="view-"])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0;
+    min-height: 3.5rem;
+    margin: 0;
+    padding: 0.375rem 0;
+    background: none;
+    border: 0 solid var(--color-line);
+    border-radius: 0;
+
+    & td {
+      grid-column: auto;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      text-align: left;
+    }
+    & td[data-label]::before {
+      content: none;
+    }
+    & td[data-label="Name"] {
+      grid-area: 1 / 1;
+      overflow-wrap: anywhere;
+    }
+    & td.led-actions {
+      display: flex;
+    }
+    & td.led-actions > [class*="view-"] {
+      position: static;
+      gap: 0;
+    }
+    & td.led-actions .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.25rem;
+      height: 2.75rem;
+      padding: 0;
+    }
+
+    &.row-bill {
+      grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;
+      padding-inline: 0.25rem;
+      background: var(--color-card);
+      border-width: 1px 1px 0;
+
+      & td[data-label="Paid"] {
+        grid-area: 1 / 1 / span 2;
+      }
+      & td[data-label="Name"] {
+        grid-area: 1 / 2;
+      }
+      & td[data-label="Channel"] {
+        grid-area: 2 / 2;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Amount"] {
+        grid-area: 1 / 3 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 4 / span 2;
+      }
+      & td:is([data-label="Payout"], [data-label="Category"], [data-label="Due"]) {
+        display: none;
+      }
+      &:has(input[name="paid"]:checked) td:is([data-label="Name"], [data-label="Amount"]) {
+        color: var(--color-ink-soft);
+      }
+      &:has(input[name="paid"]:checked) td[data-label="Name"] > span {
+        text-decoration: line-through;
+      }
+    }
+    &.row-bill.group-end {
+      margin-bottom: 0.75rem;
+      border-bottom-width: 1px;
+      border-radius: 0 0 0.5rem 0.5rem;
+    }
+
+    &.row-once {
+      grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto;
+      column-gap: 0.25rem;
+
+      & td[data-label="Name"] {
+        grid-area: 1 / 1 / auto / span 3;
+      }
+      & td:is([data-label="Payout"], [data-label="Channel"], [data-label="Date"]) {
+        grid-row: 2;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+        white-space: nowrap;
+      }
+      & td[data-label="Payout"] > span[class*="view-"]::after {
+        content: " payout \00b7";
+      }
+      & td[data-label="Date"] > span[class*="view-"]::before {
+        content: "\00b7  ";
+      }
+      & td[data-label="Amount"] {
+        grid-area: 1 / 4 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 5 / span 2;
+      }
+      & td[data-label="Category"] {
+        display: none;
+      }
+    }
+
+    &.row-channel {
+      & td[data-label="Type"] {
+        grid-area: 2 / 1;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Actual balance"] {
+        grid-area: 1 / 2 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3 / span 2;
+      }
+    }
+
+    &.row-category {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      &[data-f-used] td[data-label="Name"]::after {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+        content: "Not used by recurring expenses";
+      }
+      &[data-f-used="used"] td[data-label="Name"]::after {
+        content: "Used by recurring expenses";
+      }
+      & td.led-actions {
+        grid-area: 1 / 2;
+      }
+    }
+
+    &.row-payout {
+      grid-template-columns: minmax(0, 1fr) auto;
+      margin-bottom: 0.75rem;
+      padding: 0.75rem 0.25rem 0.75rem 1rem;
+      background: var(--color-card);
+      border-width: 1px;
+      border-radius: 0.5rem;
+
+      & td[data-label="Payout day"] {
+        grid-area: 1 / 1;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      & td[data-label="Payout day"] > span[class*="view-"]::after {
+        content: " payout";
+      }
+      & td[data-label="Income"] {
+        grid-area: 2 / 1;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      & td[data-label="Receiving channel"] {
+        grid-area: 3 / 1;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td .lands-in::before {
+        content: "Lands in ";
+      }
+      & td.led-actions {
+        grid-area: 1 / 2 / span 3;
+      }
+    }
+  }
+  /* A line between rows, none under the last (bill cards draw their own). */
+  .led
+    tbody
+    tr.row-card:is(.row-once, .row-channel, .row-category):not(.list-row-hidden)
+    ~ tr.row-card:not(.list-row-hidden) {
+    border-top: 1px solid var(--color-line);
+  }
+  .paid-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    cursor: pointer;
+  }
+  .paid-box input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+/* Payout headers only exist for the phone's cards. */
+@media (min-width: 768px) {
+  .led tr.group-head {
+    display: none;
   }
 }
 

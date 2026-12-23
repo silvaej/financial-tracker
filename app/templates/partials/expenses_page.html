@@ -36,9 +36,13 @@
 {% set used_options = [('used', 'Used'), ('unused', 'Not used')] %}
 {% set status_options = [('active', 'Active'), ('paused', 'Paused')] %}
 {% set payment_options = [('paid', 'Paid'), ('unpaid', 'Unpaid')] %}
-<div id="expenses-page">
+{# Phone layout (#276): one list per segment. Setup opens on the one its step is about. #}
+{% set expense_segments = [('bills', 'Bills'), ('one-time', 'One-time'), ('payouts', 'Payouts'), ('channels', 'Channels'), ('categories', 'Categories')] %}
+{% set onboarding_segment = {1: "channels", 2: "payouts", 3: "bills"}.get(onboarding_step) %}
+<div id="expenses-page" class="expenses-lists">
   <div class="page-head">
     <div>{{ macros.page_title("expenses") }}</div>
+    {{ macros.segmented_control("expenses", expense_segments, default=onboarding_segment) }}
   </div>
   {{ macros.nudge_banner(show_payout_notice, "/expenses/notice/dismiss", "#expenses-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
   {% if onboarding_step %}
@@ -74,7 +78,9 @@
     </div>
   {% endif %}
   <div class="section{{ ' section-onboarding-active' if onboarding_step == 1 else '' }}"
-       data-list="channels">
+       data-list="channels"
+       data-segment-group="expenses"
+       data-segment-panel="channels">
     <div class="section-title">
       <span>Channels{{ macros.count_pill(channels|length, "total") }}</span>
       {{ macros.filter_button('channels', 'channels') }}
@@ -105,6 +111,7 @@
         <tbody>
           {% for channel in channels %}
             <tr data-row
+                class="row-card row-channel"
                 data-key="{{ channel.id }}"
                 data-f-name="{{ channel.name }}"
                 data-f-type="{{ channel.channel_type or '' }}"
@@ -323,8 +330,10 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
-       data-list="payouts">
+  <div class="section section-cards{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
+       data-list="payouts"
+       data-segment-group="expenses"
+       data-segment-panel="payouts">
     <div class="section-title">
       <span class="{{ 'is-locked' if not channels }}">Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
       <form id="payouts-per-month-form"
@@ -376,7 +385,9 @@
         </thead>
         <tbody>
           {% for payout_template in payout_templates %}
-            <tr data-row data-key="{{ payout_template.id }}">
+            <tr data-row
+                class="row-card row-payout"
+                data-key="{{ payout_template.id }}">
               <td class="num" data-label="Payout day">
                 <span class="view-payout-template-{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</span>
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
@@ -405,7 +416,7 @@
                 </div>
               </td>
               <td data-label="Receiving channel">
-                <span class="view-payout-template-{{ payout_template.id }}">
+                <span class="view-payout-template-{{ payout_template.id }}{{ ' lands-in' if payout_template.receiving_channel }}">
                   {% if payout_template.receiving_channel %}
                     {{ macros.channel_label(payout_template.receiving_channel) }}
                   {% endif %}
@@ -522,7 +533,10 @@
     </div>
     {{ macros.pager(payout_templates|length) }}
   </div>
-  <div class="section" data-list="categories">
+  <div class="section"
+       data-list="categories"
+       data-segment-group="expenses"
+       data-segment-panel="categories">
     <div class="section-title">
       <span>Categories{{ macros.count_pill(expense_categories|length, "total") }}</span>
       {{ macros.filter_button('categories', 'categories') }}
@@ -548,6 +562,7 @@
         <tbody>
           {% for category in expense_categories %}
             <tr data-row
+                class="row-card row-category"
                 data-key="{{ category.id }}"
                 data-f-name="{{ category.name }}"
                 data-f-used="{{ 'used' if expenses|selectattr('category_id', 'equalto', category.id) |list else 'unused' }}">
@@ -641,8 +656,10 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' section-onboarding-active' if onboarding_step == 3 else '' }}"
-       data-list="expenses">
+  <div class="section section-cards{{ ' section-onboarding-active' if onboarding_step == 3 else '' }}"
+       data-list="expenses"
+       data-segment-group="expenses"
+       data-segment-panel="bills">
     <div class="section-title">
       <span class="{{ 'is-locked' if not channels or not payout_templates }}">Recurring expenses{{ macros.count_pill(expenses|length, "items") }}</span>
       {{ macros.filter_button('expenses', 'recurring expenses') }}
@@ -679,8 +696,32 @@
         </thead>
         <tbody>
           {% for expense in expenses %}
+            {% if loop.changed(expense.payout_template_id) %}
+              {% set group = bill_groups[expense.payout_template_id] %}
+              <tr class="group-head"
+                  data-group="{{ expense.payout_template_id or 'none' }}">
+                <td colspan="8">
+                  <span class="group-title">
+                    {%- if expense.payout_template -%}
+                      {{ ordinal_label(expense.payout_template.payout_day) }} payout
+                    {%- else -%}
+                      No payout
+                    {%- endif -%}
+                  </span>
+                  <span class="group-total">
+                    <span class="group-note">Active total
+                      {%- if group.paused %}, {{ group.paused }} paused left out{% endif -%}
+                    </span>
+                    {{ macros.peso(group.total) }}
+                  </span>
+                </td>
+              </tr>
+            {% endif %}
             <tr data-row
+                class="row-card row-bill"
                 data-key="{{ expense.id }}"
+                data-group="{{ expense.payout_template_id or 'none' }}"
+                data-order="{{ loop.index }}"
                 data-f-name="{{ expense.name }}"
                 data-f-channel="{{ expense.channel_id }}"
                 data-f-payout="{{ expense.payout_template_id or 'none' }}"
@@ -788,14 +829,16 @@
                 </div>
               </td>
               <td class="led-inline led-inline-2" data-label="Paid">
-                <input type="checkbox"
-                       aria-label="Paid"
-                       hx-patch="/expenses/{{ expense.id }}/paid"
-                       hx-target="#expenses-page"
-                       hx-swap="outerHTML"
-                       hx-trigger="change"
-                       name="paid"
-                       {{ "checked" if expense_is_paid(expense, today) else "" }}>
+                <label class="paid-box">
+                  <input type="checkbox"
+                         aria-label="Paid"
+                         hx-patch="/expenses/{{ expense.id }}/paid"
+                         hx-target="#expenses-page"
+                         hx-swap="outerHTML"
+                         hx-trigger="change"
+                         name="paid"
+                         {{ "checked" if expense_is_paid(expense, today) else "" }}>
+                </label>
               </td>
               <td class="num led-inline led-inline-2" data-label="Amount">
                 <span class="view-expense-{{ expense.id }}">{{ macros.peso(expense.amount) }}</span>
@@ -957,7 +1000,10 @@
         {"key": "amount", "label": "Amount", "type": "range"}
         ]) }}
   </div>
-  <div class="section" data-list="one-time">
+  <div class="section"
+       data-list="one-time"
+       data-segment-group="expenses"
+       data-segment-panel="one-time">
     <div class="section-title">
       <span class="{{ 'is-locked' if not channels or not payout_templates }}">One-time expenses{{ macros.count_pill(one_time_expenses|length, "items") }}</span>
       <div class="flex items-center gap-2 flex-wrap">
@@ -1008,6 +1054,7 @@
         <tbody>
           {% for expense in one_time_expenses %}
             <tr data-row
+                class="row-card row-once"
                 data-key="{{ expense.id }}"
                 data-f-name="{{ expense.name }}"
                 data-f-channel="{{ expense.channel_id }}"
@@ -1278,4 +1325,14 @@
         {"key": "amount", "label": "Amount", "type": "range"}
         ]) }}
   </div>
+  {% set no_setup = not channels or not payout_templates %}
+  {% for panel, label, slug, blocked in [
+    ("bills", "Add expense", "expense", no_setup),
+    ("one-time", "Add one-time expense", "one-time-expense", no_setup),
+    ("payouts", "Add payout", "payout-template", not channels or payout_templates|length >= payouts_per_month),
+    ("channels", "Add channel", "channel", False),
+    ("categories", "Add category", "category", False)
+    ] %}
+    {{ macros.add_bar(label, {"data-add-row": "add-" ~ slug ~ "-row", "data-add-trigger": "add-" ~ slug ~ "-trigger", "disabled": "disabled" if blocked else none}, group="expenses", panel=panel) }}
+  {% endfor %}
 </div>

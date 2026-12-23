@@ -6,6 +6,7 @@ import re
 import secrets
 import string
 import zoneinfo
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, NamedTuple
 
@@ -2099,6 +2100,38 @@ def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month:
             _create_payout(db, template, _clamp_day_to_month(template.payout_day, year, month))
 
 
+@dataclass
+class BillGroup:
+    """One payout's recurring expenses, as the phone layout heads them."""
+
+    total: float = 0.0
+    paused: int = 0
+
+
+def _group_bills(
+    expenses: list[models.Expense],
+) -> tuple[list[models.Expense], dict[int | None, BillGroup]]:
+    """Recurring expenses in payout-day order (no payout last), and each
+    payout's total. Paused bills aren't deducted, so they aren't counted."""
+    ordered = sorted(
+        expenses,
+        key=lambda e: (
+            e.payout_template is None,
+            e.payout_template.payout_day if e.payout_template else 0,
+            e.payout_template_id or 0,
+            e.id,
+        ),
+    )
+    groups: dict[int | None, BillGroup] = {}
+    for expense in ordered:
+        group = groups.setdefault(expense.payout_template_id, BillGroup())
+        if expense.active:
+            group.total += float(expense.amount)
+        else:
+            group.paused += 1
+    return ordered, groups
+
+
 def expenses_page_data(
     db: Session,
     user_id: int,
@@ -2133,6 +2166,7 @@ def expenses_page_data(
     # Already newest first, so this keeps that order.
     one_time_months = dict.fromkeys((e.date.year, e.date.month) for e in one_time_expenses)
     today = date.today()
+    expenses, bill_groups = _group_bills(list_expenses(db, user_id))
     return {
         "channels": channels,
         "expense_categories": expense_categories,
@@ -2140,7 +2174,8 @@ def expenses_page_data(
         "channel_preset_groups": channel_presets_by_group(),
         "payout_templates": payout_templates,
         "payouts_per_month": user.payouts_per_month if user is not None else 1,
-        "expenses": list_expenses(db, user_id),
+        "expenses": expenses,
+        "bill_groups": bill_groups,
         "one_time_expenses": one_time_expenses,
         "one_time_month_options": [
             (f"{year}-{month:02d}", month_label(year, month)) for year, month in one_time_months
