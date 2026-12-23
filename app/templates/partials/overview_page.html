@@ -1,10 +1,7 @@
 {% import "macros.html" as macros with context %}
 <div id="overview-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Overview</div>
-      <div class="page-sub">Net worth and progress at a glance</div>
-    </div>
+    <div>{{ macros.info_title('Overview', 'Net worth and progress at a glance') }}</div>
   </div>
   <div class="flex flex-wrap gap-4 mb-5">
     <div class="card flex-1 min-w-[10rem]"

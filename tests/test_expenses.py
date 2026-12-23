@@ -311,17 +311,17 @@ def test_pause_and_resume_expense(client: TestClient) -> None:
     match = re.search(r"/expenses/(\d+)", create.text)
     assert match is not None
     expense_id = match.group(1)
-    assert "Paused" not in create.text
+    assert 'pill-gold">Paused' not in create.text
 
     paused = client.patch(f"/expenses/{expense_id}/active", data={"active": "false"})
     assert paused.status_code == 200
     assert "Netflix" in paused.text
-    assert "Paused" in paused.text
+    assert 'pill-gold">Paused' in paused.text
 
     resumed = client.patch(f"/expenses/{expense_id}/active", data={"active": "true"})
     assert resumed.status_code == 200
     assert "Netflix" in resumed.text
-    assert "Paused" not in resumed.text
+    assert 'pill-gold">Paused' not in resumed.text
 
 
 def test_pause_expense_requires_ownership(client: TestClient) -> None:
@@ -379,36 +379,3 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
         assert balances[channel.id] == 1000 - 549
     finally:
         db.close()
-
-
-def test_expenses_filter_by_name(client: TestClient) -> None:
-    channel_id = _create_channel(client, "BPI")
-    client.post(
-        "/expenses",
-        data={
-            "name": "Groceries",
-            "amount": "150.75",
-            "channel_id": channel_id,
-        },
-    )
-    client.post(
-        "/expenses",
-        data={
-            "name": "Electricity",
-            "amount": "800",
-            "channel_id": channel_id,
-        },
-    )
-
-    unfiltered = client.get("/expenses", headers={"HX-Request": "true"})
-    assert "Groceries" in unfiltered.text
-    assert "Electricity" in unfiltered.text
-
-    filtered = client.get("/expenses", params={"q": "groc"}, headers={"HX-Request": "true"})
-    assert "Groceries" in filtered.text
-    assert "Electricity" not in filtered.text
-
-    no_match = client.get("/expenses", params={"q": "nonexistent"}, headers={"HX-Request": "true"})
-    assert "Groceries" not in no_match.text
-    assert "Electricity" not in no_match.text
-    assert "0 items" in no_match.text

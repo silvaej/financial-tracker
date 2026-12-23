@@ -20,7 +20,7 @@ def test_boosted_nav_request_returns_fragment_only(client: TestClient) -> None:
     assert response.status_code == 200
     assert 'id="goals-page"' in response.text
     assert "<html" not in response.text
-    assert "<nav" not in response.text
+    assert 'id="rail"' not in response.text
 
 
 def test_plain_request_returns_full_page(client: TestClient) -> None:
@@ -121,7 +121,7 @@ def test_boosted_unmatched_route_returns_fragment_with_200(client: TestClient) -
     assert response.status_code == 200
     assert "Page not found" in response.text
     assert "<html" not in response.text
-    assert "<nav" not in response.text
+    assert 'id="rail"' not in response.text
 
 
 def test_app_raised_404_is_not_swallowed_by_the_not_found_page(client: TestClient) -> None:

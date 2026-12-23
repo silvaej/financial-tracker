@@ -1,10 +1,7 @@
 {% import "macros.html" as macros with context %}
 <div id="admin-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Admin</div>
-      <div class="page-sub">User accounts, invite keys, and orphaned data hygiene</div>
-    </div>
+    <div>{{ macros.info_title('Admin', 'User accounts, invite keys, and orphaned data hygiene') }}</div>
   </div>
   <div class="flex flex-wrap gap-4 mb-5">
     <div class="card flex-1 min-w-[10rem]">
@@ -72,7 +69,7 @@
               <td class="num" data-label="Expenses">{{ row.expense_count }}</td>
               <td class="led-actions">
                 {% if user.id != current_user.id %}
-                  <button class="icon-btn js-delete-user-trigger"
+                  <button class="icon-btn icon-btn-danger js-delete-user-trigger"
                           type="button"
                           title="Delete user and all their data"
                           aria-label="Delete user and all their data"
@@ -163,7 +160,7 @@
                       <span class="js-copy-icon">{{ macros.icon_link() }}</span>
                       <span class="js-copy-icon-done hidden">{{ macros.icon_check() }}</span>
                     </button>
-                    <button class="icon-btn"
+                    <button class="icon-btn icon-btn-danger"
                             title="Revoke"
                             aria-label="Revoke"
                             hx-post="/admin/signup-keys/{{ key.id }}/revoke"

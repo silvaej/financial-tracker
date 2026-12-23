@@ -1,28 +1,20 @@
 ﻿{% import "macros.html" as macros with context %}
+{% set channel_options = [] %}
+{% for channel in credit_lines|map(attribute="line.channel")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% if credit_lines|selectattr("line.channel_id", "none")|list %}
+  {% set _ = channel_options.append(("none", "No channel")) %}
+{% endif %}
 <div id="credit-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Credit</div>
-      <div class="page-sub">Credit lines and how close they are to their limit</div>
-    </div>
+    <div>{{ macros.info_title('Credit', 'Credit lines and how close they are to their limit') }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/credit/nudge/dismiss", "#credit-page", "Keep an eye on utilization", "Add a credit card or line here to see how close it is to its limit at a glance.") }}
-  <div class="section">
+  <div class="section" data-list="credit">
     <div class="section-title">
-      <span>Credit lines<span class="pill">{{ credit_lines_total }} total</span></span>
-      <input id="credit-line-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter credit lines by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/credit"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#credit-page"
-             hx-swap="outerHTML">
+      <span>Credit lines{{ macros.count_pill(credit_lines|length, "total") }}</span>
+      {{ macros.filter_button('credit', 'credit lines') }}
     </div>
     <form id="add-credit-form"
           autocomplete="off"
@@ -31,14 +23,14 @@
           hx-swap="outerHTML">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led led-goals">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-44">
-          <col class="w-20">
+          <col class="col-name-wide">
+          <col class="col-channel">
+          <col class="col-num">
+          <col class="col-num">
+          <col>
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -53,7 +45,13 @@
         <tbody>
           {% for item in credit_lines %}
             {% set line = item.line %}
-            <tr>
+            <tr data-row
+                data-key="{{ line.id }}"
+                data-f-name="{{ line.name }}"
+                data-f-channel="{{ line.channel_id or 'none' }}"
+                data-f-utilization="{{ item.pct|round|int }}"
+                data-f-limit="{{ line.limit }}"
+                data-f-used="{{ line.used }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-credit-{{ line.id }}">{{ line.name }}</span>
                 <form id="credit-edit-form-{{ line.id }}"
@@ -137,7 +135,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('credit-{{ line.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/credit/{{ line.id }}"
@@ -162,6 +160,7 @@
           {% else %}
             {{ macros.empty_row(6, 'credit lines') }}
           {% endfor %}
+          {{ macros.nomatch_row(6, 'credit lines') }}
           <tr class="tr-add-btn">
             <td colspan="6">
               <button type="button"
@@ -229,5 +228,13 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(credit_lines|length) }}
+    {{ macros.filter_dialog("credit", "credit lines", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+        {"key": "utilization", "label": "Utilization %", "type": "range"},
+        {"key": "limit", "label": "Limit", "type": "range"},
+        {"key": "used", "label": "Used", "type": "range"}
+        ]) }}
   </div>
 </div>

@@ -11,12 +11,10 @@
   server data, so there's no reason to shimmer them) -- only the
   data-shaped parts (numbers, rows, cards) are placeholder bars.
 -->
+{% import "macros.html" as macros with context %}
 <div class="skel-route" data-skel-route="/">
   <div class="page-head">
-    <div>
-      <div class="page-title">Overview</div>
-      <div class="page-sub">Net worth and progress at a glance</div>
-    </div>
+    <div>{{ macros.info_title("Overview", "Net worth and progress at a glance", interactive=false) }}</div>
   </div>
   <div class="flex flex-wrap gap-4 mb-5">
     {% for _ in range(3) %}
@@ -88,10 +86,7 @@
 </div>
 <div class="skel-route" data-skel-route="/expenses">
   <div class="page-head">
-    <div>
-      <div class="page-title">Expenses</div>
-      <div class="page-sub">Channels, recurring payouts, and recurring bills</div>
-    </div>
+    <div>{{ macros.info_title("Expenses", "Channels, recurring payouts, and recurring bills", interactive=false) }}</div>
   </div>
   {% for title, cols in [("Channels", ["Name", "Type", "Actual balance", ""]), ("Expenses", ["Expense", "Channel", "Due", "Amount", ""])] %}
     <div class="section">
@@ -125,8 +120,7 @@
 <div class="skel-route" data-skel-route="/cashflow">
   <div class="page-head">
     <div>
-      <div class="page-title">Cash Flow</div>
-      <div class="page-sub">Drag a channel or goal from the toolbox onto the canvas.</div>
+      {{ macros.info_title("Cash Flow", "Drag channels and goals onto the canvas, connect them, then press Save", interactive=false) }}
     </div>
   </div>
   <div class="month-nav">
@@ -153,10 +147,7 @@
 </div>
 <div class="skel-route" data-skel-route="/goals">
   <div class="page-head">
-    <div>
-      <div class="page-title">Goals</div>
-      <div class="page-sub">Savings targets and the pace to hit them</div>
-    </div>
+    <div>{{ macros.info_title("Goals", "Savings targets and the pace to hit them", interactive=false) }}</div>
   </div>
   <div class="section">
     <div class="section-title">
@@ -211,10 +202,7 @@
 </div>
 <div class="skel-route" data-skel-route="/credit">
   <div class="page-head">
-    <div>
-      <div class="page-title">Credit</div>
-      <div class="page-sub">Credit lines and how close they are to their limit</div>
-    </div>
+    <div>{{ macros.info_title("Credit", "Credit lines and how close they are to their limit", interactive=false) }}</div>
   </div>
   <div class="section">
     <div class="section-title">
@@ -265,10 +253,7 @@
 </div>
 <div class="skel-route" data-skel-route="/assets">
   <div class="page-head">
-    <div>
-      <div class="page-title">Assets</div>
-      <div class="page-sub">What you own, at a glance</div>
-    </div>
+    <div>{{ macros.info_title("Assets", "What you own, at a glance", interactive=false) }}</div>
   </div>
   <div class="card mb-5 max-w-xs">
     <div class="card-label">Total assets</div>
@@ -314,8 +299,7 @@
 <div class="skel-route" data-skel-route="/calendar">
   <div class="page-head">
     <div>
-      <div class="page-title">Calendar</div>
-      <div class="page-sub">Bill due dates and expected payouts for the month, at a glance.</div>
+      {{ macros.info_title("Calendar", "Bill due dates and expected payouts for the month, at a glance", interactive=false) }}
     </div>
   </div>
   <div class="month-nav">
@@ -338,10 +322,7 @@
 </div>
 <div class="skel-route" data-skel-route="/account">
   <div class="page-head">
-    <div>
-      <div class="page-title">Account</div>
-      <div class="page-sub">Manage your profile and preferences</div>
-    </div>
+    <div>{{ macros.info_title("Account", "Manage your profile and preferences", interactive=false) }}</div>
   </div>
   <div class="flex flex-col gap-4 max-w-md">
     <div class="card">

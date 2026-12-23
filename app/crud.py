@@ -171,18 +171,6 @@ def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) 
         db.commit()
 
 
-def _filter_by_name(items: list[Any], q: str | None) -> list[Any]:
-    """In-Python name search for lists that can't be filtered at the query
-    level because the same unfiltered result also feeds <select> dropdowns
-    elsewhere on the same page (see expenses_page_data's channels/
-    expense_categories) -- everywhere else, filtering happens via .ilike()
-    in the list_*() query itself instead (e.g. list_expenses, see #216)."""
-    if not q:
-        return items
-    needle = q.lower()
-    return [item for item in items if needle in item.name.lower()]
-
-
 # --- Users --------------------------------------------------------------------
 
 # (code, label) pairs for the Account page's currency <select>.
@@ -882,12 +870,10 @@ def delete_expense_category(db: Session, category_id: int, user_id: int) -> None
 # --- Expenses -----------------------------------------------------------------
 
 
-def list_expenses(db: Session, user_id: int, q: str | None = None) -> list[models.Expense]:
+def list_expenses(db: Session, user_id: int) -> list[models.Expense]:
     stmt = (
         select(models.Expense).where(models.Expense.user_id == user_id).order_by(models.Expense.id)
     )
-    if q:
-        stmt = stmt.where(models.Expense.name.ilike(f"%{q}%"))
     return list(db.scalars(stmt))
 
 
@@ -969,16 +955,12 @@ def set_expense_active(db: Session, expense_id: int, user_id: int, active: bool)
 # --- One-time expenses ----------------------------------------------------------
 
 
-def list_one_time_expenses(
-    db: Session, user_id: int, q: str | None = None
-) -> list[models.OneTimeExpense]:
+def list_one_time_expenses(db: Session, user_id: int) -> list[models.OneTimeExpense]:
     stmt = (
         select(models.OneTimeExpense)
         .where(models.OneTimeExpense.user_id == user_id)
         .order_by(models.OneTimeExpense.date.desc(), models.OneTimeExpense.id.desc())
     )
-    if q:
-        stmt = stmt.where(models.OneTimeExpense.name.ilike(f"%{q}%"))
     return list(db.scalars(stmt))
 
 
@@ -1729,11 +1711,10 @@ def delete_asset(db: Session, asset_id: int, user_id: int) -> None:
     _delete_owned(db, models.Asset, asset_id, user_id)
 
 
-def assets_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
+def assets_page_data(db: Session, user_id: int) -> dict:
     assets = list_assets(db, user_id)
     return {
-        "assets": _filter_by_name(assets, q),
-        "q": q or "",
+        "assets": assets,
         "total_assets": sum(float(a.amount) for a in assets),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "assets", is_empty=not assets),
@@ -1872,7 +1853,7 @@ def goal_payout_amount(goal: models.Goal, payout_template_count: int) -> float:
     return per_payout
 
 
-def goals_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
+def goals_page_data(db: Session, user_id: int) -> dict:
     payout_template_count = len(list_payout_templates(db, user_id))
     goals = list_goals(db, user_id)
     return {
@@ -1882,10 +1863,8 @@ def goals_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
                 **goal_progress(g),
                 "per_payout": goal_payout_amount(g, payout_template_count),
             }
-            for g in _filter_by_name(goals, q)
+            for g in goals
         ],
-        "goals_total": len(goals),
-        "q": q or "",
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "goals", is_empty=not goals),
     }
@@ -1939,12 +1918,10 @@ def credit_utilization(credit_line: models.CreditLine) -> dict:
     return {"pct": pct, "level": level}
 
 
-def credit_page_data(db: Session, user_id: int, q: str | None = None) -> dict:
+def credit_page_data(db: Session, user_id: int) -> dict:
     lines = list_credit_lines(db, user_id)
     return {
-        "credit_lines": [{"line": c, **credit_utilization(c)} for c in _filter_by_name(lines, q)],
-        "credit_lines_total": len(lines),
-        "q": q or "",
+        "credit_lines": [{"line": c, **credit_utilization(c)} for c in lines],
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "credit", is_empty=not lines),
     }
@@ -2227,10 +2204,6 @@ def ensure_cash_flow_month(
 def expenses_page_data(
     db: Session,
     user_id: int,
-    q: str | None = None,
-    channel_q: str | None = None,
-    category_q: str | None = None,
-    one_time_expense_q: str | None = None,
 ) -> dict:
     channels = list_channels(db, user_id)
     payout_templates = list_payout_templates(db, user_id)
@@ -2260,27 +2233,16 @@ def expenses_page_data(
     expense_categories = list_expense_categories(db, user_id)
     today = date.today()
     return {
-        # Unfiltered -- these two also populate every channel_id/category_id
-        # <select> on this page (payout templates, expenses, transfers,
-        # ...), not just their own table, so a name search can't be applied
-        # at this level.
         "channels": channels,
         "expense_categories": expense_categories,
-        # Filtered, for the Channels/Categories tables' own search boxes only.
-        "channels_filtered": _filter_by_name(channels, channel_q),
-        "channel_q": channel_q or "",
-        "categories_filtered": _filter_by_name(expense_categories, category_q),
-        "category_q": category_q or "",
         "channel_types": CHANNEL_TYPES,
         "channel_preset_groups": channel_presets_by_group(),
         "payout_templates": payout_templates,
         "payouts_per_month": user.payouts_per_month if user is not None else 1,
-        "expenses": list_expenses(db, user_id, q),
-        "one_time_expenses": list_one_time_expenses(db, user_id, one_time_expense_q),
+        "expenses": list_expenses(db, user_id),
+        "one_time_expenses": list_one_time_expenses(db, user_id),
         "today": today,
         "today_iso": today.isoformat(),
-        "q": q or "",
-        "one_time_expense_q": one_time_expense_q or "",
         "onboarding_step": onboarding_step,
         "onboarding_latest_channel": onboarding_latest_channel,
         "onboarding_latest_payout_template": onboarding_latest_payout_template,
