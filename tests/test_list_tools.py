@@ -234,3 +234,18 @@ def test_locked_section_keeps_list_controls_usable(client: TestClient, list_id: 
     for control in ("data-pager", "data-filter-open", "data-filter-dialog"):
         for tag in re.findall(rf"<[^>]*{control}[^>]*>", section):
             assert "locked" not in tag
+
+
+def test_toggled_view_elements_do_not_use_inline_flex() -> None:
+    """`inline-flex` outranks `hidden`, so such a view label stays visible while editing."""
+    for template in Path("app/templates").rglob("*.html"):
+        for classes in re.findall(r'class="(view-[^"]*)"', template.read_text(encoding="utf-8")):
+            assert "inline-flex" not in classes, f"{template}: {classes}"
+
+
+def test_cashflow_month_arrows_are_sized(client: TestClient) -> None:
+    page = client.get("/cashflow").text
+
+    arrows = re.findall(r'aria-label="(?:Previous|Next) month".*?<svg([^>]*)>', page, re.S)
+    assert len(arrows) == 2
+    assert all('class="w-3.5 h-3.5"' in attrs for attrs in arrows)
