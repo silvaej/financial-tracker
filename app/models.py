@@ -55,12 +55,13 @@ class User(Base):
     palette: Mapped[str] = mapped_column(
         String(20), nullable=False, default="ledger", server_default="ledger"
     )
-    # How many cycles per month the user has configured (see issue #189) --
-    # caps how many Cycle rows crud.create_cycle will let them create (issue
-    # #191). Defaults to 1 for a brand-new account; backfilled to each
-    # existing user's actual row count in the migration that introduced
-    # this column.
-    cycles_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
+    # How many payouts per month the user has configured (see issue #189) --
+    # caps how many PayoutTemplate rows crud.create_payout_template will let
+    # them create (issue #191). Fully replaces the old cycles_per_month
+    # column as of #240 phase 3 (that column was dropped once this one's
+    # phase-1 backfill from it was confirmed accurate for every row -- see
+    # that migration).
+    payouts_per_month: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -121,25 +122,36 @@ class Channel(Base):
     badge_label: Mapped[str | None] = mapped_column(String(4), nullable=True)
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     logo_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # The bank/e-wallet-provided QR image for paying into this channel (#243)
+    # -- an uploaded image like logo_data above, never generated from text.
+    qr_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    qr_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # User-editable running "Actual" balance, distinct from the fully-recomputed
     # live "Projected" chain -- see issue #162. Seeds the carry-in baseline in
-    # _all_channel_balances and is incremented (by a period's own delta, not its
-    # full carried net) when a payout cycle is closed.
+    # _all_channel_balances. Purely user-edited as of #240 phase 5a -- the old
+    # "Close this cycle" action that used to increment it automatically (by a
+    # cycle's own delta) was removed wholesale along with the rest of the
+    # ClosedCycle subsystem.
     current_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
 
 
-class Cycle(Base):
-    """A recurring payout definition (formerly "PayoutPeriod") -- an
-    always-editable template, not a dated occurrence. See ClosedCycle below
-    for the locked, dated snapshot of one occurrence of a Cycle."""
+class PayoutTemplate(Base):
+    """A recurring payout definition (formerly "PayoutPeriod", then "Cycle" --
+    renamed again in #240 phase 3 to free up "Cycle"/"Payout" to mean only a
+    dated occurrence, never the recurring rule) -- an always-editable
+    template, not a dated occurrence. The old locked, dated "ClosedCycle"
+    snapshot concept (and its "Close this cycle" button/history page) was
+    removed wholesale in #240 phase 5a -- there's nothing left to snapshot
+    once Cash Flow balances are always computed live from real CashFlowMonth
+    history instead of a per-template recurring chain."""
 
-    __tablename__ = "cycles"
+    __tablename__ = "payout_templates"
     # payout_day is the sole identity/display anchor now that `label` is gone
-    # (see issue #189) -- without this, two cycles could both end up "15th"
-    # with no way to tell them apart anywhere they render (see issue #212).
-    # NULL user_id (orphaned/seed rows) isn't covered: Postgres treats every
-    # NULL as distinct for uniqueness purposes, same as every other
-    # UniqueConstraint("user_id", ...) in this file.
+    # (see issue #189) -- without this, two payout templates could both end
+    # up "15th" with no way to tell them apart anywhere they render (see
+    # issue #212). NULL user_id (orphaned/seed rows) isn't covered: Postgres
+    # treats every NULL as distinct for uniqueness purposes, same as every
+    # other UniqueConstraint("user_id", ...) in this file.
     __table_args__ = (UniqueConstraint("user_id", "payout_day"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -148,15 +160,44 @@ class Cycle(Base):
     receiving_channel_id: Mapped[int | None] = mapped_column(
         ForeignKey("channels.id"), nullable=True
     )
-    # Day-of-month this cycle's payday falls on -- the sole identity/display
-    # anchor now that `label` and `display_order` are gone (see issue #189):
-    # display is auto-derived via crud.ordinal_label(payout_day) rather than
-    # stored as free text, and ordering is by this column rather than a
-    # separately-managed manual order. Still also used as a hint by
-    # crud.overdue_cycle_ids to flag cycles whose payday has passed with no
-    # closed cycle recorded since (issue #134).
+    # Day-of-month this template's payday falls on -- the sole identity/
+    # display anchor now that `label` and `display_order` are gone (see issue
+    # #189): display is auto-derived via crud.ordinal_label(payout_day)
+    # rather than stored as free text, and ordering is by this column rather
+    # than a separately-managed manual order. The #134 overdue-dot hint that
+    # used to read this (via crud.overdue_cycle_ids) was removed in #240
+    # phase 5a along with the rest of the ClosedCycle subsystem it existed
+    # to nudge.
     payout_day: Mapped[int] = mapped_column(nullable=False)
 
+    receiving_channel: Mapped[Channel | None] = relationship()
+
+
+class Payout(Base):
+    """A dated occurrence of a PayoutTemplate. Still exactly 1:1 with its
+    PayoutTemplate as of #240 phase 5a (every create_payout_template pairs
+    one, every delete_payout_template removes it) -- a later phase may give
+    it its own independent lifecycle (e.g. monthly generation) instead.
+    `date` is what groups Payouts (across every template) into a shared
+    CashFlowMonth below -- crud._all_channel_balances sums every Payout
+    dated in a given month as that month's income, grouped by
+    receiving_channel_id."""
+
+    __tablename__ = "payouts"
+    __table_args__ = (UniqueConstraint("payout_template_id", "date"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    payout_template_id: Mapped[int] = mapped_column(
+        ForeignKey("payout_templates.id"), nullable=False
+    )
+    date: Mapped[PyDate] = mapped_column(nullable=False)
+    income_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    receiving_channel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("channels.id"), nullable=True
+    )
+
+    payout_template: Mapped["PayoutTemplate"] = relationship()
     receiving_channel: Mapped[Channel | None] = relationship()
 
 
@@ -181,36 +222,70 @@ class Expense(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("expense_categories.id"), nullable=True
     )
     due_day: Mapped[int | None] = mapped_column(nullable=True)
-    # A simple manually-maintained marker ("did I pay this bill"), not tied
-    # to a specific closed cycle -- Expense rows are perpetual templates with
-    # no dated-cycle concept (see issue #84), so this doesn't auto-reset at
-    # the start of a new cycle; the user checks it off, then unchecks it
-    # themselves next cycle. See issue #85.
-    paid: Mapped[bool] = mapped_column(default=False)
+    # Replaces the old plain `paid: bool` (issue #85) -- that marker never
+    # expired, so a bill checked off in November was still shown as paid in
+    # December with no way to "forget" it short of manually unchecking it.
+    # Set together (to whichever real calendar year/month it was marked
+    # paid in) when marking paid, cleared together when unmarked; see
+    # crud.set_expense_paid/crud.expense_is_paid. An expense reads as paid
+    # only when these match *today's* real (year, month) -- see
+    # crud.expense_is_paid -- so the marker auto-expires at the next month
+    # boundary with zero reset action required (#236).
+    paid_year: Mapped[int | None] = mapped_column(nullable=True)
+    paid_month: Mapped[int | None] = mapped_column(nullable=True)
     # Paused expenses are excluded from channel_balances() (see
     # _all_channel_balances in crud.py) but the row itself is kept --
     # cancelling a subscription for one cycle shouldn't mean losing its
     # channel/amount/history the way deleting it would. See issue #86.
     active: Mapped[bool] = mapped_column(default=True)
 
-    cycle: Mapped[Cycle] = relationship()
     channel: Mapped[Channel] = relationship()
     category: Mapped[ExpenseCategory | None] = relationship()
 
 
+class CashFlowMonth(Base):
+    """One calendar month's combined Cash Flow canvas -- introduced in #240
+    phase 5a to replace the old "one canvas per recurring PayoutTemplate"
+    shape. Every PayoutTemplate's income (via its own Payout rows)/expenses/
+    transfers/placements for a given month share this one row, rather than
+    each template getting its own independent canvas -- two templates whose
+    payouts land in the same calendar month now combine into a single
+    balance view instead of silently editing what used to be two separate
+    (but, in reality, inseparable) sections. Transfer/GoalContribution/
+    ChannelPlacement/GoalPlacement all anchor here now via
+    `cash_flow_month_id`, not to a specific Payout; OneTimeExpense does too,
+    but derived from its own `date` rather than from any Payout (see that
+    model's docstring)."""
+
+    __tablename__ = "cash_flow_months"
+    __table_args__ = (UniqueConstraint("user_id", "year", "month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    year: Mapped[int] = mapped_column(nullable=False)
+    month: Mapped[int] = mapped_column(nullable=False)  # 1-12
+
+
 class OneTimeExpense(Base):
     """A single, non-recurring spend -- same shape as Expense (tied to one
-    Cycle + Channel, subtracted from that cycle's channel balance the same
-    way) but with a real calendar `date` recording when it happened instead
-    of due_day/paid/active, since a one-off has no "next cycle" for those to
-    reset against. The Expenses page's "Clear all" wipes every row a user
-    has via crud.clear_one_time_expenses, rather than a per-row paid marker."""
+    Channel, subtracted from its channel balance the same way) but with a
+    real calendar `date` recording when it happened instead of due_day/paid/
+    active, since a one-off has no "next cycle" for those to reset against.
+    The Expenses page's "Clear all" wipes every row a user has via
+    crud.clear_one_time_expenses, rather than a per-row paid marker.
+
+    Anchored to a CashFlowMonth (#240 phase 5a) derived purely from its own
+    `date` -- the form used to also carry a vestigial, ownership-only
+    PayoutTemplate selection (`cycle_id`) left over from before that, since
+    the two could legitimately differ (e.g. logging today a one-time
+    expense for something that happened last month); #240 phase 5b drops
+    that field entirely, since there's no payout/cycle selection left to
+    make. See crud.create_one_time_expense/update_one_time_expense."""
 
     __tablename__ = "one_time_expenses"
 
@@ -218,7 +293,9 @@ class OneTimeExpense(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    cash_flow_month_id: Mapped[int] = mapped_column(
+        ForeignKey("cash_flow_months.id"), nullable=False
+    )
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("expense_categories.id"), nullable=True
@@ -230,7 +307,7 @@ class OneTimeExpense(Base):
     receipt_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     receipt_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
-    cycle: Mapped[Cycle] = relationship()
+    cash_flow_month: Mapped["CashFlowMonth"] = relationship()
     channel: Mapped[Channel] = relationship()
     category: Mapped[ExpenseCategory | None] = relationship()
 
@@ -240,12 +317,16 @@ class Transfer(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from payouts.id to cash_flow_months.id in #240 phase 5a --
+    # see CashFlowMonth's docstring.
+    cash_flow_month_id: Mapped[int] = mapped_column(
+        ForeignKey("cash_flow_months.id"), nullable=False
+    )
     from_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     to_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
 
-    cycle: Mapped[Cycle] = relationship()
+    cash_flow_month: Mapped["CashFlowMonth"] = relationship()
     from_channel: Mapped[Channel] = relationship(foreign_keys=[from_channel_id])
     to_channel: Mapped[Channel] = relationship(foreign_keys=[to_channel_id])
 
@@ -257,7 +338,16 @@ class Goal(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     target: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    # allocated is freely editable (#238) as well as derived: it's kept
+    # equal to starting_allocated + sum(GoalContribution amounts) for this
+    # goal, either by crud._recompute_goal_allocated (on a contribution
+    # add/edit/delete) or by crud.update_goal re-solving starting_allocated
+    # for a direct edit to allocated -- never set ad hoc elsewhere.
     allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    # The running total's non-contribution component: the original seed for
+    # a goal that already had real-world progress before being tracked here
+    # (#207), plus whatever crud.update_goal has re-solved it to since
+    # (#238). Not user-facing on its own -- only `allocated` is shown/edited.
     starting_allocated: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
     months: Mapped[int] = mapped_column(default=1)
     channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id"), nullable=True)
@@ -273,26 +363,34 @@ class GoalContribution(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from payouts.id to cash_flow_months.id in #240 phase 5a --
+    # see CashFlowMonth's docstring.
+    cash_flow_month_id: Mapped[int] = mapped_column(
+        ForeignKey("cash_flow_months.id"), nullable=False
+    )
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
 
     goal: Mapped[Goal] = relationship()
     channel: Mapped[Channel] = relationship()
-    cycle: Mapped[Cycle] = relationship()
+    cash_flow_month: Mapped["CashFlowMonth"] = relationship()
 
 
 class ChannelPlacement(Base):
-    """A channel's presence + position on one specific cycle's canvas.
+    """A channel's presence + position on one month's combined canvas.
 
-    No row for a given (cycle_id, channel_id) means that channel isn't on
-    that cycle's canvas -- it shows up in the toolbox instead."""
+    No row for a given (cash_flow_month_id, channel_id) means that channel
+    isn't on that month's canvas -- it shows up in the toolbox instead."""
 
     __tablename__ = "channel_placements"
-    __table_args__ = (UniqueConstraint("cycle_id", "channel_id"),)
+    __table_args__ = (UniqueConstraint("cash_flow_month_id", "channel_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from payouts.id to cash_flow_months.id in #240 phase 5a --
+    # see CashFlowMonth's docstring.
+    cash_flow_month_id: Mapped[int] = mapped_column(
+        ForeignKey("cash_flow_months.id"), nullable=False
+    )
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
@@ -301,14 +399,18 @@ class ChannelPlacement(Base):
 
 
 class GoalPlacement(Base):
-    """A goal's presence + position on one specific cycle's canvas."""
+    """A goal's presence + position on one month's combined canvas."""
 
     __tablename__ = "goal_placements"
-    __table_args__ = (UniqueConstraint("cycle_id", "goal_id"),)
+    __table_args__ = (UniqueConstraint("cash_flow_month_id", "goal_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
+    # Repointed from payouts.id to cash_flow_months.id in #240 phase 5a --
+    # see CashFlowMonth's docstring.
+    cash_flow_month_id: Mapped[int] = mapped_column(
+        ForeignKey("cash_flow_months.id"), nullable=False
+    )
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
@@ -339,65 +441,6 @@ class Asset(Base):
     channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id"), nullable=True)
 
     channel: Mapped[Channel | None] = relationship()
-
-
-class ClosedCycle(Base):
-    """A locked, dated snapshot of one occurrence of a Cycle -- see issue
-    #84 (originally "PayoutCycle", renamed in #190 to free up "Cycle" to
-    mean only the recurring definition, never a historical snapshot). Cycle
-    itself stays a perpetual, always-editable template (per CLAUDE.md's
-    Domain section); closing a cycle here doesn't touch or clear the live
-    cycle's transfers/expenses, it just records what channel_balances()
-    computed at that moment so a later edit to the live template can't
-    silently overwrite the only record that ever existed. Deliberately no
-    FK to Channel for the receiving channel (see ClosedCycleBalance below)
-    -- a snapshot is a historical fact and shouldn't block deleting a
-    channel used only in old history, or need updating if that channel is
-    later renamed/recolored. `payout_day` is denormalized (not read live off
-    Cycle) for the same reason -- a later edit to the live cycle's day
-    shouldn't retroactively change what a historical snapshot displays."""
-
-    __tablename__ = "closed_cycles"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
-    cycle_id: Mapped[int] = mapped_column(ForeignKey("cycles.id"), nullable=False)
-    payout_day: Mapped[int] = mapped_column(nullable=False)
-    closed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(UTC)
-    )
-    income_amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
-    receiving_channel_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    # A client-minted idempotency key, not a business concept -- see issue
-    # #211's docstring on crud.close_cycle. NULL for any row created without
-    # one (older rows, or a direct crud/API call that didn't pass request_id).
-    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
-
-    cycle: Mapped[Cycle] = relationship()
-
-
-class ClosedCycleBalance(Base):
-    """One channel's snapshotted activity within a ClosedCycle.
-    channel_name/channel_color are denormalized (not a Channel FK) for the
-    same reason as ClosedCycle.receiving_channel_name above. `net` is the
-    channel's full running balance (as crud.channel_balances() computed it
-    at closure time, including carry-in from prior cycles); `income`/
-    `transfers_net`/`expenses_total` describe only this cycle's own
-    activity and generally won't sum to `net` on their own -- both are
-    useful, so both are kept rather than picking one."""
-
-    __tablename__ = "closed_cycle_balances"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    closed_cycle_id: Mapped[int] = mapped_column(ForeignKey("closed_cycles.id"), nullable=False)
-    channel_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    channel_color: Mapped[str] = mapped_column(String(7), nullable=False)
-    income: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    transfers_net: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    expenses_total: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-    net: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
-
-    closed_cycle: Mapped[ClosedCycle] = relationship()
 
 
 class OnboardingNudge(Base):

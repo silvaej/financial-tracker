@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from starlette.requests import Request
 
-from app import auth, crud, models
+from app import auth, crud, models, schemas
 from app import oauth as oauth_module
 from app.auth import get_current_user
 from app.main import app
@@ -903,3 +903,123 @@ def test_remove_avatar_falls_back_to_icon(
 
     home = real_client.get("/")
     assert 'src="/account/avatar"' not in home.text
+
+
+def test_reset_user_data_wipes_data_but_keeps_user_and_oauth_identity(
+    real_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """crud.reset_user_data should delete every row the user owns (mirroring
+    crud.delete_user_and_data), but -- unlike that function -- must leave the
+    User row and their OAuthIdentity rows alone, since the whole point of a
+    self-service reset (#239) is to keep the account and its login intact."""
+    _create_user("alice@example.com")
+    _oauth_login(real_client, monkeypatch, email="alice@example.com", provider_user_id="g-1")
+
+    db = TestingSessionLocal()
+    try:
+        user = crud.get_user_by_email(db, "alice@example.com")
+        assert user is not None
+        user_id = user.id
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="Alice Bank"), user_id=user_id)
+        goal = crud.create_goal(
+            db, schemas.GoalCreate(name="Emergency fund", target=1000), user_id=user_id
+        )
+        crud.create_asset(db, schemas.AssetCreate(name="Laptop", amount=500), user_id=user_id)
+        crud.create_credit_line(
+            db,
+            schemas.CreditLineCreate(name="Visa", limit=1000, used=0),
+            user_id=user_id,
+        )
+        db.commit()
+        channel_id = channel.id
+        goal_id = goal.id
+        identity = crud.get_oauth_identity(db, "google", "g-1")
+        assert identity is not None
+        identity_id = identity.id
+
+        crud.reset_user_data(db, user_id)
+
+        assert db.get(models.Channel, channel_id) is None
+        assert db.get(models.Goal, goal_id) is None
+        assert db.query(models.Asset).filter_by(user_id=user_id).count() == 0
+        assert db.query(models.CreditLine).filter_by(user_id=user_id).count() == 0
+        # The account and its login identity survive.
+        assert db.get(models.User, user_id) is not None
+        assert db.get(models.OAuthIdentity, identity_id) is not None
+    finally:
+        db.close()
+
+
+def test_reset_data_route_keeps_user_logged_in_and_allows_recreating_data(
+    real_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_user("alice@example.com")
+    _oauth_login(real_client, monkeypatch, email="alice@example.com", provider_user_id="g-1")
+
+    created = real_client.post("/channels", data={"name": "Alice Bank", "color": "#8a8a8a"})
+    assert "Alice Bank" in created.text
+
+    response = real_client.post("/account/reset")
+    assert response.status_code == 200
+    assert "data has been reset" in response.text
+    assert "Alice Bank" not in response.text
+
+    # Still signed in -- no redirect to /login -- and free of leftover
+    # FK/ownership weirdness from the wipe.
+    account_page = real_client.get("/account")
+    assert account_page.status_code == 200
+
+    recreated = real_client.post("/channels", data={"name": "Fresh Start", "color": "#8a8a8a"})
+    assert recreated.status_code == 200
+    assert "Fresh Start" in recreated.text
+
+
+def test_reset_data_does_not_touch_another_users_data(
+    real_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_user("alice@example.com")
+    _create_user("bob@example.com")
+
+    _oauth_login(real_client, monkeypatch, email="bob@example.com", provider_user_id="g-bob")
+    bob_channel = real_client.post("/channels", data={"name": "Bob Wallet", "color": "#8a8a8a"})
+    assert "Bob Wallet" in bob_channel.text
+
+    real_client.post("/logout")
+    _oauth_login(real_client, monkeypatch, email="alice@example.com", provider_user_id="g-alice")
+    real_client.post("/channels", data={"name": "Alice Bank", "color": "#8a8a8a"})
+
+    reset_response = real_client.post("/account/reset")
+    assert "Alice Bank" not in reset_response.text
+
+    real_client.post("/logout")
+    _oauth_login(real_client, monkeypatch, email="bob@example.com", provider_user_id="g-bob")
+    bob_expenses_page = real_client.get("/expenses")
+    assert "Bob Wallet" in bob_expenses_page.text
+
+
+def test_reset_data_modal_markup_present_and_accessible(client: TestClient) -> None:
+    """The dedicated reset-data confirmation modal (distinct from the shared
+    confirm-modal/alert-modal, and from #delete-user-modal's email-based
+    gate) should render with dialog semantics and a disabled-by-default
+    confirm button -- see #239, mirroring #217's own modal test."""
+    response = client.get("/account")
+    assert response.status_code == 200
+    html = response.text
+
+    assert 'id="reset-data-modal"' in html
+    assert 'role="dialog"' in html
+    assert 'aria-labelledby="reset-data-modal-title"' in html
+    assert 'aria-describedby="reset-data-modal-desc"' in html
+    assert 'id="reset-data-modal-input"' in html
+    assert 'id="reset-data-modal-confirm"' in html
+    assert re.search(r'id="reset-data-modal-confirm"[^>]*disabled', html)
+    assert "js-reset-data-trigger" in html
+
+
+def test_account_page_has_reset_data_button_outside_routine_profile_edits(
+    client: TestClient,
+) -> None:
+    response = client.get("/account")
+    assert response.status_code == 200
+    assert "Reset all my data" in response.text
+    assert "Danger zone" in response.text

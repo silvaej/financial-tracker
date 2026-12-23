@@ -1,3 +1,4 @@
+import re
 from collections.abc import Generator
 from datetime import date
 
@@ -71,10 +72,9 @@ def test_admin_expense_count_includes_one_time_expenses(
     count only counted recurring Expense rows, silently undercounting a
     user's real activity."""
     channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
-    cycle = crud.create_cycle(db, schemas.CycleCreate(payout_day=15), TEST_USER_ID)
     crud.create_expense(
         db,
-        schemas.ExpenseCreate(name="Rent", amount=100, cycle_id=cycle.id, channel_id=channel.id),
+        schemas.ExpenseCreate(name="Rent", amount=100, channel_id=channel.id),
         TEST_USER_ID,
     )
     crud.create_one_time_expense(
@@ -82,7 +82,6 @@ def test_admin_expense_count_includes_one_time_expenses(
         schemas.OneTimeExpenseCreate(
             name="Vet Visit",
             amount=50,
-            cycle_id=cycle.id,
             channel_id=channel.id,
             date=date(2026, 9, 10),
         ),
@@ -114,6 +113,56 @@ def test_delete_user_removes_their_data(client: TestClient, as_admin: None, db: 
     db.expire_all()
     assert crud.get_user_by_email(db, "other@example.com") is None
     assert db.get(type(channel), channel_id) is None
+
+
+def test_delete_user_button_opens_stronger_confirmation_modal(
+    client: TestClient, as_admin: None, db: Session
+) -> None:
+    """Regression test for #217: the user-delete button must no longer use
+    the generic one-click hx-confirm dialog (shared with every other delete
+    button in the app) -- it should instead carry the data-* attributes the
+    dedicated #delete-user-modal JS (base.html) reads to gate the delete
+    button on a typed-email match."""
+    other = crud.create_user(db, "other@example.com")
+    db.commit()
+    other_id = other.id
+    masked = crud.mask_email("other@example.com")
+
+    response = client.get("/admin")
+    assert response.status_code == 200
+    html = response.text
+
+    # The row's trigger button opens the dedicated modal instead of using
+    # hx-confirm/hx-post directly.
+    assert "js-delete-user-trigger" in html
+    assert f'data-user-id="{other_id}"' in html
+    assert f'data-user-email="{masked}"' in html
+    assert f'hx-post="/admin/users/{other_id}/delete"' not in html
+    assert f"Delete {masked} and all of their data" not in html
+
+
+def test_delete_user_modal_markup_present_and_accessible(
+    client: TestClient, as_admin: None
+) -> None:
+    """The dedicated delete-user-account modal (distinct from the shared
+    confirm-modal/alert-modal) should render with dialog semantics, a
+    disabled-by-default confirm button, and the typed-confirmation input --
+    see #217, and #77/#78/#79 for the accessibility pattern it must follow."""
+    response = client.get("/admin")
+    assert response.status_code == 200
+    html = response.text
+
+    assert 'id="delete-user-modal"' in html
+    assert 'role="dialog"' in html
+    assert 'aria-modal="true"' in html
+    assert 'aria-labelledby="delete-user-modal-title"' in html
+    assert 'aria-describedby="delete-user-modal-desc"' in html
+    assert 'id="delete-user-modal-email"' in html
+    assert 'id="delete-user-modal-input"' in html
+    # Confirm button starts disabled -- only client-side JS (live on input)
+    # enables it once the typed text matches the target email exactly.
+    assert 'id="delete-user-modal-confirm"' in html
+    assert re.search(r'id="delete-user-modal-confirm"[^>]*disabled', html)
 
 
 def test_delete_user_who_owns_an_expense_category_does_not_500(

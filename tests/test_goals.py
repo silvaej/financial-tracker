@@ -13,12 +13,19 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int) -> str:
+def _create_payout_template(client: TestClient, payout_day: int) -> str:
     create = client.post(
-        "/cycles",
+        "/payout-templates",
         data={"income_amount": "0", "payout_day": str(payout_day)},
     )
-    match = re.search(r"/cycles/(\d+)", create.text)
+    match = re.search(r"/payout-templates/(\d+)", create.text)
+    assert match is not None
+    return match.group(1)
+
+
+def _cash_flow_month_id(client: TestClient) -> str:
+    response = client.get("/cashflow")
+    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
@@ -134,10 +141,8 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post("/cycles", data={"income_amount": "0", "payout_day": "15"})
-    period_match = re.search(r"/cycles/(\d+)", period_create.text)
-    assert period_match is not None
-    cycle_id = period_match.group(1)
+    client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     before = client.get("/cashflow")
     assert f'data-position-url="/goals/{goal_id}/placement"' not in before.text
@@ -145,7 +150,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     place = client.post(
         f"/goals/{goal_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
     assert place.status_code == 200
     assert 'data-x="10.0"' in place.text
@@ -153,7 +158,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     reposition = client.patch(
         f"/goals/{goal_id}/placement",
-        json={"cycle_id": int(cycle_id), "x": 55.0, "y": 66.0},
+        json={"cash_flow_month_id": int(cash_flow_month_id), "x": 55.0, "y": 66.0},
     )
     assert reposition.status_code == 204
 
@@ -167,17 +172,15 @@ def test_remove_goal_placement_returns_it_to_the_toolbox(client: TestClient) -> 
     match = re.search(r'/goals/(\d+)"', create.text)
     assert match is not None
     goal_id = match.group(1)
-    period_create = client.post("/cycles", data={"income_amount": "0", "payout_day": "15"})
-    period_match = re.search(r"/cycles/(\d+)", period_create.text)
-    assert period_match is not None
-    cycle_id = period_match.group(1)
+    client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
+    cash_flow_month_id = _cash_flow_month_id(client)
 
     client.post(
         f"/goals/{goal_id}/placement",
-        data={"cycle_id": cycle_id, "x": "10", "y": "20"},
+        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
     )
 
-    removed = client.delete(f"/goals/{goal_id}/placement?cycle_id={cycle_id}")
+    removed = client.delete(f"/goals/{goal_id}/placement?cash_flow_month_id={cash_flow_month_id}")
     assert removed.status_code == 200
     assert f'data-position-url="/goals/{goal_id}/placement"' not in removed.text
     assert "Trip Fund" in removed.text
@@ -191,7 +194,7 @@ def test_goals_empty_state(client: TestClient) -> None:
 
 def test_goal_progress_percentage_reflects_allocated_over_target(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={
@@ -213,7 +216,7 @@ def test_goal_progress_percentage_reflects_allocated_over_target(client: TestCli
 
 def test_goal_progress_caps_at_100_when_overallocated(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={"name": "Overfunded", "target": "1000", "months": "1", "channel_id": channel_id},
@@ -324,7 +327,7 @@ def test_create_goal_with_seed_allocated_persists_and_renders(client: TestClient
 
 def test_seeded_goal_allocated_combines_with_real_contribution(client: TestClient) -> None:
     channel_id = _create_channel(client, "Savings")
-    cycle_id = _create_cycle(client, 15)
+    cycle_id = _create_payout_template(client, 15)
     goal = client.post(
         "/goals",
         data={
@@ -358,6 +361,149 @@ def test_create_goal_without_allocated_defaults_to_zero(client: TestClient) -> N
     assert response.status_code == 200
     assert "No Seed" in response.text
     assert "0%" in response.text
+
+
+# --- Freely editable allocated (#238) ---------------------------------------
+
+
+def _update_goal(
+    client: TestClient,
+    goal_id: str,
+    *,
+    name: str = "Goal",
+    target: str = "1000",
+    months: str = "1",
+    channel_id: str = "",
+    allocated: str,
+) -> None:
+    response = client.patch(
+        f"/goals/{goal_id}",
+        data={
+            "name": name,
+            "target": target,
+            "months": months,
+            "channel_id": channel_id,
+            "allocated": allocated,
+        },
+    )
+    assert response.status_code == 200
+
+
+def test_editing_allocated_updates_it_and_recomputes_starting_allocated(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "1000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "200")
+    # starting_allocated=300, contributions=200 -> allocated=500 so far.
+
+    # Edit allocated directly to 800. starting_allocated must be re-solved
+    # to 800 - 200 (current contributions total) == 600, so the invariant
+    # starting_allocated + contributions == allocated keeps holding.
+    _update_goal(client, goal_id, channel_id=channel_id, allocated="800")
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 800.0
+        assert float(goal_row.starting_allocated) == 600.0
+    finally:
+        db.close()
+
+    response = client.get("/goals")
+    assert "80%" in response.text
+
+
+def test_contribution_after_editing_allocated_lands_on_exact_new_total(
+    client: TestClient,
+) -> None:
+    """The core invariant the issue is about: editing `allocated` directly,
+    then adding a further GoalContribution, must land on exactly
+    new_allocated + new_contribution_amount -- not drift because
+    starting_allocated was left stale."""
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "10000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "1000",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "500")
+    # starting_allocated=1000, contributions=500 -> allocated=1500.
+
+    _update_goal(client, goal_id, target="10000", channel_id=channel_id, allocated="4000")
+    # starting_allocated re-solved to 4000 - 500 == 3500.
+
+    _contribute(client, goal_id, channel_id, cycle_id, "600")
+    # 3500 + (500 + 600) == 4600 == 4000 (the edited value) + 600 (the new
+    # contribution) -- exactly what the issue's invariant promises.
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 4600.0
+        assert float(goal_row.starting_allocated) == 3500.0
+    finally:
+        db.close()
+
+
+def test_editing_allocated_to_same_value_does_not_drift_starting_allocated(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "Savings")
+    cycle_id = _create_payout_template(client, 15)
+    goal = client.post(
+        "/goals",
+        data={
+            "name": "Emergency Fund",
+            "target": "1000",
+            "months": "1",
+            "channel_id": channel_id,
+            "allocated": "300",
+        },
+    )
+    match = re.search(r'/goals/(\d+)"', goal.text)
+    assert match is not None
+    goal_id = match.group(1)
+
+    _contribute(client, goal_id, channel_id, cycle_id, "200")
+    # starting_allocated=300, contributions=200 -> allocated=500.
+
+    # Saving the edit form without changing allocated (same value, 500)
+    # repeatedly must not perturb starting_allocated at all.
+    for _ in range(3):
+        _update_goal(client, goal_id, channel_id=channel_id, allocated="500")
+
+    db = TestingSessionLocal()
+    try:
+        goal_row = crud.list_goals(db, TEST_USER_ID)[0]
+        assert float(goal_row.allocated) == 500.0
+        assert float(goal_row.starting_allocated) == 300.0
+    finally:
+        db.close()
 
 
 # --- Onboarding nudge (#138) --------------------------------------------------

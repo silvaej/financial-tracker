@@ -7,7 +7,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.templating import templates
 
-router = APIRouter(prefix="/cycles", tags=["cycles"])
+router = APIRouter(prefix="/payout-templates", tags=["payout-templates"])
 
 
 def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
@@ -21,7 +21,7 @@ def _parse_channel_id(raw: str) -> int | None:
 
 
 @router.post("")
-def create_cycle(
+def create_payout_template(
     request: Request,
     income_amount: float = Form(0),
     receiving_channel_id: str = Form(""),
@@ -30,9 +30,9 @@ def create_cycle(
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        crud.create_cycle(
+        crud.create_payout_template(
             db,
-            schemas.CycleCreate(
+            schemas.PayoutTemplateCreate(
                 income_amount=income_amount,
                 receiving_channel_id=_parse_channel_id(receiving_channel_id),
                 payout_day=payout_day,
@@ -41,28 +41,28 @@ def create_cycle(
         )
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except crud.CycleCapExceededError as exc:
+    except crud.PayoutTemplateCapExceededError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except crud.CycleDuplicatePayoutDayError as exc:
+    except crud.PayoutTemplateDuplicatePayoutDayError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)
 
 
 @router.patch("/count")
-def update_cycles_per_month(
+def update_payouts_per_month(
     request: Request,
-    cycles_per_month: int = Form(..., ge=1),
+    payouts_per_month: int = Form(..., ge=1),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    crud.update_cycles_per_month(db, current_user, cycles_per_month)
+    crud.update_payouts_per_month(db, current_user, payouts_per_month)
     return _render_page(request, db, current_user.id)
 
 
-@router.patch("/{cycle_id}")
-def update_cycle(
+@router.patch("/{payout_template_id}")
+def update_payout_template(
     request: Request,
-    cycle_id: int,
+    payout_template_id: int,
     income_amount: float = Form(...),
     receiving_channel_id: str = Form(""),
     payout_day: int = Form(...),
@@ -70,10 +70,10 @@ def update_cycle(
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        crud.update_cycle(
+        crud.update_payout_template(
             db,
-            cycle_id,
-            schemas.CycleUpdate(
+            payout_template_id,
+            schemas.PayoutTemplateUpdate(
                 income_amount=income_amount,
                 receiving_channel_id=_parse_channel_id(receiving_channel_id),
                 payout_day=payout_day,
@@ -82,20 +82,17 @@ def update_cycle(
         )
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except crud.CycleDuplicatePayoutDayError as exc:
+    except crud.PayoutTemplateDuplicatePayoutDayError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)
 
 
-@router.delete("/{cycle_id}")
-def delete_cycle(
+@router.delete("/{payout_template_id}")
+def delete_payout_template(
     request: Request,
-    cycle_id: int,
+    payout_template_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    try:
-        crud.delete_cycle(db, cycle_id, current_user.id)
-    except crud.CycleInUseError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    crud.delete_payout_template(db, payout_template_id, current_user.id)
     return _render_page(request, db, current_user.id)

@@ -24,14 +24,15 @@ class ChannelUpdate(BaseModel):
     current_amount: float = 0
 
 
-class CycleCreate(BaseModel):
-    # 0 is legitimate here -- a brand-new cycle with no income configured yet.
+class PayoutTemplateCreate(BaseModel):
+    # 0 is legitimate here -- a brand-new payout template with no income
+    # configured yet.
     income_amount: float = Field(default=0, ge=0)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
 
 
-class CycleUpdate(BaseModel):
+class PayoutTemplateUpdate(BaseModel):
     income_amount: float = Field(ge=0)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
@@ -50,7 +51,6 @@ class ExpenseCategoryUpdate(BaseModel):
 class ExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
@@ -59,7 +59,6 @@ class ExpenseCreate(BaseModel):
 class ExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
@@ -68,7 +67,6 @@ class ExpenseUpdate(BaseModel):
 class OneTimeExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     date: date
@@ -77,14 +75,13 @@ class OneTimeExpenseCreate(BaseModel):
 class OneTimeExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
-    cycle_id: int
     channel_id: int
     category_id: int | None = None
     date: date
 
 
 class TransferCreate(BaseModel):
-    cycle_id: int
+    cash_flow_month_id: int
     from_channel_id: int
     to_channel_id: int
     amount: float = Field(gt=0)
@@ -110,11 +107,12 @@ class GoalCreate(BaseModel):
     name: NonEmptyStr
     target: float = Field(gt=0)
     # A starting balance for a goal that already had real-world progress
-    # before being tracked here -- set once at creation only (see issue
-    # #207). Goal.allocated is otherwise a derived total of GoalContribution
-    # rows (crud._recompute_goal_allocated), so this is deliberately not on
-    # GoalUpdate -- editing it after creation would let it drift from that
-    # running total instead of seeding it.
+    # before being tracked here (see issue #207). Goal.allocated is
+    # otherwise a running total of starting_allocated + sum(GoalContribution
+    # amounts) (crud._recompute_goal_allocated) -- this seeds that total at
+    # creation. It can also be edited later via GoalUpdate (#238), which
+    # re-solves starting_allocated to keep the invariant intact rather than
+    # letting allocated drift from it.
     allocated: float = Field(default=0, ge=0)
     months: int = Field(default=1, gt=0)
     channel_id: int | None = None
@@ -124,6 +122,13 @@ class GoalCreate(BaseModel):
 class GoalUpdate(BaseModel):
     name: NonEmptyStr
     target: float = Field(gt=0)
+    # Freely editable (#238), unlike a plain derived field: crud.update_goal
+    # re-solves starting_allocated = allocated - current_contributions_total
+    # so that starting_allocated + sum(GoalContribution amounts) still
+    # equals this value afterward, and any later contribution add/edit/
+    # delete (crud._recompute_goal_allocated) correctly lands back on it
+    # plus whatever the contribution changed.
+    allocated: float = Field(ge=0)
     months: int = Field(gt=0)
     channel_id: int | None = None
     round_up_to_hundred: bool = False
@@ -141,7 +146,7 @@ class GoalContributionUpdate(BaseModel):
 
 
 class PlacementUpdate(BaseModel):
-    cycle_id: int
+    cash_flow_month_id: int
     x: float
     y: float
 

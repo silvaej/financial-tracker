@@ -1,0 +1,34 @@
+{% import "macros.html" as macros with context %}
+<div id="calendar-day-detail" class="section">
+  <div class="section-title">{{ selected.label }}</div>
+  {% if not selected.bills and not selected.payouts %}
+    {{ macros.empty_state("bills or payouts for this day") }}
+  {% else %}
+    {% for payout in selected.payouts %}
+      <div class="cal-detail-row">
+        <div class="cal-detail-left">
+          {% if payout.receiving_channel %}
+            {{ macros.channel_badge(payout.receiving_channel) }}
+          {% endif %}
+          <span>
+            {{ ordinal_label(payout.payout_template.payout_day) }} payout
+            {% if payout.receiving_channel %}&mdash; expected in {{ macros.channel_name(payout.receiving_channel) }}{% endif %}
+          </span>
+        </div>
+        <span class="cal-detail-amt cal-detail-amt-pos">{{ macros.peso(payout.income_amount) }}</span>
+      </div>
+    {% endfor %}
+    {% for bill in selected.bills %}
+      <div class="cal-detail-row">
+        <div class="cal-detail-left">
+          {{ macros.channel_badge(bill.expense.channel) }}
+          <span>
+            {{ bill.expense.name }} &mdash; due, {{ macros.channel_name(bill.expense.channel) }}
+            {% if bill.overdue %}<span class="cal-detail-overdue">overdue</span>{% endif %}
+          </span>
+        </div>
+        <span class="cal-detail-amt card-value-neg">{{ macros.peso(-bill.expense.amount) }}</span>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>

@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 
@@ -159,3 +161,55 @@ def test_favicon_served_and_linked_on_every_page(client: TestClient) -> None:
         assert 'rel="icon"' in text
         assert "static/favicon.svg" in text
         assert 'rel="apple-touch-icon"' in text
+
+
+def test_page_skeleton_overlay_present_on_full_page_load(client: TestClient) -> None:
+    """Regression test for #247: the nav-bar navigation skeleton overlay
+    (shown by base.html's click handler if a boosted nav request takes
+    longer than 120ms) must always be in the DOM on a full page load --
+    one block per top-level route plus a generic fallback -- but must
+    never leak into a boosted fragment response, since it lives in
+    base.html (outside #page-content) and htmx only ever swaps the
+    fragment into #page-content."""
+    text = client.get("/").text
+    assert 'id="page-skeleton-overlay"' in text
+    assert 'id="page-shell"' in text
+
+    routes = ("/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar")
+    for route in routes + ("/account", "_fallback"):
+        assert f'data-skel-route="{route}"' in text
+
+    boosted = client.get("/", headers={"HX-Request": "true"}).text
+    assert "page-skeleton-overlay" not in boosted
+    assert "data-skel-route" not in boosted
+
+
+def test_page_content_has_hx_history_elt(client: TestClient) -> None:
+    """Regression test for #257: without hx-history-elt, htmx's Back/Forward
+    history restore snapshots/restores the whole <body>, recreating every
+    element in it -- including the nav skeleton overlay, the More sheet, and
+    the confirm/alert/delete/reset modals in base.html -- as new DOM nodes,
+    silently detaching the references base.html's script cached once at page
+    load and breaking all of those features for the rest of the tab's
+    session. Scoping history to #page-content (already what every boosted
+    nav link swaps on an ordinary click) keeps everything outside it,
+    element identity included, untouched by Back/Forward."""
+    text = client.get("/").text
+    assert re.search(r'id="page-content"[^>]*\bhx-history-elt\b', text) is not None
+
+
+def test_history_restore_listener_resyncs_active_tab(client: TestClient) -> None:
+    """Regression test for #259: htmx's history-cache restore (a Back/
+    Forward navigation) fires htmx:historyRestore, never htmx:afterSettle --
+    confirmed by logging every afterSettle dispatch across a nav-then-Back
+    round trip in a real browser, where only the forward nav produced one.
+    The rail/tabbar active-item highlight (updateActiveTab()) was only
+    wired to afterSettle, so it stayed on whatever page was left rather
+    than the one Back/Forward actually returned to. A dedicated
+    htmx:historyRestore listener, calling the same updateActiveTab(), is
+    needed to keep the highlight in sync after Back/Forward too."""
+    text = client.get("/").text
+    assert (
+        re.search(r'addEventListener\(\s*"htmx:historyRestore"[\s\S]*?updateActiveTab\(\)', text)
+        is not None
+    )

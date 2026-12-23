@@ -45,7 +45,7 @@
             <span id="collapse-icon">‹</span>
           </button>
         </div>
-        {% set nav_items = [('/', 'Overview', 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'), ('/expenses', 'Expenses', 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'), ('/cashflow', 'Cash Flow', 'M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5'), ('/goals', 'Goals', 'M3 3v1.5M3 21v-6m0 0l2.77-.693a9 9 0 016.208.682l.108.054a9 9 0 006.086.71l3.114-.732a48.524 48.524 0 01-.005-10.499l-3.11.732a9 9 0 01-6.085-.711l-.108-.054a9 9 0 00-6.208-.682L3 4.5M3 15V4.5'), ('/credit', 'Credit', 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z'), ('/assets', 'Assets', 'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z')] %}
+        {% set nav_items = [('/', 'Overview', 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'), ('/expenses', 'Expenses', 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'), ('/cashflow', 'Cash Flow', 'M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5'), ('/goals', 'Goals', 'M3 3v1.5M3 21v-6m0 0l2.77-.693a9 9 0 016.208.682l.108.054a9 9 0 006.086.71l3.114-.732a48.524 48.524 0 01-.005-10.499l-3.11.732a9 9 0 01-6.085-.711l-.108-.054a9 9 0 00-6.208-.682L3 4.5M3 15V4.5'), ('/credit', 'Credit', 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z'), ('/assets', 'Assets', 'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z'), ('/calendar', 'Calendar', 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5')] %}
         {% if is_admin %}
           {% set nav_items = nav_items + [('/admin', 'Admin', 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z')] %}
         {% endif %}
@@ -119,9 +119,38 @@
           </button>
         </form>
       </nav>
-      <div class="page" id="page-content">
-        {% block content %}
-        {% endblock content %}
+      <div class="page-shell" id="page-shell">
+        <!--
+          hx-history-elt (#257) -- without it, htmx's Back/Forward history
+          restore snapshots/restores the *whole* <body> wholesale, recreating
+          every element in it (this one included) as new DOM nodes. Every
+          other top-level element this script caches once at page load
+          (moreSheetOverlay, confirmModal, alertModal, deleteUserModal,
+          resetDataModal, skelOverlay) held a now-detached reference after
+          any Back/Forward navigation, silently breaking all of them for the
+          rest of that tab's session. Scoping history to just this element
+          (already what every boosted nav link's hx-target="#page-content"
+          swaps on an ordinary click) means Back/Forward swaps only this
+          div's innerHTML too, leaving every element outside it -- including
+          all the ones above -- untouched and still valid.
+        -->
+        <div class="page" id="page-content" hx-history-elt>
+          {% block content %}
+          {% endblock content %}
+        </div>
+        <!--
+          Skeleton overlay for nav-bar navigation (#247) -- a sibling of
+          #page-content, not nested inside it, so htmx's innerHTML swap of
+          #page-content on every nav request never touches this. Covers
+          #page-content exactly (see .page-shell/.skel-overlay in
+          input.css) and is shown/hidden by the click handler below, never
+          by a generic htmx request hook (see that handler's comment for
+          why). aria-hidden since it's a purely decorative stand-in for
+          content that's about to load, not content of its own.
+        -->
+        <div class="skel-overlay" id="page-skeleton-overlay" aria-hidden="true">
+          {% include "partials/page_skeletons.html" %}
+        </div>
       </div>
     </div>
     <nav class="tabbar"
@@ -145,7 +174,7 @@
       {% endfor %}
       <button type="button"
               id="more-tab-btn"
-              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in ('/credit', '/assets', '/account') else '' }}">
+              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in ('/credit', '/assets', '/calendar', '/account') else '' }}">
         <svg class="tabbar-icon"
              viewBox="0 0 24 24"
              fill="none"
@@ -252,6 +281,107 @@
         <div class="flex justify-end">
           <button type="button" id="alert-modal-ok" class="add-btn mt-0">OK</button>
         </div>
+      </div>
+    </div>
+    <!--
+      Deliberately separate from confirm-modal above (see #217) -- deleting a
+      user account wipes an entire other person's data, so this needs
+      stronger friction than the one-click hx-confirm pattern every other
+      delete button in the app uses. Lives here (outside #admin-page) rather
+      than in admin_page.html so it survives that page's outerHTML swap on
+      every mutating /admin/* route; the trigger button is matched by class
+      (.js-delete-user-trigger) via event delegation below for the same
+      reason the js-copy-link handler further down is delegated.
+    -->
+    <div id="delete-user-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+      <div class="card w-full max-w-sm mx-4"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="delete-user-modal-title"
+           aria-describedby="delete-user-modal-desc">
+        <p id="delete-user-modal-title"
+           class="text-sm font-semibold text-ink mb-2">Delete user account</p>
+        <p id="delete-user-modal-desc" class="text-sm text-ink mb-3">
+          This permanently deletes <strong id="delete-user-modal-email" class="font-mono"></strong> and every row they own. This can't be undone.
+        </p>
+        <label class="text-[11px] uppercase tracking-wide text-ink-soft font-semibold block mb-1"
+               for="delete-user-modal-input">Type the email above to confirm</label>
+        <input class="field mb-4"
+               id="delete-user-modal-input"
+               type="text"
+               autocomplete="off"
+               spellcheck="false">
+        <div class="flex justify-end gap-2">
+          <button type="button" id="delete-user-modal-cancel" class="btn-secondary">Cancel</button>
+          <button type="button"
+                  id="delete-user-modal-confirm"
+                  class="add-btn bg-rust mt-0"
+                  disabled>Delete account</button>
+        </div>
+      </div>
+    </div>
+    <!--
+      Deliberately separate from confirm-modal above, same reasoning as
+      #delete-user-modal (#217) -- this wipes every row the signed-in user
+      owns, so it needs stronger friction than the one-click hx-confirm
+      pattern. Unlike #delete-user-modal there's no second party's identity
+      to confirm (it's the user's own account), so the typed phrase is the
+      literal word "RESET" rather than an email -- see #239. The trigger
+      button is matched by class (.js-reset-data-trigger) via event
+      delegation below for the same reason the js-delete-user-trigger
+      handler above is delegated.
+    -->
+    <div id="reset-data-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+      <div class="card w-full max-w-sm mx-4"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="reset-data-modal-title"
+           aria-describedby="reset-data-modal-desc">
+        <p id="reset-data-modal-title"
+           class="text-sm font-semibold text-ink mb-2">Reset all your data</p>
+        <p id="reset-data-modal-desc" class="text-sm text-ink mb-3">
+          This permanently deletes every channel, payout, expense, transfer, goal, credit line, and asset on your account. This can't be undone. Your login and profile stay intact, and you'll stay signed in.
+        </p>
+        <label class="text-[11px] uppercase tracking-wide text-ink-soft font-semibold block mb-1"
+               for="reset-data-modal-input">Type RESET to confirm</label>
+        <input class="field mb-4"
+               id="reset-data-modal-input"
+               type="text"
+               autocomplete="off"
+               spellcheck="false">
+        <div class="flex justify-end gap-2">
+          <button type="button" id="reset-data-modal-cancel" class="btn-secondary">Cancel</button>
+          <button type="button"
+                  id="reset-data-modal-confirm"
+                  class="add-btn bg-rust mt-0"
+                  disabled>Reset my data</button>
+        </div>
+      </div>
+    </div>
+    <!--
+      Shared QR-code viewer (#243) -- one instance here rather than per-page,
+      same reasoning as the modals above: reused from the Expenses Channels
+      table, recurring/one-time expense rows, and the Cash Flow canvas/
+      toolbox, via a single delegated .js-qr-trigger click handler below so
+      every call site just needs the button (see macros.qr_button), not its
+      own copy of the open/close logic. White card background is
+      intentional and NOT theme-driven (unlike .card) -- a QR code needs a
+      light margin to keep scanning reliably even in dark mode.
+    -->
+    <div id="qr-viewer-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
+      <div class="qr-viewer-card"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="qr-viewer-name">
+        <button type="button"
+                id="qr-viewer-close"
+                class="qr-viewer-close"
+                aria-label="Close">&times;</button>
+        <img id="qr-viewer-image" class="qr-viewer-image" src="" alt="">
+        <p id="qr-viewer-name" class="qr-viewer-name"></p>
       </div>
     </div>
     <script>
@@ -399,6 +529,75 @@
         if (evt.key === "Escape") closeMoreSheet();
       });
 
+      // Nav-bar navigation skeleton (#247) -- see partials/page_skeletons.html
+      // for the per-route markup this shows/hides. The overlay is a sibling
+      // of #page-content (see #page-shell in base.html above), never swapped
+      // by htmx itself, so showing/hiding it is just a class toggle, same
+      // hidden/visible-utility-class pattern as moreSheetOverlay above.
+      const skelOverlay = document.getElementById("page-skeleton-overlay");
+      const skelRouteBlocks = skelOverlay.querySelectorAll("[data-skel-route]");
+      const SKEL_KNOWN_ROUTES = ["/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar", "/account"];
+      const SKEL_DELAY_MS = 120;
+      let skelTimeout = null;
+
+      function showSkeletonOverlay(path) {
+        const route = SKEL_KNOWN_ROUTES.includes(path) ? path : "_fallback";
+        skelRouteBlocks.forEach((el) => {
+          const active = el.dataset.skelRoute === route;
+          el.classList.toggle("hidden", !active);
+          el.classList.toggle("block", active);
+        });
+        skelOverlay.classList.remove("hidden");
+        skelOverlay.classList.add("block");
+      }
+
+      function hideSkeletonOverlay() {
+        clearTimeout(skelTimeout);
+        skelTimeout = null;
+        skelOverlay.classList.add("hidden");
+        skelOverlay.classList.remove("block");
+      }
+
+      // Any request that lands on/errors out of #page-content got there
+      // through one of the three boosted nav containers below (every
+      // in-page mutating route targets its own #whatever-page id instead,
+      // per CLAUDE.md's "Fragment contract" note) -- so gating on the swap
+      // target here, rather than tracking which specific click started
+      // which request, is enough to only ever affect nav requests.
+      function isPageContentRequest(evt) {
+        return !!(evt.detail && evt.detail.target && evt.detail.target.id === "page-content");
+      }
+
+      // Scoped to clicks on an <a> inside the rail, the mobile tabbar, or
+      // the "More" sheet specifically -- real top-level nav links only, not
+      // any other htmx-powered element on the page (forms, edit/delete
+      // buttons, the calendar/cash-flow month-nav arrows, ...). Deliberately
+      // only ever started from this click handler, never from a generic
+      // htmx:beforeRequest hook -- a hook that broad would also fire when
+      // htmx restores a page from its history cache on browser Back/
+      // Forward, which must never show a skeleton.
+      document.body.addEventListener("click", (evt) => {
+        const link = evt.target.closest('#rail a[href], #tabbar a[href], #more-sheet-overlay a[href]');
+        if (!link) return;
+        const path = new URL(link.href, location.href).pathname;
+        // Mark the clicked item active immediately, ahead of the real
+        // response -- reuses updateActiveTab() (defined below) rather than
+        // a second, possibly-inconsistent copy of the same logic.
+        updateActiveTab(path);
+        clearTimeout(skelTimeout);
+        skelTimeout = setTimeout(() => showSkeletonOverlay(path), SKEL_DELAY_MS);
+      });
+
+      document.body.addEventListener("htmx:responseError", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+      document.body.addEventListener("htmx:sendError", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+      document.body.addEventListener("htmx:timeout", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+
       // Shared focus-trap/restore behavior for the confirm/alert modals --
       // see #77. Neither modal previously had dialog semantics (no Escape,
       // no role=dialog, no focus trap), unlike the more-sheet/preset-popover
@@ -497,6 +696,129 @@
         if (evt.target === alertModal) closeAlertModal();
       });
 
+      // Separate delete-user-account confirmation (#217) -- see the comment
+      // on #delete-user-modal's markup above for why this isn't just another
+      // hx-confirm. Triggered via delegated click (same reasoning as the
+      // js-copy-link handler below: the button lives inside #admin-page,
+      // which htmx replaces wholesale on every mutating /admin/* route) and
+      // reads the target user's id/email off the trigger's data-* attributes
+      // at open time, rather than baking them into hx-* attributes on the
+      // modal itself.
+      const deleteUserModal = document.getElementById("delete-user-modal");
+      const deleteUserEmailEl = document.getElementById("delete-user-modal-email");
+      const deleteUserInput = document.getElementById("delete-user-modal-input");
+      const deleteUserConfirmBtn = document.getElementById("delete-user-modal-confirm");
+      const deleteUserCancelBtn = document.getElementById("delete-user-modal-cancel");
+      let pendingDeleteUserId = null;
+      let pendingDeleteUserEmail = null;
+
+      function closeDeleteUserModal() {
+        closeModal(deleteUserModal);
+        pendingDeleteUserId = null;
+        pendingDeleteUserEmail = null;
+        deleteUserInput.value = "";
+        deleteUserConfirmBtn.disabled = true;
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const btn = evt.target.closest(".js-delete-user-trigger");
+        if (!btn) return;
+        pendingDeleteUserId = btn.dataset.userId;
+        pendingDeleteUserEmail = btn.dataset.userEmail;
+        deleteUserEmailEl.textContent = pendingDeleteUserEmail;
+        deleteUserInput.value = "";
+        deleteUserConfirmBtn.disabled = true;
+        openModal(deleteUserModal);
+      });
+
+      deleteUserInput.addEventListener("input", () => {
+        deleteUserConfirmBtn.disabled = deleteUserInput.value !== pendingDeleteUserEmail;
+      });
+
+      deleteUserConfirmBtn.addEventListener("click", () => {
+        if (deleteUserConfirmBtn.disabled || !pendingDeleteUserId) return;
+        const userId = pendingDeleteUserId;
+        closeDeleteUserModal();
+        htmx.ajax("POST", `/admin/users/${userId}/delete`, { target: "#admin-page", swap: "outerHTML" });
+      });
+
+      deleteUserCancelBtn.addEventListener("click", closeDeleteUserModal);
+
+      deleteUserModal.addEventListener("click", (evt) => {
+        if (evt.target === deleteUserModal) closeDeleteUserModal();
+      });
+
+      // Self-service "reset all my data" confirmation (#239) -- see the
+      // comment on #reset-data-modal's markup above for why this isn't just
+      // another hx-confirm. Same delegated-click trigger pattern as
+      // #delete-user-modal above, but gated on the literal word "RESET"
+      // rather than an email, since there's no second party's identity to
+      // confirm here.
+      const resetDataModal = document.getElementById("reset-data-modal");
+      const resetDataInput = document.getElementById("reset-data-modal-input");
+      const resetDataConfirmBtn = document.getElementById("reset-data-modal-confirm");
+      const resetDataCancelBtn = document.getElementById("reset-data-modal-cancel");
+
+      function closeResetDataModal() {
+        closeModal(resetDataModal);
+        resetDataInput.value = "";
+        resetDataConfirmBtn.disabled = true;
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const btn = evt.target.closest(".js-reset-data-trigger");
+        if (!btn) return;
+        resetDataInput.value = "";
+        resetDataConfirmBtn.disabled = true;
+        openModal(resetDataModal);
+      });
+
+      resetDataInput.addEventListener("input", () => {
+        resetDataConfirmBtn.disabled = resetDataInput.value !== "RESET";
+      });
+
+      resetDataConfirmBtn.addEventListener("click", () => {
+        if (resetDataConfirmBtn.disabled) return;
+        closeResetDataModal();
+        htmx.ajax("POST", "/account/reset", { target: "#account-page", swap: "outerHTML" });
+      });
+
+      resetDataCancelBtn.addEventListener("click", closeResetDataModal);
+
+      resetDataModal.addEventListener("click", (evt) => {
+        if (evt.target === resetDataModal) closeResetDataModal();
+      });
+
+      // Shared QR-code viewer (#243) -- opened from any .js-qr-trigger
+      // button (Expenses' Channels table/expense rows, Cash Flow's canvas
+      // nodes/toolbox items), via delegated click since those live inside
+      // pages htmx replaces wholesale, same reasoning as
+      // .js-delete-user-trigger above.
+      const qrViewerModal = document.getElementById("qr-viewer-modal");
+      const qrViewerImage = document.getElementById("qr-viewer-image");
+      const qrViewerName = document.getElementById("qr-viewer-name");
+      const qrViewerCloseBtn = document.getElementById("qr-viewer-close");
+
+      function closeQrViewer() {
+        closeModal(qrViewerModal);
+        qrViewerImage.src = "";
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const trigger = evt.target.closest(".js-qr-trigger");
+        if (!trigger) return;
+        qrViewerImage.src = trigger.dataset.qrUrl;
+        qrViewerImage.alt = trigger.dataset.qrName + " QR code";
+        qrViewerName.textContent = trigger.dataset.qrName;
+        openModal(qrViewerModal);
+      });
+
+      qrViewerCloseBtn.addEventListener("click", closeQrViewer);
+
+      qrViewerModal.addEventListener("click", (evt) => {
+        if (evt.target === qrViewerModal) closeQrViewer();
+      });
+
       document.addEventListener("keydown", (evt) => {
         if (isModalOpen(confirmModal)) {
           if (evt.key === "Escape") closeConfirmModal();
@@ -504,6 +826,15 @@
         } else if (isModalOpen(alertModal)) {
           if (evt.key === "Escape") closeAlertModal();
           else trapModalTab(evt, alertModal);
+        } else if (isModalOpen(deleteUserModal)) {
+          if (evt.key === "Escape") closeDeleteUserModal();
+          else trapModalTab(evt, deleteUserModal);
+        } else if (isModalOpen(resetDataModal)) {
+          if (evt.key === "Escape") closeResetDataModal();
+          else trapModalTab(evt, resetDataModal);
+        } else if (isModalOpen(qrViewerModal)) {
+          if (evt.key === "Escape") closeQrViewer();
+          else trapModalTab(evt, qrViewerModal);
         }
       });
 
@@ -649,8 +980,14 @@
         if (amountInput) amountInput.value = opt.dataset.needed;
       }
 
-      function updateActiveTab() {
-        const path = location.pathname;
+      // `path` override lets the nav-click handler below (#247) mark the
+      // clicked item active immediately, before hx-push-url has actually
+      // updated location.pathname -- the existing htmx:afterSettle call
+      // further down keeps calling this with no argument, so it still
+      // re-confirms against the real post-navigation location.pathname
+      // once the response lands.
+      function updateActiveTab(path) {
+        path = path || location.pathname;
         document.querySelectorAll(".tab").forEach((tab) => {
           tab.classList.toggle("tab-active", tab.getAttribute("href") === path);
         });
@@ -659,7 +996,7 @@
         });
         document.getElementById("more-tab-btn").classList.toggle(
           "tabbar-item-active",
-          ["/credit", "/assets", "/account"].includes(path),
+          ["/credit", "/assets", "/calendar", "/account"].includes(path),
         );
       }
 
@@ -682,10 +1019,27 @@
         if (evt.detail.target && evt.detail.target.id === "page-content") {
           updateActiveTab();
           updateWarnOverflow();
+          // The real content just landed in #page-content -- clear the
+          // skeleton's pending timer and hide it if it was already
+          // showing (#247). #page-content itself was never touched by the
+          // overlay, so this is always safe regardless of whether the
+          // skeleton ever actually appeared.
+          hideSkeletonOverlay();
         }
       });
+
+      // A Back/Forward navigation restores #page-content from htmx's own
+      // history cache (a direct replay, not a network response) rather
+      // than going through the request lifecycle above -- it fires
+      // htmx:historyRestore, never htmx:afterSettle (#259), so the active-
+      // tab highlight and warn-banner overflow state need their own
+      // listener here to stay in sync with the page that's now showing.
+      document.body.addEventListener("htmx:historyRestore", () => {
+        updateActiveTab();
+        updateWarnOverflow();
+      });
     </script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=20"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=21"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>

@@ -66,42 +66,50 @@ def _channels_by_name(db: Session, user_id: int | None) -> dict[str, models.Chan
     return {c.name: c for c in crud.list_channels(db, user_id)}
 
 
-def _seed_cycles(db: Session, channels: dict[str, models.Channel], user_id: int | None) -> None:
+def _seed_payout_templates(
+    db: Session, channels: dict[str, models.Channel], user_id: int | None
+) -> None:
     payroll = channels.get("BPI Payroll")
     gateway = channels.get("PayMongo Payouts")
     if payroll is None or gateway is None:
         return
     # Orphaned rows (user_id=None, the only path this actually runs in
     # production -- see CLAUDE.md's Staging section) have no User row to
-    # cap against, so create_cycle's cap only applies when user_id is real
-    # (e.g. tests exercising this function directly). Raise it to cover the
-    # 3 cycles seeded below, rather than leaving a real user stuck at the
-    # column's default of 1.
+    # cap against, so create_payout_template's cap only applies when
+    # user_id is real (e.g. tests exercising this function directly). Raise
+    # it to cover the 3 payout templates seeded below, rather than leaving
+    # a real user stuck at the column's default of 1.
     if user_id is not None:
         user = crud.get_user(db, user_id)
-        if user is not None and user.cycles_per_month < 3:
-            crud.update_cycles_per_month(db, user, 3)
-    crud.create_cycle(
+        if user is not None and user.payouts_per_month < 3:
+            crud.update_payouts_per_month(db, user, 3)
+    crud.create_payout_template(
         db,
-        schemas.CycleCreate(payout_day=15, income_amount=32000, receiving_channel_id=payroll.id),
+        schemas.PayoutTemplateCreate(
+            payout_day=15, income_amount=32000, receiving_channel_id=payroll.id
+        ),
         user_id,
     )
-    crud.create_cycle(
+    crud.create_payout_template(
         db,
-        schemas.CycleCreate(payout_day=30, income_amount=32000, receiving_channel_id=payroll.id),
+        schemas.PayoutTemplateCreate(
+            payout_day=30, income_amount=32000, receiving_channel_id=payroll.id
+        ),
         user_id,
     )
     # "Freelance Payout" no longer has a distinct free-text label (see issue
     # #189) -- day 5 is arbitrary but distinct from the 15th/30th above.
-    crud.create_cycle(
+    crud.create_payout_template(
         db,
-        schemas.CycleCreate(payout_day=5, income_amount=18000, receiving_channel_id=gateway.id),
+        schemas.PayoutTemplateCreate(
+            payout_day=5, income_amount=18000, receiving_channel_id=gateway.id
+        ),
         user_id,
     )
 
 
-def _cycles_by_day(db: Session, user_id: int | None) -> dict[int, models.Cycle]:
-    return {p.payout_day: p for p in crud.list_cycles(db, user_id)}
+def _payout_templates_by_day(db: Session, user_id: int | None) -> dict[int, models.PayoutTemplate]:
+    return {p.payout_day: p for p in crud.list_payout_templates(db, user_id)}
 
 
 def _goals_by_name(db: Session, user_id: int | None) -> dict[str, models.Goal]:
@@ -111,7 +119,7 @@ def _goals_by_name(db: Session, user_id: int | None) -> dict[str, models.Goal]:
 def _seed_expenses(
     db: Session,
     channels: dict[str, models.Channel],
-    cycles: dict[int, models.Cycle],
+    payout_templates: dict[int, models.PayoutTemplate],
     user_id: int | None,
 ) -> None:
     payroll, gcash, maya, unionbank, rcbc_cc = (
@@ -121,7 +129,11 @@ def _seed_expenses(
         channels.get("UnionBank UNO"),
         channels.get("RCBC Credit Card"),
     )
-    p15, p30, freelance = cycles.get(15), cycles.get(30), cycles.get(5)
+    p15, p30, freelance = (
+        payout_templates.get(15),
+        payout_templates.get(30),
+        payout_templates.get(5),
+    )
     if (
         payroll is None
         or gcash is None
@@ -134,32 +146,39 @@ def _seed_expenses(
     ):
         return
 
-    def expense(name: str, amount: float, cycle: models.Cycle, channel: models.Channel) -> None:
+    # p15/p30/freelance no longer parameterize the seeded expenses via a
+    # PayoutTemplate FK (Expense dropped that tie in #240 phase 4) -- they're
+    # used below only to supply each expense's due_day (via .payout_day), so
+    # the new Calendar page (#241) isn't empty out of the box on sample data.
+    def expense(name: str, amount: float, channel: models.Channel, due_day: int) -> None:
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
-                name=name, amount=amount, cycle_id=cycle.id, channel_id=channel.id
+                name=name,
+                amount=amount,
+                channel_id=channel.id,
+                due_day=due_day,
             ),
             user_id,
         )
 
-    expense("Rent", 12000, p15, payroll)
-    expense("Electricity", 2200, p15, payroll)
-    expense("Water", 450, p15, payroll)
-    expense("Car Amortization", 8500, p15, payroll)
-    expense("Internet", 1699, p15, gcash)
+    expense("Rent", 12000, payroll, p15.payout_day)
+    expense("Electricity", 2200, payroll, p15.payout_day)
+    expense("Water", 450, payroll, p15.payout_day)
+    expense("Car Amortization", 8500, payroll, p15.payout_day)
+    expense("Internet", 1699, gcash, p15.payout_day)
     # Deliberately larger than what gets transferred into this card this
     # cycle, so it goes negative and trips the "channel is short" warning.
-    expense("Card Annual Fee", 600, p15, rcbc_cc)
+    expense("Card Annual Fee", 600, rcbc_cc, p15.payout_day)
 
-    expense("Groceries", 6000, p30, gcash)
-    expense("Phone Plan", 999, p30, gcash)
-    expense("Gym Membership", 1500, p30, gcash)
-    expense("Insurance Premium", 3200, p30, payroll)
-    expense("Streaming Subscriptions", 799, p30, maya)
+    expense("Groceries", 6000, gcash, p30.payout_day)
+    expense("Phone Plan", 999, gcash, p30.payout_day)
+    expense("Gym Membership", 1500, gcash, p30.payout_day)
+    expense("Insurance Premium", 3200, payroll, p30.payout_day)
+    expense("Streaming Subscriptions", 799, maya, p30.payout_day)
 
-    expense("Tax Reserve", 3600, freelance, unionbank)
-    expense("Software Subscriptions", 2200, freelance, unionbank)
+    expense("Tax Reserve", 3600, unionbank, freelance.payout_day)
+    expense("Software Subscriptions", 2200, unionbank, freelance.payout_day)
 
 
 def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int | None) -> None:
@@ -212,14 +231,15 @@ def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int |
     )
 
 
-# Per-cycle transfer graph: (from channel name, to channel name, amount).
-# Multi-hop chains (Payroll -> Savings -> Time Deposit, Gateway -> UnionBank
-# -> Savings/Cash) and funding-source pass-throughs (GCash/Maya -> their
-# credit cards) exercise the canvas's shortest-path routing and the
-# balance/warning rollups the same way real usage would. Keyed by
-# payout_day now that cycles no longer have a distinct free-text label
-# (see issue #189) -- 5 is the "Freelance Payout" cycle seeded above.
-_TRANSFERS_BY_CYCLE: dict[int, list[tuple[str, str, float]]] = {
+# Keyed by payout_day purely for readability/history (these were once each
+# template's own separate canvas, pre-#240-phase-5a) -- _seed_canvas now
+# merges every day's specs into one combined canvas, since every template
+# shares a single CashFlowMonth. Multi-hop chains (Payroll -> Savings ->
+# Time Deposit, Gateway -> UnionBank -> Savings/Cash) and funding-source
+# pass-throughs (GCash/Maya -> their credit cards) exercise the canvas's
+# shortest-path routing and the balance/warning rollups the same way real
+# usage would. 5 is the "Freelance Payout" template seeded above.
+_TRANSFERS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
     15: [
         ("BPI Payroll", "GCash", 5000),
         ("BPI Payroll", "BPI Savings", 3000),
@@ -243,10 +263,11 @@ _TRANSFERS_BY_CYCLE: dict[int, list[tuple[str, str, float]]] = {
     ],
 }
 
-# Per-cycle goal contributions: (channel name, goal name, amount). Vacation
-# Fund is fed from two different channels in two different cycles, and
-# Emergency Fund/Wedding Fund share a channel -- both common real patterns.
-_CONTRIBUTIONS_BY_CYCLE: dict[int, list[tuple[str, str, float]]] = {
+# Same per-payout-day keying/merge note as _TRANSFERS_BY_PAYOUT_DAY above:
+# (channel name, goal name, amount). Vacation Fund is fed from two different
+# channels under two different templates, and Emergency Fund/Wedding Fund
+# share a channel -- both common real patterns.
+_CONTRIBUTIONS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
     15: [
         ("BPI Savings", "Emergency Fund", 2000),
         ("Maya", "Vacation Fund", 800),
@@ -267,58 +288,72 @@ _CONTRIBUTIONS_BY_CYCLE: dict[int, list[tuple[str, str, float]]] = {
 def _seed_canvas(
     db: Session,
     channels: dict[str, models.Channel],
-    cycles: dict[int, models.Cycle],
+    payout_templates: dict[int, models.PayoutTemplate],
     goals: dict[str, models.Goal],
     user_id: int | None,
 ) -> None:
-    for day, cycle in cycles.items():
-        transfer_specs = _TRANSFERS_BY_CYCLE.get(day, [])
-        contribution_specs = _CONTRIBUTIONS_BY_CYCLE.get(day, [])
-        if not (transfer_specs or contribution_specs):
-            continue
+    """One combined `save_canvas` call for every template's specs merged
+    together -- #240 phase 5a: `save_canvas` always resolves to the single
+    current CashFlowMonth now, regardless of which payout_template_id is
+    passed, so calling it once per template (the old per-template shape)
+    would have each call's delete-and-recreate wipe out the previous
+    call's placements/transfers/contributions for that same shared month."""
+    transfer_specs = [spec for specs in _TRANSFERS_BY_PAYOUT_DAY.values() for spec in specs]
+    contribution_specs = [spec for specs in _CONTRIBUTIONS_BY_PAYOUT_DAY.values() for spec in specs]
+    if not payout_templates or not (transfer_specs or contribution_specs):
+        return
 
-        transfers = [
-            schemas.CanvasTransferIn(
-                from_channel_id=channels[from_name].id,
-                to_channel_id=channels[to_name].id,
-                amount=amount,
-            )
-            for from_name, to_name, amount in transfer_specs
-            if from_name in channels and to_name in channels
-        ]
-        contributions = [
-            schemas.CanvasGoalContributionIn(
-                channel_id=channels[channel_name].id, goal_id=goals[goal_name].id, amount=amount
-            )
-            for channel_name, goal_name, amount in contribution_specs
-            if channel_name in channels and goal_name in goals
-        ]
-
-        channel_ids = (
-            {t.from_channel_id for t in transfers}
-            | {t.to_channel_id for t in transfers}
-            | {c.channel_id for c in contributions}
+    transfers = [
+        schemas.CanvasTransferIn(
+            from_channel_id=channels[from_name].id,
+            to_channel_id=channels[to_name].id,
+            amount=amount,
         )
-        goal_ids = {c.goal_id for c in contributions}
-
-        error = crud.save_canvas(
-            db,
-            cycle.id,
-            schemas.CanvasSaveIn(
-                channel_placements=[
-                    schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0)
-                    for cid in channel_ids
-                ],
-                goal_placements=[
-                    schemas.CanvasGoalPlacementIn(goal_id=gid, x=0, y=0) for gid in goal_ids
-                ],
-                transfers=transfers,
-                goal_contributions=contributions,
-            ),
-            user_id,
+        for from_name, to_name, amount in transfer_specs
+        if from_name in channels and to_name in channels
+    ]
+    contributions = [
+        schemas.CanvasGoalContributionIn(
+            channel_id=channels[channel_name].id, goal_id=goals[goal_name].id, amount=amount
         )
-        if error:
-            raise RuntimeError(f"seed canvas failed for payout day {day!r}: {error}")
+        for channel_name, goal_name, amount in contribution_specs
+        if channel_name in channels and goal_name in goals
+    ]
+
+    channel_ids = (
+        {t.from_channel_id for t in transfers}
+        | {t.to_channel_id for t in transfers}
+        | {c.channel_id for c in contributions}
+    )
+    goal_ids = {c.goal_id for c in contributions}
+
+    # #240 phase 5b: save_canvas now takes a real cash_flow_month_id, not a
+    # stand-in payout template -- resolve whichever CashFlowMonth the
+    # templates seeded above most recently combined into (same pick
+    # cashflow_page_data's old "most recent" behavior made, before phase 5b
+    # added real navigation; seeding always wants "whatever's freshest",
+    # never a lazily-generated brand-new month with no income behind it).
+    cash_flow_month_id = crud._most_recent_cash_flow_month_id(db, user_id)
+    if cash_flow_month_id is None:
+        return
+
+    error = crud.save_canvas(
+        db,
+        cash_flow_month_id,
+        schemas.CanvasSaveIn(
+            channel_placements=[
+                schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0) for cid in channel_ids
+            ],
+            goal_placements=[
+                schemas.CanvasGoalPlacementIn(goal_id=gid, x=0, y=0) for gid in goal_ids
+            ],
+            transfers=transfers,
+            goal_contributions=contributions,
+        ),
+        user_id,
+    )
+    if error:
+        raise RuntimeError(f"seed canvas failed: {error}")
 
 
 def _seed_credit_lines(
@@ -370,19 +405,19 @@ def seed_if_empty(db: Session, user_id: int | None) -> None:
         _seed_channels(db, user_id)
     channels = _channels_by_name(db, user_id)
 
-    if _is_empty(db, models.Cycle, user_id):
-        _seed_cycles(db, channels, user_id)
-    cycles = _cycles_by_day(db, user_id)
+    if _is_empty(db, models.PayoutTemplate, user_id):
+        _seed_payout_templates(db, channels, user_id)
+    payout_templates = _payout_templates_by_day(db, user_id)
 
     if _is_empty(db, models.Expense, user_id):
-        _seed_expenses(db, channels, cycles, user_id)
+        _seed_expenses(db, channels, payout_templates, user_id)
 
     if _is_empty(db, models.Goal, user_id):
         _seed_goals(db, channels, user_id)
     goals = _goals_by_name(db, user_id)
 
     if _is_empty(db, models.Transfer, user_id):
-        _seed_canvas(db, channels, cycles, goals, user_id)
+        _seed_canvas(db, channels, payout_templates, goals, user_id)
 
     if _is_empty(db, models.CreditLine, user_id):
         _seed_credit_lines(db, channels, user_id)

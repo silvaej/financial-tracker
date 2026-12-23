@@ -346,6 +346,18 @@
     @apply h-px bg-line my-1;
   }
 
+  /* Wraps #page-content (.page below) and #page-skeleton-overlay (#247) --
+     relative positioning context so the overlay's absolute inset-0 lands
+     exactly on top of #page-content, and now holds the flex-1 role #page-
+     content used to hold directly: #page-content itself becomes absolute
+     inset-0 within this shell (see .page below) so both it and the
+     overlay occupy the exact same box regardless of which is visible.
+     This is what lets base.html keep the overlay as a sibling of
+     #page-content rather than nested inside it, so htmx's innerHTML swap
+     of #page-content on every nav request never touches the overlay. */
+  .page-shell {
+    @apply relative flex-1 min-w-0;
+  }
   .page {
     /* Full-width scroll container -- overflow-y-auto stays here so its
        native scrollbar sits at the true browser-window edge. The width
@@ -357,8 +369,11 @@
        confirming the exact math: page capped to 1280px, viewport ~1912px,
        scrollbar sitting ~280px short of the true edge) after #139 shipped
        centered. Splitting "what scrolls" from "what's width-capped" fixes
-       that without giving up centering. */
-    @apply flex-1 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
+       that without giving up centering. absolute inset-0 (rather than the
+       old flex-1, now on .page-shell above) so .page fills .page-shell's
+       box precisely -- same resulting box as before, since .page-shell
+       occupies the flex row slot .page used to occupy directly. */
+    @apply absolute inset-0 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
   }
   /* Every page partial's root element is <div id="{section}-page">
      (expenses-page, goals-page, cashflow-page, ...) -- targeting that
@@ -385,6 +400,21 @@
 
   .card {
     @apply bg-card border border-line rounded-lg px-4 py-3.5;
+  }
+  /* Shared QR-code viewer (#243). Fixed white/black, never --color-card/
+     --color-ink -- a QR code needs a light margin around it to keep
+     scanning reliably even when the rest of the app is in dark mode. */
+  .qr-viewer-card {
+    @apply relative bg-white rounded-2xl p-6 flex flex-col items-center gap-3 shadow-2xl;
+  }
+  .qr-viewer-image {
+    @apply w-56 h-56 object-contain;
+  }
+  .qr-viewer-name {
+    @apply text-sm font-semibold text-black;
+  }
+  .qr-viewer-close {
+    @apply absolute -top-3 -right-3 w-8 h-8 rounded-full bg-ink text-paper flex items-center justify-center text-lg leading-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .card-label {
     @apply text-[11px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5;
@@ -480,26 +510,6 @@
   }
   .nudge-dismiss {
     @apply bg-transparent border-0 text-ink-soft text-xs font-semibold cursor-pointer whitespace-nowrap self-center hover:text-ink hover:underline;
-  }
-
-  /* Payout cycle history's clickable timeline of "Live template" + each
-     closed cycle -- see #84. Mirrors .preset-trigger's button-chip
-     language rather than introducing a new visual style. */
-  .cycle-rail {
-    @apply flex items-center gap-2 flex-wrap;
-  }
-  .cycle-chip {
-    @apply inline-flex items-center gap-1.5 text-xs font-semibold text-ink-soft px-3 py-1.5 rounded-full border border-line bg-card cursor-pointer hover:border-accent hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
-  }
-  .cycle-chip-active {
-    @apply bg-accent/10 text-accent border-accent;
-  }
-
-  /* Hints that a payout period's payout_day has passed with no cycle closed
-     since -- see #134. Plain dot, not a .warn-pill: this is a nudge next to
-     an existing label, not a standalone status needing its own text. */
-  .overdue-dot {
-    @apply inline-block w-2 h-2 rounded-full bg-rust align-middle;
   }
 
   .led {
@@ -758,6 +768,103 @@
   }
   .has-overflow .warn-more {
     display: flex;
+  }
+
+  /* Cash Flow's month-nav header (#240 phase 5b). Prev/next reuse .icon-btn
+     as-is, and the "This month"/"Jump to today" indicator reuses .pill
+     directly in the template (see partials/cashflow_page.html) -- only this
+     row's own flex layout has no existing equivalent to reuse. */
+  .month-nav {
+    @apply flex items-center justify-between gap-3 flex-wrap bg-card border border-line rounded-lg px-3.5 py-2.5 mb-5;
+  }
+  .month-nav-controls {
+    @apply flex items-center gap-1;
+  }
+  .month-nav-label {
+    @apply font-serif font-semibold text-[15px] min-w-[9ch] text-center;
+  }
+
+  /* Calendar section (#241) -- month grid of bill-due/payout chips plus a
+     day-detail panel below it. Prefixed `cal-` throughout since "day"/
+     "grid"/"chip"/"legend" are generic enough names to risk colliding with
+     an unrelated future component (this file already has its own,
+     differently-shaped `.legend` for the Assets allocation pie chart). */
+  .cal-legend {
+    @apply flex gap-4 flex-wrap text-[11.5px] text-ink-soft mb-3;
+  }
+  .cal-legend-item {
+    @apply inline-flex items-center gap-1.5;
+  }
+  .cal-legend-dot {
+    @apply w-2 h-2 rounded-full inline-block;
+  }
+  .cal-legend-dot-overdue {
+    @apply w-2 h-2 rounded-full inline-block;
+    outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-grid {
+    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg overflow-hidden mb-5;
+  }
+  .cal-dow {
+    @apply bg-paper-dim text-center py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-soft;
+  }
+  .cal-day {
+    @apply bg-card min-h-[92px] p-1.5 block w-full text-left align-top cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
+  }
+  .cal-day-not-month {
+    @apply bg-paper-dim opacity-45;
+  }
+  .cal-day-today {
+    box-shadow: inset 0 0 0 2px var(--color-accent);
+  }
+  .cal-day-selected {
+    box-shadow: inset 0 0 0 2px var(--color-gold);
+  }
+  .cal-day-today.cal-day-selected {
+    box-shadow:
+      inset 0 0 0 2px var(--color-accent),
+      inset 0 0 0 4px var(--color-gold);
+  }
+  .cal-day-num {
+    @apply font-mono text-[11px] text-ink-soft;
+  }
+  .cal-day-today .cal-day-num {
+    @apply text-accent font-bold;
+  }
+  .cal-chip-list {
+    @apply flex flex-col gap-1 mt-1;
+  }
+  .cal-chip {
+    @apply flex items-center gap-1 text-[10px] rounded px-1.5 py-0.5 overflow-hidden whitespace-nowrap;
+  }
+  .cal-chip-text {
+    @apply overflow-hidden text-ellipsis;
+  }
+  .cal-chip-bill {
+    @apply bg-rust-soft text-rust;
+  }
+  .cal-chip-payout {
+    @apply bg-accent/10 text-accent;
+  }
+  .cal-chip-overdue {
+    outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-detail-row {
+    @apply flex items-center justify-between gap-2.5 py-1.5 border-b border-line text-sm last:border-b-0;
+  }
+  .cal-detail-left {
+    @apply flex items-center gap-2;
+  }
+  .cal-detail-amt {
+    @apply font-mono font-semibold text-sm shrink-0;
+  }
+  .cal-detail-amt-pos {
+    @apply text-accent;
+  }
+  .cal-detail-overdue {
+    @apply text-[10px] font-semibold uppercase tracking-wide text-rust ml-1;
   }
 
   .toolbox {
@@ -1051,6 +1158,59 @@
   .provider-btn:disabled {
     @apply opacity-45 cursor-not-allowed hover:bg-transparent;
   }
+
+  /* Nav-bar navigation skeleton overlay (#247) -- see base.html for the
+     click/timer logic that shows/hides this and app/templates/partials/
+     page_skeletons.html for the per-route markup. Baked hidden here
+     (same pattern as .sheet-overlay above): JS toggles the plain "hidden"/
+     "block" utility classes on top to show/hide it and the one matching
+     [data-skel-route] block inside, rather than this component class
+     ever changing. z-40 clears every z-index used *inside* page content
+     (max z-30, the cash-flow canvas tooltip/zoom controls) so the overlay
+     always fully covers the stale page underneath it. */
+  .skel-overlay {
+    @apply hidden absolute inset-0 z-40 overflow-y-auto overflow-x-hidden bg-paper px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8;
+  }
+  .skel-route {
+    @apply hidden max-w-7xl mx-auto;
+  }
+
+  /* Shimmering placeholder bar standing in for a line of text, a number,
+     or a card/table cell's worth of data. The animated sweep is wrapped in
+     prefers-reduced-motion below so a reduced-motion user still gets a
+     static (non-animated) placeholder bar -- still useful as a loading
+     indicator, just without the motion. */
+  .skel-bar {
+    @apply block rounded bg-line;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .skel-bar {
+      background-image: linear-gradient(
+        90deg,
+        var(--color-line) 25%,
+        var(--color-paper-dim) 50%,
+        var(--color-line) 75%
+      );
+      background-size: 200% 100%;
+      animation: skel-shimmer 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes skel-shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
+  }
+
+  /* Calendar skeleton's day cells reuse .cal-grid/.cal-dow from the real
+     Calendar page as-is -- only the day cell itself needs a placeholder
+     variant, since the real .cal-day is a <button> with hover/focus states
+     that don't apply here. */
+  .skel-cal-day {
+    @apply bg-card min-h-[92px] p-1.5;
+  }
 }
 
 /* Temporary gate (see issue #168): the app's mobile responsive layout below
@@ -1063,6 +1223,7 @@
     display: flex;
   }
   #page-content,
+  #page-shell,
   .rail,
   .tabbar,
   .sheet-overlay {

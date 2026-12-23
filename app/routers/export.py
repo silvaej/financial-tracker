@@ -49,21 +49,23 @@ def export_channels(
     return _csv_response(rows, ["Name", "Color", "Type", "Actual Balance"], "channels.csv")
 
 
-@router.get("/cycles.csv")
-def export_cycles(
+@router.get("/payout-templates.csv")
+def export_payout_templates(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
-    cycles = crud.list_cycles(db, current_user.id)
+    payout_templates = crud.list_payout_templates(db, current_user.id)
     rows = [
         [
-            crud.ordinal_label(c.payout_day),
-            c.income_amount,
-            c.receiving_channel.name if c.receiving_channel else "",
+            crud.ordinal_label(p.payout_day),
+            p.income_amount,
+            p.receiving_channel.name if p.receiving_channel else "",
         ]
-        for c in cycles
+        for p in payout_templates
     ]
-    return _csv_response(rows, ["Payout Day", "Income Amount", "Receiving Channel"], "cycles.csv")
+    return _csv_response(
+        rows, ["Payout Day", "Income Amount", "Receiving Channel"], "payout-templates.csv"
+    )
 
 
 @router.get("/expenses.csv")
@@ -72,10 +74,8 @@ def export_expenses(
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
     expenses = crud.list_expenses(db, current_user.id)
-    rows = [
-        [e.name, e.amount, crud.ordinal_label(e.cycle.payout_day), e.channel.name] for e in expenses
-    ]
-    return _csv_response(rows, ["Name", "Amount", "Cycle", "Channel"], "expenses.csv")
+    rows = [[e.name, e.amount, e.channel.name] for e in expenses]
+    return _csv_response(rows, ["Name", "Amount", "Channel"], "expenses.csv")
 
 
 @router.get("/one-time-expenses.csv")
@@ -89,7 +89,7 @@ def export_one_time_expenses(
             e.name,
             e.amount,
             e.date.isoformat(),
-            crud.ordinal_label(e.cycle.payout_day),
+            crud.month_label(e.cash_flow_month.year, e.cash_flow_month.month),
             e.channel.name,
             e.category.name if e.category else "",
         ]
@@ -97,7 +97,7 @@ def export_one_time_expenses(
     ]
     return _csv_response(
         rows,
-        ["Name", "Amount", "Date", "Cycle", "Channel", "Category"],
+        ["Name", "Amount", "Date", "Month", "Channel", "Category"],
         "one-time-expenses.csv",
     )
 
@@ -110,11 +110,11 @@ def export_transfers(
     transfers = crud.list_all_transfers(db, current_user.id)
     rows = [
         [
-            crud.ordinal_label(t.cycle.payout_day),
+            crud.month_label(t.cash_flow_month.year, t.cash_flow_month.month),
             t.from_channel.name,
             t.to_channel.name,
             t.amount,
         ]
         for t in transfers
     ]
-    return _csv_response(rows, ["Cycle", "From Channel", "To Channel", "Amount"], "transfers.csv")
+    return _csv_response(rows, ["Month", "From Channel", "To Channel", "Amount"], "transfers.csv")

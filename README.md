@@ -2,27 +2,29 @@
 
 A personal "ledger" budgeting tool — model how income actually moves through your real accounts, not just where it ends up.
 
-Most budgeting apps show you one running balance. Vantage models the workflow separately: income arrives on a recurring **payout period**, lands in one **channel** (a bank account, e-wallet, or credit card), gets routed onward via explicit **transfers**, and pays **expenses** along the way. Every payout period gets its own computed balance per channel — because your channels and routing are yours to define, there's no fixed diagram to fit into.
+Most budgeting apps show you one running balance. Vantage models the workflow separately: income arrives on a recurring **payout** (e.g. "the 15th"), lands in one **channel** (a bank account, e-wallet, or credit card), gets routed onward via explicit **transfers**, and pays **expenses** along the way. Every calendar month gets its own computed balance per channel on the **Cash Flow** page — because your channels and routing are yours to define, there's no fixed diagram to fit into.
 
 ## Screenshots
 
 <img src="docs/screenshot-overview.jpg" alt="Vantage Overview page — net worth summary, upcoming expenses, goals, and credit utilization" width="800">
 
-<img src="docs/screenshot-expenses.jpg" alt="Vantage Expenses page — channels, payout periods, and recurring bills" width="800">
+<img src="docs/screenshot-expenses.jpg" alt="Vantage Expenses page — channels, payouts, and recurring bills" width="800">
 
 ## What's inside
 
-- **Channels** — the accounts money actually moves through
-- **Payout periods** — recurring pay dates, each with its own income amount and receiving channel
-- **Transfers** — explicit, per-period moves of money from one channel to another
-- **Expenses** — recurring bills tied to a payout period and a channel, with due-day tracking and a paid/unpaid toggle
-- **Goals, Credit, Assets** — savings targets funded incrementally per payout period, credit line utilization, and a simple asset list feeding an overall net-worth figure on Overview
+- **Channels** — the accounts money actually moves through, each optionally carrying an uploaded QR code for quick payment/transfer
+- **Payouts** — recurring pay dates (e.g. "the 15th"), each with its own income amount and receiving channel; every real occurrence lands on a specific date
+- **Cash Flow** — one computed balance canvas per calendar month, combining that month's payouts, transfers, and expenses per channel
+- **Transfers** — explicit, per-month moves of money from one channel to another
+- **Expenses** — recurring bills tied to a channel, with due-day tracking, categories, and a paid/unpaid toggle that resets automatically each month; plus a separate **one-time expenses** list for non-recurring spends
+- **Goals, Credit, Assets** — savings targets funded incrementally per month, credit line utilization, and a simple asset list feeding an overall net-worth figure on Overview
+- **Calendar** — a monthly view of upcoming bill due-dates and payout dates
 
-Sign-in is Google/GitHub OAuth only — no passwords. Multi-tenant: every user's data is fully isolated from every other user's.
+Sign-in is Google/GitHub OAuth only — no passwords. Multi-tenant: every user's data is fully isolated from every other user's. CSV export is available for every entity; a self-service "reset all my data" action lives on `/account`.
 
 ## Status
 
-Pre-1.0 (`0.2.0-beta`). Actively developed; expect schema and UI changes between releases.
+Pre-1.0 (`0.5.0-beta`). Actively developed; expect schema and UI changes between releases.
 
 ## Quickstart
 

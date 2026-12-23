@@ -29,30 +29,28 @@ def _create_channel(client: TestClient, name: str) -> str:
     return match.group(1)
 
 
-def _create_cycle(client: TestClient, payout_day: int, channel_id: str) -> str:
+def _create_payout_template(client: TestClient, payout_day: int, channel_id: str) -> str:
     response = client.post(
-        "/cycles",
+        "/payout-templates",
         data={
             "income_amount": "1000",
             "receiving_channel_id": channel_id,
             "payout_day": str(payout_day),
         },
     )
-    matches = re.findall(r"/cycles/(\d+)", response.text)
+    matches = re.findall(r"/payout-templates/(\d+)", response.text)
     assert matches
     return matches[-1]
 
 
 def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -73,7 +71,6 @@ def test_create_and_delete_one_time_expense(client: TestClient) -> None:
 
 def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     for amount in ("0", "-50"):
         response = client.post(
@@ -81,7 +78,6 @@ def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestCli
             data={
                 "name": "Gift",
                 "amount": amount,
-                "cycle_id": cycle_id,
                 "channel_id": channel_id,
                 "date": "2026-09-10",
             },
@@ -91,14 +87,12 @@ def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestCli
 
 def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     response = client.post(
         "/one-time-expenses",
         data={
             "name": "   ",
             "amount": "500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -107,18 +101,17 @@ def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient
 
 
 def test_update_one_time_expense(client: TestClient) -> None:
+    """#240 phase 5b: a one-time expense's month is derived purely from its
+    own `date` now -- there's no more payout/cycle selection to switch on
+    update, so this only exercises switching name/amount/channel/date."""
     channel_id = _create_channel(client, "BPI")
     other_channel_id = _create_channel(client, "GCash")
-    client.patch("/cycles/count", data={"cycles_per_month": "2"})
-    cycle_id = _create_cycle(client, 15, channel_id)
-    other_cycle_id = _create_cycle(client, 30, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -132,7 +125,6 @@ def test_update_one_time_expense(client: TestClient) -> None:
         data={
             "name": "Vet Visit (updated)",
             "amount": "2000",
-            "cycle_id": other_cycle_id,
             "channel_id": other_channel_id,
             "date": "2026-09-22",
         },
@@ -157,13 +149,11 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
         db.close()
 
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -177,7 +167,6 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
             "channel_id": other_channel_id,
             "date": "2026-09-10",
         },
@@ -194,19 +183,11 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
-            db,
-            schemas.CycleCreate(
-                payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
-            ),
-            other_user_id,
-        )
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
                 name="Someone else's spend",
                 amount=500,
-                cycle_id=other_cycle.id,
                 channel_id=other_channel.id,
                 date=date(2026, 9, 10),
             ),
@@ -214,13 +195,6 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         )
 
         my_channel = crud.create_channel(db, schemas.ChannelCreate(name="Mine"), TEST_USER_ID)
-        my_cycle = crud.create_cycle(
-            db,
-            schemas.CycleCreate(
-                payout_day=30, income_amount=500, receiving_channel_id=my_channel.id
-            ),
-            TEST_USER_ID,
-        )
 
         result = crud.update_one_time_expense(
             db,
@@ -228,7 +202,6 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
             schemas.OneTimeExpenseUpdate(
                 name="Hijacked",
                 amount=1,
-                cycle_id=my_cycle.id,
                 channel_id=my_channel.id,
                 date=date(2026, 9, 10),
             ),
@@ -256,19 +229,11 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
-            db,
-            schemas.CycleCreate(
-                payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
-            ),
-            other_user_id,
-        )
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
                 name="Someone else's spend",
                 amount=500,
-                cycle_id=other_cycle.id,
                 channel_id=other_channel.id,
                 date=date(2026, 9, 10),
             ),
@@ -285,13 +250,11 @@ def test_delete_one_time_expense_requires_ownership() -> None:
 
 def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -301,7 +264,6 @@ def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-18",
         },
@@ -323,19 +285,11 @@ def test_clear_all_only_affects_the_acting_user() -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
-            db,
-            schemas.CycleCreate(
-                payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
-            ),
-            other_user_id,
-        )
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
                 name="Someone else's spend",
                 amount=500,
-                cycle_id=other_cycle.id,
                 channel_id=other_channel.id,
                 date=date(2026, 9, 10),
             ),
@@ -356,9 +310,11 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
-        cycle = crud.create_cycle(
+        cycle = crud.create_payout_template(
             db,
-            schemas.CycleCreate(payout_day=15, income_amount=1000, receiving_channel_id=channel.id),
+            schemas.PayoutTemplateCreate(
+                payout_day=15, income_amount=1000, receiving_channel_id=channel.id
+            ),
             TEST_USER_ID,
         )
         crud.create_one_time_expense(
@@ -366,13 +322,17 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
             schemas.OneTimeExpenseCreate(
                 name="Aircon Repair",
                 amount=350,
-                cycle_id=cycle.id,
                 channel_id=channel.id,
                 date=date(2026, 9, 10),
             ),
             TEST_USER_ID,
         )
 
+        # This test's only PayoutTemplate and only CashFlowMonth are both the
+        # first (and only) row of their kind in this fresh per-test DB, so
+        # cycle.id also happens to be the right cash_flow_month_id here --
+        # channel_balances() itself has taken a cash_flow_month_id, not a
+        # payout_template_id, since #240 phase 5a.
         balances = {c.id: net for c, net in crud.channel_balances(db, cycle.id, TEST_USER_ID)}
         assert balances[channel.id] == 1000 - 350
     finally:
@@ -381,13 +341,11 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
 
 def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -398,23 +356,28 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_cycle_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
+def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: TestClient) -> None:
+    """Regression guard for #240 phase 5a: OneTimeExpense now anchors to a
+    CashFlowMonth derived from its own date (not to a specific template's
+    Payout any more, see models.OneTimeExpense's docstring), so it can never
+    block deleting a payout template -- this is the inverse of the old (now-
+    removed) in-use rejection. #240 phase 5b additionally drops the
+    OneTimeExpense form's vestigial payout-template selection entirely."""
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
+    cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
     )
 
-    response = client.delete(f"/cycles/{cycle_id}")
-    assert response.status_code == 409
-    assert "still used" in response.json()["detail"]
+    response = client.delete(f"/payout-templates/{cycle_id}")
+    assert response.status_code == 200
+    assert f'id="edit-payout-template-form-{cycle_id}"' not in response.text
 
 
 def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
@@ -428,13 +391,11 @@ def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClie
     category_id = match.group(1)
 
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "category_id": category_id,
             "date": "2026-09-10",
@@ -456,7 +417,6 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
     client: TestClient,
 ) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     empty_page = client.get("/expenses", headers={"HX-Request": "true"})
     assert "disabled" in _clear_all_button(empty_page.text)
@@ -466,7 +426,6 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -477,14 +436,12 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
 
 def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -506,14 +463,12 @@ def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
 
 def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -532,14 +487,12 @@ def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
 
 def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -550,14 +503,12 @@ def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestCl
 
 def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     response = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -569,7 +520,6 @@ def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> No
 
 def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     oversized = b"%PDF-1.4\n" + b"\xff" * (5 * 1024 * 1024 + 1)
     response = client.post(
@@ -577,7 +527,6 @@ def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -589,14 +538,12 @@ def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
 
 def test_remove_receipt(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -616,14 +563,12 @@ def test_remove_receipt(client: TestClient) -> None:
 
 def test_upload_receipt_on_update(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
 
     create = client.post(
         "/one-time-expenses",
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -637,7 +582,6 @@ def test_upload_receipt_on_update(client: TestClient) -> None:
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -659,19 +603,11 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
         other_channel = crud.create_channel(
             db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
         )
-        other_cycle = crud.create_cycle(
-            db,
-            schemas.CycleCreate(
-                payout_day=15, income_amount=1000, receiving_channel_id=other_channel.id
-            ),
-            other_user_id,
-        )
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
                 name="Someone else's spend",
                 amount=500,
-                cycle_id=other_cycle.id,
                 channel_id=other_channel.id,
                 date=date(2026, 9, 10),
             ),
@@ -690,13 +626,11 @@ def test_one_time_expenses_filter_by_name(client: TestClient) -> None:
     """Regression test for #216: the one-time expenses table had no name
     filter, unlike the recurring expenses table right above it."""
     channel_id = _create_channel(client, "BPI")
-    cycle_id = _create_cycle(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
             "name": "Vet Visit",
             "amount": "1500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },
@@ -706,7 +640,6 @@ def test_one_time_expenses_filter_by_name(client: TestClient) -> None:
         data={
             "name": "Aircon Repair",
             "amount": "3500",
-            "cycle_id": cycle_id,
             "channel_id": channel_id,
             "date": "2026-09-10",
         },

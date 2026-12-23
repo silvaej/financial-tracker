@@ -60,15 +60,45 @@
   // also makes a freshly-dragged channel's expense node land correctly
   // without needing a Save round-trip. Once a user manually drags an
   // expense node, it stops auto-following so their placement sticks.
+  //
+  // #209: an auto-attached Goal node (data-auto-attached="true" -- a Goal
+  // with a channel_id, rendered read-only the same way an Expenses node is)
+  // follows the same rule, grouped under its channel via data-channel-id
+  // rather than decoding it from the node id (a Goal's id is unrelated to
+  // its channel's, unlike an Expense node's "expense-{channelId}" id). Any
+  // Expenses node always sits first, then auto-attached Goals stack below
+  // it in DOM order, each using the same EXPENSE_GAP spacing so none overlap.
   function repositionExpenseNodes(canvas) {
-    canvas.querySelectorAll('.canvas-node[data-node-kind="expense"]').forEach((expenseNode) => {
-      if (expenseNode.dataset.manuallyPositioned === "true") return;
-      const channelId = "channel-" + expenseNode.dataset.nodeId.split("-")[1];
+    const groups = new Map();
+    canvas
+      .querySelectorAll(
+        '.canvas-node[data-node-kind="expense"], .canvas-node[data-auto-attached="true"]'
+      )
+      .forEach((node) => {
+        if (node.dataset.manuallyPositioned === "true") return;
+        const channelId =
+          node.dataset.nodeKind === "expense"
+            ? "channel-" + node.dataset.nodeId.split("-")[1]
+            : "channel-" + node.dataset.channelId;
+        if (!groups.has(channelId)) groups.set(channelId, []);
+        groups.get(channelId).push(node);
+      });
+
+    groups.forEach((stackedNodes, channelId) => {
       const channelNode = canvas.querySelector('[data-node-id="' + channelId + '"]');
       if (!channelNode) return;
       const box = nodeBox(channelNode);
-      expenseNode.dataset.x = box.x;
-      expenseNode.dataset.y = box.y + box.h + EXPENSE_GAP;
+      stackedNodes.sort((a, b) => {
+        const aExpense = a.dataset.nodeKind === "expense" ? 0 : 1;
+        const bExpense = b.dataset.nodeKind === "expense" ? 0 : 1;
+        return aExpense - bExpense;
+      });
+      let y = box.y + box.h + EXPENSE_GAP;
+      stackedNodes.forEach((node) => {
+        node.dataset.x = box.x;
+        node.dataset.y = y;
+        y += nodeBox(node).h + EXPENSE_GAP;
+      });
     });
   }
 
@@ -144,7 +174,12 @@
   // Expense nodes/edges are a read-only summary the server derives from
   // each channel's expenses -- not part of the user-editable graph, so
   // they're excluded from connectivity validation and the save/preview
-  // payload (see buildCanvasPayload).
+  // payload (see buildCanvasPayload). Auto-attached Goal nodes (#209) get
+  // the same treatment via a separate data-auto-attached check wherever
+  // this file special-cases data-node-kind="expense" -- their contribution
+  // *edges* stay fully real/interactive though (isRealEdge and
+  // buildCanvasPayload's edge-scanning half are untouched), only the node's
+  // own position/removability is fixed like an Expense's.
   function isRealEdge(line) {
     return line.dataset.edgeId.indexOf("expense-") !== 0;
   }
@@ -157,7 +192,10 @@
       connected.add(line.dataset.to);
     });
     return Array.from(canvas.querySelectorAll(".canvas-node")).filter(
-      (node) => node.dataset.nodeKind !== "expense" && !connected.has(node.dataset.nodeId)
+      (node) =>
+        node.dataset.nodeKind !== "expense" &&
+        node.dataset.autoAttached !== "true" &&
+        !connected.has(node.dataset.nodeId)
     );
   }
 
@@ -297,11 +335,11 @@
   }
 
   function runPreview(canvas) {
-    const cycleId = canvas.dataset.cycleId;
+    const cashFlowMonthId = canvas.dataset.cashFlowMonthId;
     const requestId = (previewRequestIds.get(canvas) || 0) + 1;
     previewRequestIds.set(canvas, requestId);
 
-    fetch("/cashflow/" + cycleId + "/preview", {
+    fetch("/cashflow/" + cashFlowMonthId + "/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(buildCanvasPayload(canvas)),
@@ -748,7 +786,9 @@
     const channelPlacements = [];
     const goalPlacements = [];
     canvas.querySelectorAll(".canvas-node").forEach((node) => {
-      if (node.dataset.nodeKind === "expense") return;
+      // #209: an auto-attached Goal node has no GoalPlacement of its own
+      // either -- same reasoning as the Expense node skip just below.
+      if (node.dataset.nodeKind === "expense" || node.dataset.autoAttached === "true") return;
       const [kind, idStr] = node.dataset.nodeId.split("-");
       const id = parseInt(idStr, 10);
       const x = parseFloat(node.dataset.x) || 0;
@@ -825,6 +865,11 @@
   let dragState = null;
 
   function onPointerDown(evt) {
+    // The QR-view button (#243) sits inside both a toolbox-item and a
+    // placed canvas-node, same reasoning as .canvas-node-remove below --
+    // tapping it must open the viewer, not start a drag/connection.
+    if (evt.target.closest(".js-qr-trigger")) return;
+
     const toolboxItem = evt.target.closest(".toolbox-item");
     if (toolboxItem) {
       evt.preventDefault();
