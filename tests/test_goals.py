@@ -299,8 +299,77 @@ def test_goal_round_up_toggle_reflected_on_page(client: TestClient) -> None:
         },
     )
     assert response.status_code == 200
-    assert 'name="round_up_to_hundred"' in response.text
-    assert re.search(r'name="round_up_to_hundred"[^>]*checked', response.text)
+    assert _round_up_pressed(response.text) == "true"
+
+
+def _round_up_pressed(html: str) -> str:
+    match = re.search(r'aria-pressed="(true|false)"\s+hx-patch="/goals/\d+/round-up"', html)
+    assert match is not None
+    return match.group(1)
+
+
+def _new_goal(client: TestClient) -> str:
+    response = client.post("/goals", data={"name": "Trip", "target": "950", "months": "1"})
+    match = re.search(r'/goals/(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
+def test_round_up_button_toggles_on_and_off(client: TestClient) -> None:
+    goal_id = _new_goal(client)
+    assert _round_up_pressed(client.get("/goals").text) == "false"
+
+    on = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+    assert on.status_code == 200
+    assert _round_up_pressed(on.text) == "true"
+    assert "1,000.00/payout" in on.text
+
+    off = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "false"})
+    assert off.status_code == 200
+    assert _round_up_pressed(off.text) == "false"
+    assert "950.00/payout" in off.text
+
+
+def test_editing_a_goal_keeps_round_up(client: TestClient) -> None:
+    goal_id = _new_goal(client)
+    client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+
+    response = client.patch(
+        f"/goals/{goal_id}",
+        data={"name": "Renamed", "target": "950", "months": "1", "allocated": "0"},
+    )
+
+    assert response.status_code == 200
+    assert "Renamed" in response.text
+    assert _round_up_pressed(response.text) == "true"
+
+
+def test_round_up_toggle_on_another_users_goal_is_404(client: TestClient) -> None:
+    db = TestingSessionLocal()
+    try:
+        other = crud.create_user(db, "other@example.com")
+        goal = models.Goal(name="Theirs", target=950, months=1, user_id=other.id)
+        db.add(goal)
+        db.commit()
+        goal_id = goal.id
+    finally:
+        db.close()
+
+    response = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+
+    assert response.status_code == 404
+    db = TestingSessionLocal()
+    try:
+        theirs = db.get(models.Goal, goal_id)
+        assert theirs is not None
+        assert theirs.round_up_to_hundred is False
+    finally:
+        db.close()
+
+
+def test_goal_progress_line_shows_percent_and_per_payout_only(client: TestClient) -> None:
+    response = client.post("/goals", data={"name": "Trip", "target": "950", "months": "1"})
+    assert re.search(r"0% &middot; [^<]*950\.00/payout\s*</div>", response.text)
 
 
 # --- Starting allocated seed (#207) -----------------------------------------

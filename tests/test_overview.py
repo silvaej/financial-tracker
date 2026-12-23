@@ -141,6 +141,38 @@ def test_overview_net_worth_negative_uses_neg_class(client: TestClient) -> None:
     assert "card-value-neg" in response.text
 
 
+def _net_worth_card(client: TestClient, assets: str, used: str) -> tuple[str, str]:
+    """The net worth card's classes and text for one asset and one credit line."""
+    client.post("/assets", data={"name": "Cash", "amount": assets})
+    client.post("/credit", data={"name": "Card", "limit": "10000", "used": used})
+    response = client.get("/overview")
+    assert response.status_code == 200
+    match = re.search(
+        r'Net worth</div>\s*<div class="(card-value[^"]*)">([^<]*)</div>', response.text
+    )
+    assert match is not None
+    return match.group(1), match.group(2)
+
+
+def test_overview_net_worth_positive_is_signed_and_accented(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "500", "100")
+    assert "card-value-pos" in classes
+    assert text.startswith("+") and text.endswith("400.00")
+
+
+def test_overview_net_worth_below_zero_shows_minus(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "100", "500")
+    assert "card-value-neg" in classes
+    assert text.startswith("-") and text.endswith("400.00")
+
+
+def test_overview_net_worth_zero_has_no_sign_or_color(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "0.3", "0.3")
+    assert classes.strip() == "card-value"
+    assert not text.startswith(("+", "-"))
+    assert text.endswith("0.00")
+
+
 def test_overview_shows_funded_pill_for_completed_goal(client: TestClient) -> None:
     channel = client.post("/channels", data={"name": "Savings", "color": "#8a8a8a"})
     channel_id = re.search(r'/channels/(\d+)"', channel.text)
@@ -177,7 +209,7 @@ def test_overview_shows_funded_pill_for_completed_goal(client: TestClient) -> No
 
     response = client.get("/overview")
     assert response.status_code == 200
-    assert "pill-gold" in response.text
+    assert 'class="pill pill-gold"' in response.text
     assert "Funded" in response.text
 
 

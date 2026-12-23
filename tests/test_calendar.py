@@ -68,7 +68,11 @@ def _set_payout_date(payout_template_id: str, new_date: date) -> None:
 
 
 def _day_cell(html: str, iso_date: str) -> str:
-    match = re.search(rf'data-date="{re.escape(iso_date)}".*?</button>', html, re.DOTALL)
+    match = re.search(
+        rf'data-date="{re.escape(iso_date)}".*?(?=data-date=|class="cal-day-detail")',
+        html,
+        re.DOTALL,
+    )
     assert match is not None, f"no day cell rendered for {iso_date}"
     return match.group(0)
 
@@ -191,3 +195,56 @@ def test_selecting_a_day_updates_the_detail_panel(client: TestClient) -> None:
     )
     assert empty_response.status_code == 200
     assert "Phone" not in empty_response.text
+
+
+def test_day_with_three_entries_shows_them_all_without_a_popover(client: TestClient) -> None:
+    channel_id = _create_channel(client, "BPI")
+    for name in ("Rent", "Water", "Internet"):
+        _create_expense(client, name, "100", channel_id, due_day=12)
+
+    today = date.today()
+    response = client.get("/calendar")
+    cell = _day_cell(response.text, date(today.year, today.month, 12).isoformat())
+    assert cell.count("cal-chip-bill") == 3
+    assert "cal-more" not in cell
+
+
+def test_day_with_more_than_three_entries_shows_three_and_the_full_list(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "BPI")
+    template_id = _create_payout_template(client, 10, "32000", channel_id)
+    today = date.today()
+    target_date = date(today.year, today.month, 12)
+    _set_payout_date(template_id, target_date)
+    for name in ("Rent", "Water", "Internet"):
+        _create_expense(client, name, "100", channel_id, due_day=12)
+
+    response = client.get("/calendar")
+    cell = _day_cell(response.text, target_date.isoformat())
+    button, details = cell.split("<details", 1)
+    # The payout counts toward the three, so one bill is left out of the cell.
+    assert button.count("cal-chip-payout") == 1
+    assert button.count("cal-chip-bill") == 2
+    assert "Internet" not in button
+    assert "Show all 4 items" in details
+    assert details.count("cal-chip-payout") == 1
+    assert details.count("cal-chip-bill") == 3
+    assert "Internet" in details
+    # The popover's disclosure control isn't nested in the select button.
+    assert "</button>" in button
+
+
+def test_day_cell_caps_payouts_and_bills_together() -> None:
+    day = date(2026, 1, 5)
+    payouts = [
+        crud.UnsavedPayout(day, 0.0, None, models.PayoutTemplate(payout_day=5)) for _ in range(4)
+    ]
+    bills = [models.Expense(name="Rent", amount=1, due_day=5)]
+
+    entry = crud._calendar_day_entry(day, {5: bills}, {day: [*payouts]}, date(2025, 1, 1))
+
+    assert len(entry["visible_payouts"]) == 3
+    assert entry["visible_bills"] == []
+    assert entry["entry_count"] == 5
+    assert entry["has_more"] is True

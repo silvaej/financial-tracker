@@ -17,7 +17,9 @@
     <div class="card flex-1 min-w-[10rem]"
          title="Total assets minus total liabilities, as defined above.">
       <div class="card-label">Net worth</div>
-      <div class="card-value {{ 'card-value-neg' if net_worth < 0 else '' }}">{{ macros.peso(net_worth) }}</div>
+      {# Rounded first so float noise around zero doesn't pick up a sign. #}
+      {% set worth = net_worth|round(2) %}
+      <div class="card-value {{ 'card-value-pos' if worth > 0 else 'card-value-neg' if worth < 0 else '' }}">{{ '+' if worth > 0 else '' }}{{ macros.peso(worth) }}</div>
     </div>
   </div>
   {% if payout_template_warnings %}
@@ -123,7 +125,7 @@
             <div class="item-card-head">
               <span class="item-card-title">{{ item.goal.name }}</span>
               {% if item.pct >= 100 %}
-                <span class="pill-gold">Funded</span>
+                <span class="pill pill-gold">Funded</span>
               {% else %}
                 <span class="text-[11px] text-ink-soft">{{ item.pct|round|int }}%</span>
               {% endif %}

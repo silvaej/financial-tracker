@@ -73,7 +73,6 @@ def update_goal(
     months: int = Form(...),
     channel_id: str = Form(""),
     allocated: str = Form(""),
-    round_up_to_hundred: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -87,10 +86,24 @@ def update_goal(
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
                 allocated=_parse_allocated(allocated),
-                round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,
         )
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_page(request, db, current_user.id)
+
+
+@router.patch("/{goal_id}/round-up")
+def set_goal_round_up(
+    request: Request,
+    goal_id: int,
+    round_up_to_hundred: bool = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        crud.set_goal_round_up(db, goal_id, round_up_to_hundred, current_user.id)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)
