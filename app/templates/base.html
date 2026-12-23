@@ -960,6 +960,33 @@
         text.title = file ? file.name : "";
       }
 
+      // A saved date reads the way this browser's date input shows it (#285),
+      // which only the browser knows; the server's text is the fallback.
+      const savedDateFormat = new Intl.DateTimeFormat(undefined, {
+        calendar: "gregory",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+      function formatDates() {
+        document.querySelectorAll("time.js-date").forEach((el) => {
+          // Built from its parts: new Date("2026-12-28") is UTC midnight,
+          // the day before anywhere west of Greenwich.
+          const [year, month, day] = el.getAttribute("datetime").split("-").map(Number);
+          // setFullYear because new Date() reads a year below 100 as 19xx.
+          const date = new Date(year, month - 1, day);
+          date.setFullYear(year, month - 1, day);
+          // Without the right-to-left marks some locales add, which scramble
+          // the order inside this left-to-right page.
+          el.textContent = savedDateFormat
+            .format(date)
+            .replace(/[\u061c\u200e\u200f]/g, "");
+        });
+      }
+      document.body.addEventListener("htmx:afterSwap", formatDates);
+      document.body.addEventListener("htmx:historyRestore", formatDates);
+      formatDates();
+
       function toggleEditMode(id) {
         // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);

@@ -642,6 +642,10 @@
   .num {
     @apply font-mono;
   }
+  /* Some locales put spaces in a date (2026. 12. 28.); keep it on one line. */
+  .js-date {
+    white-space: nowrap;
+  }
 
   /* Add and edit rows (#283): the extras on the line under the name. */
   .ed-extras {
@@ -1829,9 +1833,6 @@
   .expenses-lists span.add-btn {
     display: none;
   }
-  .expenses-lists .led td[data-label="Month"] {
-    display: none;
-  }
   /* Lists whose rows make their own cards. */
   .section.section-cards {
     background: none;
@@ -2178,5 +2179,10 @@
   }
   col.col-channel {
     width: 144px;
+  }
+  /* Both expense tables give Category what the other columns leave; this is
+     the room its select needs to show "No category" (#285). */
+  .led-expenses col.col-name {
+    width: 156px;
   }
 }
