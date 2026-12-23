@@ -359,6 +359,12 @@
        .page-shell above) so .page fills .page-shell's box precisely. */
     @apply absolute inset-0 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
   }
+  /* Every page partial's root element is <div id="{section}-page">, so this
+     caps and centres whatever htmx swaps into #page-content without each
+     partial needing its own wrapper. */
+  [id$="-page"] {
+    @apply max-w-7xl mx-auto;
+  }
   .page-head {
     @apply flex items-baseline justify-between gap-3 flex-wrap mb-5;
   }
@@ -1326,7 +1332,7 @@
     @apply hidden absolute inset-0 z-40 overflow-y-auto overflow-x-hidden bg-paper px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8;
   }
   .skel-route {
-    @apply hidden;
+    @apply hidden max-w-7xl mx-auto;
   }
 
   /* Shimmering placeholder bar standing in for a line of text, a number,
