@@ -1,10 +1,7 @@
 {% import "macros.html" as macros with context %}
 <div id="account-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Account</div>
-      <div class="page-sub">Manage your profile and preferences</div>
-    </div>
+    <div>{{ macros.info_title('Account', 'Manage your profile and preferences') }}</div>
   </div>
   {% if profile_success %}<p class="text-sm text-accent mb-4">Profile updated.</p>{% endif %}
   {% if profile_error %}<p class="text-sm text-rust mb-4">{{ profile_error }}</p>{% endif %}

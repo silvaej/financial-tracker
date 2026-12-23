@@ -1,10 +1,7 @@
 {% import "macros.html" as macros with context %}
 <div id="calendar-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Calendar</div>
-      <div class="page-sub">Bill due dates and expected payouts for the month, at a glance.</div>
-    </div>
+    <div>{{ macros.info_title('Calendar', 'Bill due dates and expected payouts for the month, at a glance') }}</div>
   </div>
   <div class="month-nav">
     <div class="month-nav-controls">

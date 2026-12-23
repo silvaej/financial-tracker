@@ -2,10 +2,7 @@
 <div id="cashflow-page">
   <div class="page-head">
     <div>
-      <div class="page-title">Cash Flow</div>
-      <div class="page-sub">
-        Drag a channel or goal from the toolbox onto the canvas. Drag a node's center to move it, or drag from a channel's edge onto another node to connect them. Nothing is saved until you press Save &mdash; every placed node needs at least one connection first.
-      </div>
+      {{ macros.info_title('Cash Flow', 'Drag channels and goals onto the canvas, connect them, then press Save') }}
     </div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
@@ -252,7 +249,7 @@
                          aria-label="Transfer amount">
                 </span>
                 <button type="button"
-                        class="icon-btn"
+                        class="icon-btn icon-btn-danger"
                         data-role="edge-remove"
                         title="Remove connection">&times;</button>
               </div>
@@ -273,7 +270,7 @@
                          aria-label="Goal contribution amount">
                 </span>
                 <button type="button"
-                        class="icon-btn"
+                        class="icon-btn icon-btn-danger"
                         data-role="edge-remove"
                         title="Remove connection">&times;</button>
               </div>

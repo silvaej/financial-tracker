@@ -1,10 +1,40 @@
 {% import "macros.html" as macros with context %}
+{% set channel_type_options = [] %}
+{% for ct in channel_types %}
+  {% set _ = channel_type_options.append((ct, ct)) %}
+{% endfor %}
+{% set expense_channel_options = [] %}
+{% for channel in expenses|map(attribute="channel")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = expense_channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% set expense_category_options = [] %}
+{% for category in expenses|map(attribute="category")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = expense_category_options.append((category.id, category.name)) %}
+{% endfor %}
+{% if expenses|selectattr("category_id", "none")|list %}
+  {% set _ = expense_category_options.append(("none", "None")) %}
+{% endif %}
+{% set one_time_channel_options = [] %}
+{% for channel in one_time_expenses|map(attribute="channel")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = one_time_channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% set one_time_category_options = [] %}
+{% for category in one_time_expenses|map(attribute="category")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = one_time_category_options.append((category.id, category.name)) %}
+{% endfor %}
+{% if one_time_expenses|selectattr("category_id", "none")|list %}
+  {% set _ = one_time_category_options.append(("none", "None")) %}
+{% endif %}
+{% set one_time_month_options = [] %}
+{% for item in one_time_expenses|map(attribute="cash_flow_month")|unique(attribute="id")|sort(attribute="year,month", reverse=true) %}
+  {% set _ = one_time_month_options.append(("%d-%02d"|format(item.year, item.month), month_label(item.year, item.month))) %}
+{% endfor %}
+{% set used_options = [('used', 'Used'), ('unused', 'Not used')] %}
+{% set status_options = [('active', 'Active'), ('paused', 'Paused')] %}
+{% set payment_options = [('paid', 'Paid'), ('unpaid', 'Unpaid')] %}
 <div id="expenses-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Expenses</div>
-      <div class="page-sub">Channels, recurring payouts, and recurring bills</div>
-    </div>
+    <div>{{ macros.info_title('Expenses', 'Channels, recurring payouts, and recurring bills') }}</div>
   </div>
   {% if onboarding_step %}
     <div class="onboard-banner">
@@ -38,22 +68,11 @@
       </button>
     </div>
   {% endif %}
-  <div class="section{{ ' section-onboarding-active' if onboarding_step == 1 else '' }}">
+  <div class="section{{ ' section-onboarding-active' if onboarding_step == 1 else '' }}"
+       data-list="channels">
     <div class="section-title">
-      <span>Channels<span class="pill">{{ channels|length }} total</span></span>
-      <input id="channel-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ channel_q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter channels by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/channels"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#expenses-page"
-             hx-swap="outerHTML">
+      <span>Channels{{ macros.count_pill(channels|length, "total") }}</span>
+      {{ macros.filter_button('channels', 'channels') }}
     </div>
     <form id="add-channel-form"
           autocomplete="off"
@@ -63,12 +82,12 @@
           hx-encoding="multipart/form-data">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led led-ledger">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-20">
+          <col class="col-name">
+          <col>
+          <col class="col-num">
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -79,8 +98,12 @@
           </tr>
         </thead>
         <tbody>
-          {% for channel in channels_filtered %}
-            <tr>
+          {% for channel in channels %}
+            <tr data-row
+                data-key="{{ channel.id }}"
+                data-f-name="{{ channel.name }}"
+                data-f-type="{{ channel.channel_type or '' }}"
+                data-f-balance="{{ channel.current_amount }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-channel-{{ channel.id }} inline-flex items-center gap-1.5">
                   {{ macros.channel_label(channel, size=18) }}
@@ -109,7 +132,7 @@
                          aria-label="Logo">
                   {% if channel.logo_data %}
                     <button type="button"
-                            class="icon-btn hover:bg-rust-soft hover:text-rust"
+                            class="icon-btn icon-btn-danger"
                             hx-delete="/channels/{{ channel.id }}/logo"
                             hx-target="#expenses-page"
                             hx-swap="outerHTML"
@@ -122,7 +145,7 @@
                          aria-label="QR code">
                   {% if channel.qr_data %}
                     <button type="button"
-                            class="icon-btn hover:bg-rust-soft hover:text-rust"
+                            class="icon-btn icon-btn-danger"
                             hx-delete="/channels/{{ channel.id }}/qr"
                             hx-target="#expenses-page"
                             hx-swap="outerHTML"
@@ -173,7 +196,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('channel-{{ channel.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/channels/{{ channel.id }}"
@@ -198,9 +221,16 @@
           {% else %}
             {{ macros.empty_row(4, 'channels') }}
           {% endfor %}
+          {{ macros.nomatch_row(4, 'channels') }}
         </tbody>
       </table>
     </div>
+    {{ macros.pager(channels|length) }}
+    {{ macros.filter_dialog("channels", "channels", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "type", "label": "Type", "type": "chips", "options": channel_type_options},
+        {"key": "balance", "label": "Actual balance", "type": "range"}
+        ]) }}
     <button type="button"
             id="add-channel-trigger"
             class="add-btn w-20 justify-center{{ ' hidden' if onboarding_step == 1 else '' }}"
@@ -290,15 +320,16 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels else (' section-onboarding-active' if onboarding_step == 2 else '') }}">
+  <div class="section{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
+       data-list="payouts">
     <div class="section-title">
-      <span>Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
+      <span class="{{ 'is-locked' if not channels }}">Recurring payouts<span class="pill">{{ payout_templates|length }} total</span></span>
       <form id="payouts-per-month-form"
             hx-patch="/payout-templates/count"
             hx-target="#expenses-page"
             hx-swap="outerHTML"
             autocomplete="off"
-            class="flex items-center gap-1.5 text-xs text-ink-soft">
+            class="flex items-center gap-1.5 text-xs text-ink-soft{{ ' is-locked' if not channels }}">
         <label for="payouts_per_month">Payouts per month</label>
         <input class="field field-mono w-14"
                type="number"
@@ -324,13 +355,13 @@
             autocomplete="off">
       </form>
     {% endfor %}
-    <div class="table-wrap">
-      <table class="led">
+    <div class="table-wrap{{ ' table-locked' if not channels }}">
+      <table class="led led-ledger">
         <colgroup>
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-36">
-          <col class="w-20">
+          <col class="col-name">
+          <col class="col-num">
+          <col>
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -342,7 +373,7 @@
         </thead>
         <tbody>
           {% for payout_template in payout_templates %}
-            <tr>
+            <tr data-row data-key="{{ payout_template.id }}">
               <td class="num" data-label="Payout day">
                 <span class="view-payout-template-{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</span>
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
@@ -399,7 +430,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('payout-template-{{ payout_template.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/payout-templates/{{ payout_template.id }}"
@@ -488,23 +519,12 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(payout_templates|length) }}
   </div>
-  <div class="section">
+  <div class="section" data-list="categories">
     <div class="section-title">
-      <span>Categories<span class="pill">{{ expense_categories|length }} total</span></span>
-      <input id="category-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ category_q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter categories by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/expense-categories"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#expenses-page"
-             hx-swap="outerHTML">
+      <span>Categories{{ macros.count_pill(expense_categories|length, "total") }}</span>
+      {{ macros.filter_button('categories', 'categories') }}
     </div>
     <form id="add-category-form"
           autocomplete="off"
@@ -513,10 +533,10 @@
           hx-swap="outerHTML">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led ">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-20">
+          <col>
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -525,8 +545,11 @@
           </tr>
         </thead>
         <tbody>
-          {% for category in categories_filtered %}
-            <tr>
+          {% for category in expense_categories %}
+            <tr data-row
+                data-key="{{ category.id }}"
+                data-f-name="{{ category.name }}"
+                data-f-used="{{ 'used' if expenses|selectattr('category_id', 'equalto', category.id) |list else 'unused' }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-category-{{ category.id }} inline-flex items-center gap-1.5">
                   {{ macros.badge_from_name(category.name, category.color) }} {{ category.name }}
@@ -556,7 +579,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('category-{{ category.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/expense-categories/{{ category.id }}"
@@ -581,9 +604,15 @@
           {% else %}
             {{ macros.empty_row(2, 'categories') }}
           {% endfor %}
+          {{ macros.nomatch_row(2, 'categories') }}
         </tbody>
       </table>
     </div>
+    {{ macros.pager(expense_categories|length) }}
+    {{ macros.filter_dialog("categories", "categories", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "used", "label": "Used by recurring expenses", "type": "chips", "options": used_options}
+        ]) }}
     <button type="button"
             id="add-category-trigger"
             class="add-btn w-20 justify-center"
@@ -611,22 +640,11 @@
       </div>
     </div>
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels or not payout_templates else (' section-onboarding-active' if onboarding_step == 3 else '') }}">
+  <div class="section{{ ' section-onboarding-active' if onboarding_step == 3 else '' }}"
+       data-list="expenses">
     <div class="section-title">
-      <span>Recurring expenses<span class="pill">{{ expenses|length }} items</span></span>
-      <input id="expense-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter expenses by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/expenses"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#expenses-page"
-             hx-swap="outerHTML">
+      <span class="{{ 'is-locked' if not channels or not payout_templates }}">Recurring expenses{{ macros.count_pill(expenses|length, "items") }}</span>
+      {{ macros.filter_button('expenses', 'recurring expenses') }}
     </div>
     <form id="add-expense-form"
           autocomplete="off"
@@ -634,16 +652,16 @@
           hx-target="#expenses-page"
           hx-swap="outerHTML">
     </form>
-    <div class="table-wrap">
-      <table class="led">
+    <div class="table-wrap{{ ' table-locked' if not channels or not payout_templates }}">
+      <table class="led led-expenses">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-36">
-          <col class="w-16">
-          <col class="w-16">
-          <col class="w-24">
-          <col class="w-24">
+          <col class="col-name">
+          <col class="col-channel">
+          <col>
+          <col class="col-short">
+          <col class="col-short">
+          <col class="col-num">
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -658,7 +676,15 @@
         </thead>
         <tbody>
           {% for expense in expenses %}
-            <tr>
+            <tr data-row
+                data-key="{{ expense.id }}"
+                data-f-name="{{ expense.name }}"
+                data-f-channel="{{ expense.channel_id }}"
+                data-f-category="{{ expense.category_id or 'none' }}"
+                data-f-status="{{ 'active' if expense.active else 'paused' }}"
+                data-f-payment="{{ 'paid' if expense_is_paid(expense, today) else 'unpaid' }}"
+                data-f-due-day="{{ expense.due_day or '' }}"
+                data-f-amount="{{ expense.amount }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-expense-{{ expense.id }}">
                   {{ expense.name }}
@@ -681,7 +707,7 @@
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-expense-{{ expense.id }} inline-flex items-center gap-1">
                   {{ macros.channel_label(expense.channel) }}
-                  {{ macros.qr_button(expense.channel) }}
+                  {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                 </span>
                 <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
@@ -771,7 +797,7 @@
                           hx-vals='{"active": "{{ "false" if expense.active else "true" }}"}'
                           hx-target="#expenses-page"
                           hx-swap="outerHTML">{{ macros.icon_pause() if expense.active else macros.icon_play() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/expenses/{{ expense.id }}"
@@ -796,6 +822,7 @@
           {% else %}
             {{ macros.empty_row(7, 'expenses') }}
           {% endfor %}
+          {{ macros.nomatch_row(7, 'recurring expenses') }}
           <tr class="tr-add-btn">
             <td colspan="7">
               <button type="button"
@@ -876,26 +903,24 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(expenses|length) }}
+    {{ macros.filter_dialog("expenses", "recurring expenses", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": expense_channel_options},
+        {"key": "category", "label": "Category", "type": "chips", "options": expense_category_options},
+        {"key": "status", "label": "Status", "type": "chips", "options": status_options},
+        {"key": "payment", "label": "Payment", "type": "chips", "options": payment_options},
+        {"key": "due-day", "label": "Due day", "type": "range"},
+        {"key": "amount", "label": "Amount", "type": "range"}
+        ]) }}
   </div>
-  <div class="section{{ ' opacity-50 pointer-events-none' if not channels else '' }}">
+  <div class="section" data-list="one-time">
     <div class="section-title">
-      <span>One-time expenses<span class="pill">{{ one_time_expenses|length }} items</span></span>
+      <span class="{{ 'is-locked' if not channels }}">One-time expenses{{ macros.count_pill(one_time_expenses|length, "items") }}</span>
       <div class="flex items-center gap-2 flex-wrap">
-        <input id="one-time-expense-search"
-               class="field w-full sm:w-48"
-               type="search"
-               name="q"
-               value="{{ one_time_expense_q }}"
-               placeholder="Filter by name&hellip;"
-               aria-label="Filter one-time expenses by name"
-               autocomplete="off"
-               hx-preserve
-               hx-get="/one-time-expenses"
-               hx-trigger="keyup changed delay:300ms, search"
-               hx-target="#expenses-page"
-               hx-swap="outerHTML">
+        {{ macros.filter_button('one-time', 'one-time expenses') }}
         <button type="button"
-                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed"
+                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed{{ ' is-locked' if not channels }}"
                 hx-post="/one-time-expenses/clear"
                 hx-target="#expenses-page"
                 hx-swap="outerHTML"
@@ -913,16 +938,16 @@
           hx-target="#expenses-page"
           hx-swap="outerHTML">
     </form>
-    <div class="table-wrap">
-      <table class="led">
+    <div class="table-wrap{{ ' table-locked' if not channels }}">
+      <table class="led led-expenses">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-24">
-          <col class="w-36">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-20">
+          <col class="col-name">
+          <col class="col-num">
+          <col class="col-channel">
+          <col>
+          <col class="col-date">
+          <col class="col-num">
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -937,7 +962,13 @@
         </thead>
         <tbody>
           {% for expense in one_time_expenses %}
-            <tr>
+            <tr data-row
+                data-key="{{ expense.id }}"
+                data-f-name="{{ expense.name }}"
+                data-f-channel="{{ expense.channel_id }}"
+                data-f-category="{{ expense.category_id or 'none' }}"
+                data-f-month="{{ '%d-%02d'|format(expense.cash_flow_month.year, expense.cash_flow_month.month) }}"
+                data-f-amount="{{ expense.amount }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-one-time-expense-{{ expense.id }} inline-flex items-center gap-1.5">
                   {{ expense.name }}
@@ -970,7 +1001,7 @@
                          aria-label="Receipt">
                   {% if expense.receipt_data %}
                     <button type="button"
-                            class="icon-btn hover:bg-rust-soft hover:text-rust"
+                            class="icon-btn icon-btn-danger"
                             hx-delete="/one-time-expenses/{{ expense.id }}/receipt"
                             hx-target="#expenses-page"
                             hx-swap="outerHTML"
@@ -984,7 +1015,7 @@
               <td class="led-inline led-inline-2" data-label="Channel">
                 <span class="view-one-time-expense-{{ expense.id }} inline-flex items-center gap-1">
                   {{ macros.channel_label(expense.channel) }}
-                  {{ macros.qr_button(expense.channel) }}
+                  {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                 </span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
@@ -1055,7 +1086,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('one-time-expense-{{ expense.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/one-time-expenses/{{ expense.id }}"
@@ -1080,6 +1111,7 @@
           {% else %}
             {{ macros.empty_row(7, 'one-time expenses') }}
           {% endfor %}
+          {{ macros.nomatch_row(7, 'one-time expenses') }}
           <tr class="tr-add-btn">
             <td colspan="7">
               <button type="button"
@@ -1165,5 +1197,13 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(one_time_expenses|length) }}
+    {{ macros.filter_dialog("one-time", "one-time expenses", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": one_time_channel_options},
+        {"key": "category", "label": "Category", "type": "chips", "options": one_time_category_options},
+        {"key": "month", "label": "Month", "type": "chips", "options": one_time_month_options},
+        {"key": "amount", "label": "Amount", "type": "range"}
+        ]) }}
   </div>
 </div>

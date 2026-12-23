@@ -27,14 +27,11 @@ def _parse_allocated(raw: str) -> float:
 @router.get("")
 def index(
     request: Request,
-    q: str = "",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     template = "partials/goals_page.html" if request.headers.get("HX-Request") else "goals.html"
-    return templates.TemplateResponse(
-        request, template, crud.goals_page_data(db, current_user.id, q)
-    )
+    return templates.TemplateResponse(request, template, crud.goals_page_data(db, current_user.id))
 
 
 @router.post("")

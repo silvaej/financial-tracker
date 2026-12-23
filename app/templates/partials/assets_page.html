@@ -1,10 +1,14 @@
 ﻿{% import "macros.html" as macros with context %}
+{% set channel_options = [] %}
+{% for channel in assets|map(attribute="channel")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% if assets|selectattr("channel_id", "none")|list %}
+  {% set _ = channel_options.append(("none", "No channel")) %}
+{% endif %}
 <div id="assets-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Assets</div>
-      <div class="page-sub">What you own, at a glance</div>
-    </div>
+    <div>{{ macros.info_title('Assets', 'What you own, at a glance') }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/assets/nudge/dismiss", "#assets-page", "See your real net worth", "Track what you own outside your day-to-day channels — savings, investments, property — and Overview's net worth figure follows automatically.") }}
   <div class="card mb-5 max-w-xs"
@@ -12,22 +16,10 @@
     <div class="card-label">Total assets</div>
     <div class="card-value">{{ macros.peso(total_assets) }}</div>
   </div>
-  <div class="section">
+  <div class="section" data-list="assets">
     <div class="section-title">
-      <span>Assets<span class="pill">{{ assets|length }} items</span></span>
-      <input id="asset-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter assets by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/assets"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#assets-page"
-             hx-swap="outerHTML">
+      <span>Assets{{ macros.count_pill(assets|length, "items") }}</span>
+      {{ macros.filter_button('assets', 'assets') }}
     </div>
     <form id="add-asset-form"
           autocomplete="off"
@@ -36,12 +28,12 @@
           hx-swap="outerHTML">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led led-ledger">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-20">
+          <col class="col-name-wide">
+          <col>
+          <col class="col-num">
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -53,7 +45,11 @@
         </thead>
         <tbody>
           {% for asset in assets %}
-            <tr>
+            <tr data-row
+                data-key="{{ asset.id }}"
+                data-f-name="{{ asset.name }}"
+                data-f-channel="{{ asset.channel_id or 'none' }}"
+                data-f-amount="{{ asset.amount }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-asset-{{ asset.id }}">{{ asset.name }}</span>
                 <form id="asset-edit-form-{{ asset.id }}"
@@ -111,7 +107,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('asset-{{ asset.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/assets/{{ asset.id }}"
@@ -136,6 +132,7 @@
           {% else %}
             {{ macros.empty_row(4, 'assets') }}
           {% endfor %}
+          {{ macros.nomatch_row(4, 'assets') }}
           <tr class="tr-add-btn">
             <td colspan="4">
               <button type="button"
@@ -188,5 +185,11 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(assets|length) }}
+    {{ macros.filter_dialog("assets", "assets", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+        {"key": "amount", "label": "Amount", "type": "range"}
+        ]) }}
   </div>
 </div>

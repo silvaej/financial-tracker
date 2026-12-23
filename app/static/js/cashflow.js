@@ -769,7 +769,7 @@
 
     const del = document.createElement("button");
     del.type = "button";
-    del.className = "icon-btn";
+    del.className = "icon-btn icon-btn-danger";
     del.dataset.role = "edge-remove";
     del.title = "Remove connection";
     del.textContent = "×";
