@@ -68,3 +68,17 @@ def test_seed_with_no_user_creates_orphaned_rows(db: Session) -> None:
     assert all(c.user_id is None for c in channels)
     periods = db.query(models.PayoutTemplate).all()
     assert periods and all(p.user_id is None for p in periods)
+
+
+def test_seed_expenses_have_due_day(db: Session) -> None:
+    """Regression test for #266: seeded expenses used to have due_day=None,
+    leaving the Calendar page (#241) empty on a fresh install."""
+    seed_if_empty(db, TEST_USER_ID)
+
+    expenses_by_name = {e.name: e for e in db.query(models.Expense).all()}
+
+    assert expenses_by_name["Rent"].due_day == 15
+    assert expenses_by_name["Groceries"].due_day == 30
+    assert expenses_by_name["Tax Reserve"].due_day == 5
+
+    assert all(e.due_day is not None for e in expenses_by_name.values())
