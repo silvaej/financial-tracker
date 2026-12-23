@@ -121,7 +121,7 @@
                     hx-vals='{"palette": "{{ p.key }}"}'
                     hx-target="#account-page"
                     hx-swap="outerHTML"
-                    onclick="document.documentElement.setAttribute('data-palette', '{{ p.key }}')">
+                    onclick="document.documentElement.setAttribute('data-palette', '{{ p.key }}'); localStorage.setItem('palette', '{{ p.key }}')">
               <span class="palette-swatch-check">&check;</span>
               <span class="palette-swatch-dots">
                 <span style="background: {{ p.accent }}"></span>

@@ -13,6 +13,14 @@
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
           href="{{ url_for('static', path='favicon.svg') }}">
+    {% if current_user %}
+      {# Remembered for the signed-out pages (partials/saved_appearance.html). #}
+      <script>
+        try {
+          localStorage.setItem("palette", {{ current_user.palette|tojson }});
+        } catch (e) {}
+      </script>
+    {% endif %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet">
