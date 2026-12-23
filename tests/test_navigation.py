@@ -1,6 +1,11 @@
 import re
+from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+
+from app.config import settings
+from app.templating import templates
 
 
 def test_root_renders_overview(client: TestClient) -> None:
@@ -213,3 +218,68 @@ def test_history_restore_listener_resyncs_active_tab(client: TestClient) -> None
         re.search(r'addEventListener\(\s*"htmx:historyRestore"[\s\S]*?updateActiveTab\(\)', text)
         is not None
     )
+
+
+def _more_button_classes(html: str) -> list[str]:
+    match = re.search(r'id="more-tab-btn"\s+class="([^"]*)"', html)
+    assert match is not None
+    return match[1].split()
+
+
+@pytest.mark.parametrize("path", ["/credit", "/assets", "/calendar", "/account", "/admin"])
+def test_more_tab_highlighted_on_every_page_in_its_menu(
+    client: TestClient, signed_in: None, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    monkeypatch.setattr(settings, "admin_emails", "test@example.com")
+
+    assert "tabbar-item-active" in _more_button_classes(client.get(path).text)
+    assert "tabbar-item-active" not in _more_button_classes(client.get("/goals").text)
+
+
+def test_phone_preview_hook_set_in_head(client: TestClient) -> None:
+    head = client.get("/").text.split("</head>")[0]
+
+    assert 'localStorage.getItem("phonePreview")' in head
+    assert "data-phone-preview" in head
+
+
+def test_mobile_gate_only_lifted_by_the_preview_hook() -> None:
+    css = Path("app/static/css/input.css").read_text(encoding="utf-8")
+
+    assert "html:not([data-phone-preview]) #mobile-gate" in css
+    # One breakpoint between the layouts.
+    assert "640px" not in css
+    assert "641px" not in css
+
+
+def test_wordmark_in_the_header_on_overview_only(client: TestClient) -> None:
+    def header_brands(path: str) -> int:
+        return client.get(path, headers={"HX-Request": "true"}).text.count("page-head-brand")
+
+    assert header_brands("/") == 1
+    assert header_brands("/goals") == 0
+
+
+def _render(source: str) -> str:
+    return templates.env.from_string('{% import "macros.html" as macros %}' + source).render()
+
+
+def test_segmented_control_macro_selects_the_first_option() -> None:
+    html = _render(
+        '{{ macros.segmented_control("expenses", [("bills", "Bills"), ("once", "One-time")]) }}'
+    )
+
+    assert 'data-segments="expenses"' in html
+    assert 'role="group"' in html
+    assert re.search(r'data-segment="bills"\s+aria-pressed="true">Bills<', html)
+    assert re.search(r'data-segment="once"\s+aria-pressed="false">One-time<', html)
+
+
+def test_add_bar_macro() -> None:
+    html = _render(
+        '{{ macros.add_bar("Add goal", {"data-add": "goal"}, group="expenses", panel="bills") }}'
+    )
+
+    assert 'data-segment-group="expenses" data-segment-panel="bills"' in html
+    assert re.search(r'class="add-bar-btn" data-add="goal">\+ Add goal\s*</button>', html)
+    assert "data-segment" not in _render('{{ macros.add_bar("Add goal") }}')

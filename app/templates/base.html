@@ -4,9 +4,18 @@
       data-palette="{{ current_user.palette if current_user else 'ledger' }}">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ request.session.csrf_token }}">
     <meta name="currency-symbol" content="{{ currency_symbol }}">
+    {# Lets the unfinished phone layout (#276) be previewed past the "Desktop
+       only" gate: set localStorage.phonePreview in this browser. In <head> so
+       the gate doesn't flash first. #}
+    <script>
+      try {
+        if (localStorage.getItem("phonePreview")) document.documentElement.setAttribute("data-phone-preview", "");
+      } catch (e) {}
+    </script>
     <title>Vantage</title>
     <link rel="icon"
           type="image/svg+xml"
@@ -38,7 +47,7 @@
         </p>
       </div>
     </div>
-    <div class="flex h-screen overflow-hidden bg-paper">
+    <div class="app-shell flex h-dvh overflow-hidden bg-paper">
       <nav class="rail"
            id="rail"
            hx-boost="true"
@@ -167,7 +176,14 @@
          hx-target="#page-content"
          hx-swap="innerHTML"
          hx-push-url="true">
-      {% for href, label, icon_path in nav_items[:4] %}
+      {# The phone tab bar draws its own icons; the rail keeps the ones above. #}
+      {% set tabbar_icons = {
+        "/": "M3 13h4.5v8H3zM9.75 7.5h4.5V21h-4.5zM16.5 3H21v18h-4.5z",
+        "/expenses": "M14 2.5H6A1.5 1.5 0 004.5 4v16A1.5 1.5 0 006 21.5h12a1.5 1.5 0 001.5-1.5V8zM14 2.5V8h5.5M8.5 13h7M8.5 17h4",
+        "/cashflow": "M7.5 21L3 16.5 7.5 12M3 16.5h13.5M16.5 3L21 7.5 16.5 12M21 7.5H7.5",
+        "/goals": "M4 21V4.5c5-3 10 3 16 0v11c-6 3-11-3-16 0"
+      } %}
+      {% for href, label, _ in nav_items[:4] %}
         <a class="tabbar-item{{ ' tabbar-item-active' if request.url.path == href else '' }}"
            href="{{ href }}">
           <svg class="tabbar-icon"
@@ -175,22 +191,24 @@
                fill="none"
                stroke="currentColor"
                stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="{{ icon_path }}" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="{{ tabbar_icons[href] }}" />
           </svg>
           <span>{{ label }}</span>
         </a>
       {% endfor %}
+      {# Every page in the More sheet below, Admin included. #}
+      {% set more_paths = nav_items[4:]|map(attribute=0)|list + ['/account'] %}
       <button type="button"
               id="more-tab-btn"
-              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in ('/credit', '/assets', '/calendar', '/account') else '' }}">
+              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in more_paths else '' }}">
         <svg class="tabbar-icon"
              viewBox="0 0 24 24"
              fill="none"
              stroke="currentColor"
              stroke-width="1.5">
-          <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
         </svg>
         <span>More</span>
       </button>
@@ -267,13 +285,13 @@
       </div>
     </div>
     <div id="confirm-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
            aria-describedby="confirm-modal-message">
         <p id="confirm-modal-message" class="text-sm text-ink mb-4"></p>
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="confirm-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="confirm-modal-confirm"
@@ -282,13 +300,13 @@
       </div>
     </div>
     <div id="alert-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
            aria-describedby="alert-modal-message">
         <p id="alert-modal-message" class="text-sm text-ink mb-4"></p>
-        <div class="flex justify-end">
+        <div class="modal-actions flex justify-end">
           <button type="button" id="alert-modal-ok" class="add-btn mt-0">OK</button>
         </div>
       </div>
@@ -304,7 +322,7 @@
       reason the js-copy-link handler further down is delegated.
     -->
     <div id="delete-user-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
@@ -322,7 +340,7 @@
                type="text"
                autocomplete="off"
                spellcheck="false">
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="delete-user-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="delete-user-modal-confirm"
@@ -343,7 +361,7 @@
       handler above is delegated.
     -->
     <div id="reset-data-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
@@ -361,7 +379,7 @@
                type="text"
                autocomplete="off"
                spellcheck="false">
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="reset-data-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="reset-data-modal-confirm"
@@ -1015,10 +1033,11 @@
         document.querySelectorAll(".tabbar-item[href]").forEach((tab) => {
           tab.classList.toggle("tabbar-item-active", tab.getAttribute("href") === path);
         });
-        document.getElementById("more-tab-btn").classList.toggle(
-          "tabbar-item-active",
-          ["/credit", "/assets", "/calendar", "/account"].includes(path),
+        // Whatever the More sheet links to (Admin only for admins).
+        const inMoreSheet = Array.from(moreSheetOverlay.querySelectorAll("a[href]")).some(
+          (link) => link.getAttribute("href") === path,
         );
+        document.getElementById("more-tab-btn").classList.toggle("tabbar-item-active", inMoreSheet);
       }
 
       function updateWarnOverflow() {
@@ -1061,7 +1080,7 @@
       });
     </script>
     <script src="{{ url_for('static', path='js/cashflow.js') }}?v=24"></script>
-    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=1"></script>
+    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=2"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>

@@ -1,5 +1,5 @@
-// Client-side filtering and paging for the app's list tables, plus the page
-// title info tooltip (#270). Loaded after base.html's inline script, whose
+// Client-side filtering and paging for the app's list tables, the page title
+// info tooltip (#270) and the phone segmented control (#276). Loaded after base.html's inline script, whose
 // openModal/closeModal/isModalOpen/trapModalTab helpers it reuses.
 //
 // A list is a [data-list] element holding tr[data-row] rows with data-f-*
@@ -12,6 +12,8 @@
   // id -> { filters, page, keys }. Lives outside the DOM so it survives the
   // whole-page re-render every mutating route does.
   let state = new Map();
+  // id -> selected value of each segmented control, kept the same way.
+  let selected = new Map();
 
   function listState(id) {
     if (!state.has(id)) state.set(id, { filters: {}, page: 1, keys: null });
@@ -129,8 +131,24 @@
     renderPager(list, shown.length, current.page, pages);
   }
 
+  // --- Segmented control ----------------------------------------------------
+
+  // Panels get a class rather than [hidden]: only the phone layout hides them.
+  function renderSegments(control) {
+    const id = control.dataset.segments;
+    const buttons = Array.from(control.querySelectorAll("[data-segment]"));
+    if (!buttons.length) return;
+    const values = buttons.map((button) => button.dataset.segment);
+    const value = values.includes(selected.get(id)) ? selected.get(id) : values[0];
+    buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.segment === value)));
+    document.querySelectorAll(`[data-segment-group="${id}"]`).forEach((panel) => {
+      panel.classList.toggle("segment-off", panel.dataset.segmentPanel !== value);
+    });
+  }
+
   function renderAll() {
     lists().forEach(render);
+    document.querySelectorAll("[data-segments]").forEach(renderSegments);
   }
 
   // --- Filter dialog --------------------------------------------------------
@@ -215,6 +233,14 @@
     closeInfo(wrap);
     if (info) wrap.classList.toggle("info-open");
 
+    const segment = target.closest("[data-segment]");
+    if (segment) {
+      const control = segment.closest("[data-segments]");
+      selected.set(control.dataset.segments, segment.dataset.segment);
+      renderSegments(control);
+      return;
+    }
+
     const trigger = target.closest("[data-filter-open]");
     if (trigger) {
       open(trigger);
@@ -283,10 +309,13 @@
   // --- htmx -----------------------------------------------------------------
 
   // Only nav links swap #page-content, so that's a move to another page:
-  // forget filters and page numbers.
+  // forget filters, page numbers and selected segments.
   function onSwap(evt) {
     const target = evt.detail && evt.detail.target;
-    if (evt.type === "htmx:afterSwap" && target && target.id === "page-content") state = new Map();
+    if (evt.type === "htmx:afterSwap" && target && target.id === "page-content") {
+      state = new Map();
+      selected = new Map();
+    }
     renderAll();
   }
   document.body.addEventListener("htmx:afterSwap", onSwap);
@@ -296,6 +325,7 @@
   // snapshot may hold hidden rows or an open dialog, so reset both.
   document.body.addEventListener("htmx:historyRestore", () => {
     state = new Map();
+    selected = new Map();
     document.querySelectorAll("[data-filter-dialog]").forEach((dialog) => {
       dialog.classList.add("hidden");
       dialog.classList.remove("flex");

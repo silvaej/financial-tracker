@@ -219,6 +219,11 @@
   color-scheme: light;
 }
 
+/* Height of the phone tab bar, home-indicator clearance included. */
+:root {
+  --tabbar-h: calc(57px + max(10px, env(safe-area-inset-bottom)));
+}
+
 @layer components {
   .rail {
     @apply w-52 shrink-0 bg-card border-r border-line flex flex-col gap-1 py-5 transition-[width] duration-200 ease-in-out;
@@ -300,18 +305,18 @@
   }
 
   /* Bottom tab bar -- the mobile replacement for .rail. Hidden by default;
-     the max-width:640px block below flips it to `flex` and hides .rail. */
+     the max-width:767px block below flips it to `flex` and hides .rail. */
   .tabbar {
     @apply hidden fixed bottom-0 inset-x-0 z-30 bg-card border-t border-line;
   }
   .tabbar-item {
-    @apply flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[52px] text-[11px] font-semibold text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .tabbar-item-active {
     @apply text-accent;
   }
   .tabbar-icon {
-    @apply w-5 h-5 shrink-0;
+    @apply w-[22px] h-[22px] shrink-0;
   }
 
   /* "More" sheet -- holds the rail items that don't fit in the tabbar's 5
@@ -367,6 +372,29 @@
   }
   .page-head {
     @apply flex items-baseline justify-between gap-3 flex-wrap mb-5;
+  }
+  /* Phone-only pieces (#276, macros.segmented_control/add_bar), shown by the
+     max-width:767px block below. */
+  .page-head-brand,
+  .segments,
+  .add-bar {
+    @apply hidden;
+  }
+  .segments {
+    @apply basis-full gap-0.5 p-0.5 rounded-lg bg-paper-dim;
+  }
+  .segment {
+    @apply flex-auto h-11 px-1 rounded-md text-xs font-semibold text-ink cursor-pointer;
+  }
+  .segment[aria-pressed="true"] {
+    @apply bg-card shadow-sm;
+  }
+  .add-bar {
+    @apply fixed inset-x-0 z-20 px-3 py-2 bg-card border-t border-line;
+    bottom: var(--tabbar-h);
+  }
+  .add-bar-btn {
+    @apply w-full h-11 rounded-md bg-accent text-on-accent text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .table-wrap {
     @apply overflow-x-auto -mx-1 px-1;
@@ -1373,25 +1401,30 @@
   }
 }
 
-/* Temporary gate (see issue #168): the app's mobile responsive layout below
-   already works (card-reflow tables, bottom tabbar, "more" sheet nav -- see
-   the @media (max-width: 640px) block below), but has enough rough edges
-   that it's hidden behind this notice for now. Trivially reversible later
-   by deleting this block; the responsive CSS/JS it hides is left untouched. */
+/* Temporary gate (see issue #168): the phone layout below is still being built
+   (#276), so it's hidden behind this notice for now. data-phone-preview (set
+   in base.html's <head>) lifts it. Delete this block, that script and the
+   gate's markup once the layout is finished. */
 @media (max-width: 767px) {
-  #mobile-gate {
+  html:not([data-phone-preview]) #mobile-gate {
     display: flex;
   }
-  #page-content,
-  #page-shell,
-  .rail,
-  .tabbar,
-  .sheet-overlay {
+  html:not([data-phone-preview])
+    :is(#page-content, #page-shell, .rail, .tabbar, .sheet-overlay) {
     display: none !important;
   }
 }
 
-@media (max-width: 640px) {
+/* Everywhere else the two layouts meet at 767px/768px, Tailwind's `md`. */
+@media (min-width: 768px) {
+  /* Zero except on notched screens, which viewport-fit=cover draws under. */
+  .app-shell {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+}
+
+@media (max-width: 767px) {
   /* The left rail is replaced outright by the bottom .tabbar on mobile
      (rather than shrunk to icon-only) -- there's no room for a sidebar once
      content needs to stack into cards. */
@@ -1404,8 +1437,133 @@
   .sheet-overlay.flex {
     display: flex;
   }
+  /* Scrolling still works; only the bars go. */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The shell stops where the tab bar starts, so .page and the loading
+     skeleton over it need no clearance of their own. */
+  .app-shell {
+    height: calc(100dvh - var(--tabbar-h));
+  }
+  .tabbar {
+    height: var(--tabbar-h);
+    padding: 4px 4px max(10px, env(safe-area-inset-bottom));
+  }
+  .page,
+  .skel-overlay {
+    padding: 0 12px 12px;
+    overscroll-behavior: contain;
+  }
   .page {
-    padding-bottom: 4.5rem;
+    scroll-padding-top: 5rem;
+  }
+  .page:has(.add-bar:not(.segment-off)) {
+    padding-bottom: 76px;
+  }
+
+  /* The title becomes a full-width band that stays put. */
+  .page-head {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    align-items: flex-start;
+    margin: 0 -12px 12px;
+    padding: 20px 16px 14px;
+    background: var(--color-card);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .page-head-brand {
+    display: block;
+    line-height: 2rem;
+  }
+  .page-head-brand .brand-wordmark {
+    line-height: 2rem;
+  }
+  .segments {
+    display: flex;
+  }
+  .add-bar {
+    display: block;
+  }
+  .segment-off {
+    display: none !important;
+  }
+
+  .section {
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .pager-btn {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .sheet {
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .sheet-item {
+    min-height: 52px;
+  }
+
+  /* Dialogs become bottom sheets. The QR viewer stays centred. */
+  .modal-overlay,
+  .filter-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-overlay > .card,
+  .filter-dialog {
+    max-width: none;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 16px max(20px, env(safe-area-inset-bottom));
+  }
+  .modal-overlay > .card::before,
+  .filter-dialog::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: var(--color-line);
+  }
+  /* 16px stops iOS zooming in on focus. */
+  .modal-overlay .field,
+  .filter-dialog .field {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .modal-actions > *,
+  .filter-foot > :not([data-filter-reset]) {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 0;
+    font-size: 14px;
+  }
+  .filter-foot > [data-filter-apply] {
+    flex: 1.6;
+  }
+  /* Stays in reach while a long list of filters scrolls under it. */
+  .filter-foot {
+    position: sticky;
+    bottom: calc(-1 * max(20px, env(safe-area-inset-bottom)));
+    margin: 0 -16px calc(-1 * max(20px, env(safe-area-inset-bottom)));
+    padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+    background: var(--color-card);
   }
 
   /* Sign-in and sign-up fill the screen instead of floating as a card. */
@@ -1541,6 +1699,11 @@
     border-bottom: 1px solid var(--color-line);
     padding-bottom: 0.6rem;
   }
+  /* No line under a card's last row. */
+  .led td.led-inline:has(+ td.led-actions) {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
   .led td.led-inline-2 {
     grid-column: span 3;
   }
@@ -1602,7 +1765,7 @@
    unsized column that takes the rest; the min-widths keep it from collapsing
    (the .table-wrap scrolls instead). Desktop only -- the mobile layout below
    turns rows into cards. */
-@media (min-width: 641px) {
+@media (min-width: 768px) {
   col.col-name {
     width: 220px;
   }
@@ -1639,7 +1802,7 @@
   }
 }
 
-@media (min-width: 641px) and (max-width: 1399px) {
+@media (min-width: 768px) and (max-width: 1399px) {
   col.col-name {
     width: 180px;
   }
