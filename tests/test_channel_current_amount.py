@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -31,7 +34,7 @@ def _board_id(client: TestClient) -> str:
 
 
 def test_current_amount_defaults_to_zero_and_renders(client: TestClient) -> None:
-    response = client.get("/expenses")
+    response = client.get("/expenses", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Actual balance" in response.text
 

@@ -546,12 +546,12 @@
       // hidden/visible-utility-class pattern as moreSheetOverlay above.
       const skelOverlay = document.getElementById("page-skeleton-overlay");
       const skelRouteBlocks = skelOverlay.querySelectorAll("[data-skel-route]");
-      const SKEL_KNOWN_ROUTES = ["/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar", "/account"];
       const SKEL_DELAY_MS = 120;
       let skelTimeout = null;
 
       function showSkeletonOverlay(path) {
-        const route = SKEL_KNOWN_ROUTES.includes(path) ? path : "_fallback";
+        const known = Array.from(skelRouteBlocks).some((el) => el.dataset.skelRoute === path);
+        const route = known ? path : "_fallback";
         skelRouteBlocks.forEach((el) => {
           const active = el.dataset.skelRoute === route;
           el.classList.toggle("hidden", !active);

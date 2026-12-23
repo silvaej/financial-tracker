@@ -38,7 +38,7 @@
 {% set payment_options = [('paid', 'Paid'), ('unpaid', 'Unpaid')] %}
 <div id="expenses-page">
   <div class="page-head">
-    <div>{{ macros.info_title('Expenses', 'Channels, recurring payouts, and recurring bills') }}</div>
+    <div>{{ macros.page_title("expenses") }}</div>
   </div>
   {{ macros.nudge_banner(show_payout_notice, "/expenses/notice/dismiss", "#expenses-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
   {% if onboarding_step %}

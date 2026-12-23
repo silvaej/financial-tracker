@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
 
+# Without the app shell, whose loading skeletons repeat page headings.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -43,7 +46,7 @@ def _board_id(client: TestClient) -> str:
 
 
 def test_cashflow_page_renders(client: TestClient) -> None:
-    response = client.get("/cashflow")
+    response = client.get("/cashflow", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Cash Flow" in response.text
     assert 'id="cashflow-page"' in response.text
@@ -258,7 +261,7 @@ def _next_month(year: int, month: int) -> tuple[int, int]:
 def test_month_nav_shows_this_month_pill_when_viewing_the_current_month(
     client: TestClient,
 ) -> None:
-    response = client.get("/cashflow")
+    response = client.get("/cashflow", headers=FRAGMENT)
     assert response.status_code == 200
     assert ">This month<" in response.text
     assert "Jump to today" not in response.text
@@ -268,7 +271,7 @@ def test_month_nav_shows_jump_to_today_when_viewing_another_month(client: TestCl
     today = datetime.now(UTC).date()
     year, month = _next_month(today.year, today.month)
 
-    response = client.get("/cashflow", params={"year": year, "month": month})
+    response = client.get("/cashflow", params={"year": year, "month": month}, headers=FRAGMENT)
     assert response.status_code == 200
     assert "Jump to today" in response.text
     assert ">This month<" not in response.text

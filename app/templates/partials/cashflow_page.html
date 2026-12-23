@@ -1,9 +1,7 @@
 {% import "macros.html" as macros with context %}
 <div id="cashflow-page">
   <div class="page-head">
-    <div>
-      {{ macros.info_title('Cash Flow', 'Drag channels and goals onto the canvas, connect them, then press Save') }}
-    </div>
+    <div>{{ macros.page_title("cashflow") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
   {{ macros.nudge_banner(show_payout_notice, "/cashflow/notice/dismiss?year=" ~ nav.year ~ "&month=" ~ nav.month, "#cashflow-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}

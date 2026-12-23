@@ -10,6 +10,9 @@ from app.main import app
 from tests.conftest import TestingSessionLocal, board_id
 from tests.conftest import oauth_login as _oauth_login
 
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -171,7 +174,7 @@ def test_delete_goal_contribution_recomputes_allocated(client: TestClient) -> No
 
     client.delete(f"/goal-contributions/{contribution_id}")
 
-    goals_page = client.get("/goals")
+    goals_page = client.get("/goals", headers=FRAGMENT)
     assert "0%" in goals_page.text
 
 
