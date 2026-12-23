@@ -196,3 +196,20 @@ def test_page_content_has_hx_history_elt(client: TestClient) -> None:
     element identity included, untouched by Back/Forward."""
     text = client.get("/").text
     assert re.search(r'id="page-content"[^>]*\bhx-history-elt\b', text) is not None
+
+
+def test_history_restore_listener_resyncs_active_tab(client: TestClient) -> None:
+    """Regression test for #259: htmx's history-cache restore (a Back/
+    Forward navigation) fires htmx:historyRestore, never htmx:afterSettle --
+    confirmed by logging every afterSettle dispatch across a nav-then-Back
+    round trip in a real browser, where only the forward nav produced one.
+    The rail/tabbar active-item highlight (updateActiveTab()) was only
+    wired to afterSettle, so it stayed on whatever page was left rather
+    than the one Back/Forward actually returned to. A dedicated
+    htmx:historyRestore listener, calling the same updateActiveTab(), is
+    needed to keep the highlight in sync after Back/Forward too."""
+    text = client.get("/").text
+    assert (
+        re.search(r'addEventListener\(\s*"htmx:historyRestore"[\s\S]*?updateActiveTab\(\)', text)
+        is not None
+    )

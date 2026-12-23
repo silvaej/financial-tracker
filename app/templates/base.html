@@ -1027,6 +1027,17 @@
           hideSkeletonOverlay();
         }
       });
+
+      // A Back/Forward navigation restores #page-content from htmx's own
+      // history cache (a direct replay, not a network response) rather
+      // than going through the request lifecycle above -- it fires
+      // htmx:historyRestore, never htmx:afterSettle (#259), so the active-
+      // tab highlight and warn-banner overflow state need their own
+      // listener here to stay in sync with the page that's now showing.
+      document.body.addEventListener("htmx:historyRestore", () => {
+        updateActiveTab();
+        updateWarnOverflow();
+      });
     </script>
     <script src="{{ url_for('static', path='js/cashflow.js') }}?v=21"></script>
     {% block extra_scripts %}
