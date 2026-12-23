@@ -8,12 +8,15 @@
 // each use, never cached: htmx swaps and history restores replace the nodes.
 (function () {
   const PAGE_SIZE = 10;
+  const PHONE = window.matchMedia("(max-width: 767px)");
 
   // id -> { filters, page, keys }. Lives outside the DOM so it survives the
   // whole-page re-render every mutating route does.
   let state = new Map();
   // id -> selected value of each segmented control, kept the same way.
   let selected = new Map();
+  // id -> the default each control last asked for.
+  let defaults = new Map();
 
   function listState(id) {
     if (!state.has(id)) state.set(id, { filters: {}, page: 1, keys: null });
@@ -90,9 +93,35 @@
     });
   }
 
+  // Grouped rows (tr[data-order]) arrive in group order for the phone's cards;
+  // the desktop table keeps them in creation order.
+  function arrange(list, rows) {
+    if (!rows.length || !rows[0].dataset.order) return rows;
+    const by = PHONE.matches ? "order" : "key";
+    const sorted = [...rows].sort((a, b) => Number(a.dataset[by]) - Number(b.dataset[by]));
+    // Only when out of place: moving a row drops the focus inside it.
+    if (sorted.some((row, i) => row !== rows[i])) {
+      const end = list.querySelector(".list-nomatch");
+      sorted.forEach((row) => end.before(row));
+    }
+    return sorted;
+  }
+
+  // Puts each group's header above its rows, hides it when none are showing,
+  // and marks the last showing row, which closes the card.
+  function renderGroups(list, rows, visible) {
+    list.querySelectorAll("tr.group-head").forEach((head) => {
+      const members = rows.filter((row) => row.dataset.group === head.dataset.group);
+      const shown = members.filter((row) => visible.has(row));
+      head.classList.toggle("list-row-hidden", !shown.length);
+      if (members.length && members[0].previousElementSibling !== head) members[0].before(head);
+      members.forEach((row) => row.classList.toggle("group-end", row === shown[shown.length - 1]));
+    });
+  }
+
   function render(list) {
     const current = listState(list.dataset.list);
-    const rows = rowsOf(list);
+    const rows = arrange(list, rowsOf(list));
     pruneChips(list, current.filters);
     const shown = rows.filter((row) => matches(row, current.filters));
 
@@ -113,6 +142,7 @@
     const start = (current.page - 1) * PAGE_SIZE;
     const visible = new Set(shown.slice(start, start + PAGE_SIZE));
     rows.forEach((row) => row.classList.toggle("list-row-hidden", !visible.has(row)));
+    renderGroups(list, rows, visible);
 
     const activeCount = Object.values(current.filters).filter(isActive).length;
     const badge = list.querySelector("[data-filter-count]");
@@ -138,6 +168,9 @@
     const id = control.dataset.segments;
     const buttons = Array.from(control.querySelectorAll("[data-segment]"));
     if (!buttons.length) return;
+    const wanted = control.dataset.segmentDefault;
+    if (wanted && wanted !== defaults.get(id)) selected.set(id, wanted);
+    defaults.set(id, wanted);
     const values = buttons.map((button) => button.dataset.segment);
     const value = values.includes(selected.get(id)) ? selected.get(id) : values[0];
     buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.segment === value)));
@@ -202,8 +235,9 @@
     // whatever held it.
     trigger.focus();
     openModal(dialog);
+    // Not on a phone, where it would raise the keyboard over the sheet.
     const first = dialog.querySelector("[data-filter-input]");
-    if (first) first.focus();
+    if (first && !PHONE.matches) first.focus();
   }
 
   function apply(dialog) {
@@ -213,6 +247,18 @@
     current.page = 1;
     render(list);
     closeModal(dialog);
+  }
+
+  // --- Phone "+ Add" bar ----------------------------------------------------
+
+  // Opens the list's own add row, or returns to it if it is already open.
+  function openAddRow(button) {
+    const row = document.getElementById(button.dataset.addRow);
+    if (row.classList.contains("hidden")) {
+      toggleAddRow(row.id, document.getElementById(button.dataset.addTrigger));
+    } else {
+      row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
 
   // --- Events (all delegated) -----------------------------------------------
@@ -238,6 +284,12 @@
       const control = segment.closest("[data-segments]");
       selected.set(control.dataset.segments, segment.dataset.segment);
       renderSegments(control);
+      return;
+    }
+
+    const add = target.closest("[data-add-row]");
+    if (add) {
+      openAddRow(add);
       return;
     }
 
@@ -315,6 +367,7 @@
     if (evt.type === "htmx:afterSwap" && target && target.id === "page-content") {
       state = new Map();
       selected = new Map();
+      defaults = new Map();
     }
     renderAll();
   }
@@ -326,6 +379,7 @@
   document.body.addEventListener("htmx:historyRestore", () => {
     state = new Map();
     selected = new Map();
+    defaults = new Map();
     document.querySelectorAll("[data-filter-dialog]").forEach((dialog) => {
       dialog.classList.add("hidden");
       dialog.classList.remove("flex");
@@ -334,5 +388,6 @@
     renderAll();
   });
 
+  PHONE.addEventListener("change", renderAll);
   renderAll();
 })();

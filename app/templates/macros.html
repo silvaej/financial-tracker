@@ -423,19 +423,22 @@
    they switch or add is already on the page.
 
    segmented_control: options is a list of (value, text) pairs, the first one
-   selected to start with. Mark each element it switches between with
-   data-segment-group="<id>" data-segment-panel="<value>". The selection is
-   kept by static/js/list-tools.js. #}
-{% macro segmented_control(id, options, label="Show") %}
+   selected to start with. default picks another, and switches to it again
+   whenever it changes (setup moving to its next step).
+   Mark each element it switches between with data-segment-group="<id>"
+   data-segment-panel="<value>". The selection is kept by
+   static/js/list-tools.js. #}
+{% macro segmented_control(id, options, label="Show", default=None) %}
   <div class="segments"
        role="group"
        aria-label="{{ label }}"
-       data-segments="{{ id }}">
+       data-segments="{{ id }}"
+       {% if default %}data-segment-default="{{ default }}"{% endif %}>
     {% for value, text in options %}
       <button type="button"
               class="segment"
               data-segment="{{ value }}"
-              aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ text }}</button>
+              aria-pressed="{{ 'true' if value == (default or options[0][0]) else 'false' }}">{{ text }}</button>
     {% endfor %}
   </div>
 {% endmacro %}

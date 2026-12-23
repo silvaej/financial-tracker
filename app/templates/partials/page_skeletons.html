@@ -15,10 +15,15 @@
 {% macro bar(classes) %}
   <span class="skel-bar {{ classes }}"></span>
 {% endmacro %}
-{% macro head(page) %}
+{% macro head(page, segments=[]) %}
   <div class="page-head">
     <div>{{ macros.page_title(page, interactive=false) }}</div>
     {% if page == "overview" %}<div class="page-head-brand">{{ macros.brand_wordmark() }}</div>{% endif %}
+    {% if segments %}
+      <div class="segments">
+        {% for text in segments %}<span class="segment{{ ' segment-on' if loop.first }}">{{ text }}</span>{% endfor %}
+      </div>
+    {% endif %}
   </div>
 {% endmacro %}
 {% macro filter() %}
@@ -38,7 +43,7 @@
 {% endmacro %}
 {# columns: (col class, header, cell class). A blank header is the actions
    column. The cell classes and data-label drive the narrow card layout. #}
-{% macro table(columns, table_class="", add_row=false) %}
+{% macro table(columns, table_class="", add_row=false, row_class="") %}
   <div class="table-wrap">
     <table class="led{{ ' ' ~ table_class if table_class else '' }}">
       <colgroup>
@@ -52,8 +57,13 @@
         </tr>
       </thead>
       <tbody>
+        {% if row_class == "row-bill" %}
+          <tr class="group-head">
+            <td colspan="{{ columns|length }}">{{ bar("h-3.5 w-24") }}{{ bar("h-3.5 w-20") }}</td>
+          </tr>
+        {% endif %}
         {% for _ in range(3) %}
-          <tr>
+          <tr {% if row_class %}class="row-card {{ row_class }}{{ ' group-end' if loop.last }}"{% endif %}>
             {% for _, header, cell_class in columns %}
               <td {% if cell_class %}class="{{ cell_class }}"{% endif %}
                   {% if header %}data-label="{{ header }}"{% endif %}>
@@ -259,15 +269,15 @@
     {{ item_cards() }}
   </div>
 </div>
-<div class="skel-route" data-skel-route="/expenses">
-  {{ head("expenses") }}
-  <div class="section">
+<div class="skel-route expenses-lists" data-skel-route="/expenses">
+  {{ head('expenses', ['Bills', 'One-time', 'Payouts', 'Channels', 'Categories']) }}
+  <div class="section segment-off">
     {{ section_title("Channels", filtered=true) }}
-    {{ table(channels_columns, table_class="led-ledger") }}
+    {{ table(channels_columns, table_class="led-ledger", row_class="row-channel") }}
     {{ pager() }}
     {{ add_button() }}
   </div>
-  <div class="section">
+  <div class="section section-cards segment-off">
     <div class="section-title">
       <span>Recurring payouts{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
       <div class="flex items-center gap-1.5 text-xs text-ink-soft">
@@ -276,21 +286,21 @@
         <span class="btn-secondary">Save</span>
       </div>
     </div>
-    {{ table(payouts_columns, table_class="led-ledger", add_row=true) }}
+    {{ table(payouts_columns, table_class="led-ledger", add_row=true, row_class="row-payout") }}
     {{ pager() }}
   </div>
-  <div class="section">
+  <div class="section segment-off">
     {{ section_title("Categories", filtered=true) }}
-    {{ table(categories_columns) }}
+    {{ table(categories_columns, row_class="row-category") }}
     {{ pager() }}
     {{ add_button() }}
   </div>
-  <div class="section">
+  <div class="section section-cards">
     {{ section_title("Recurring expenses", filtered=true) }}
-    {{ table(expenses_columns, table_class="led-expenses", add_row=true) }}
+    {{ table(expenses_columns, table_class="led-expenses", add_row=true, row_class="row-bill") }}
     {{ pager() }}
   </div>
-  <div class="section">
+  <div class="section segment-off">
     <div class="section-title">
       <span>One-time expenses{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
       <div class="flex items-center gap-2 flex-wrap">
@@ -301,8 +311,11 @@
         </span>
       </div>
     </div>
-    {{ table(one_time_columns, table_class="led-expenses", add_row=true) }}
+    {{ table(one_time_columns, table_class="led-expenses", add_row=true, row_class="row-once") }}
     {{ pager() }}
+  </div>
+  <div class="add-bar">
+    <span class="add-bar-btn flex items-center justify-center">+ Add expense</span>
   </div>
 </div>
 <div class="skel-route" data-skel-route="/cashflow">
@@ -507,9 +520,7 @@
       </div>
       <div class="section flex-1 min-w-[20rem]">
         {{ section_title("Orphaned data") }}
-        {% for _ in range(3) %}
-          {{ bar("h-3 w-full mb-3") }}
-        {% endfor %}
+        {% for _ in range(3) %}{{ bar("h-3 w-full mb-3") }}{% endfor %}
       </div>
     </div>
   </div>
