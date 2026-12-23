@@ -2,6 +2,9 @@ import re
 
 from fastapi.testclient import TestClient
 
+from app import crud, models, schemas
+from tests.conftest import TEST_USER_ID, TestingSessionLocal
+
 
 def _create_channel(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
     create = client.post("/channels", data={"name": name, "color": color})
@@ -287,6 +290,129 @@ def test_remove_channel_logo_falls_back_to_initials(client: TestClient) -> None:
 
     logo = client.get(f"/channels/{channel_id}/logo")
     assert logo.status_code == 404
+
+
+def test_qr_button_absent_until_a_qr_code_is_uploaded(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+    page = client.get("/expenses")
+    assert f'data-qr-url="/channels/{channel_id}/qr"' not in page.text
+
+    upload = client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", _png_bytes(), "image/png")},
+    )
+    assert upload.status_code == 200
+    assert f'data-qr-url="/channels/{channel_id}/qr"' in upload.text
+
+
+def test_upload_channel_qr_is_served_and_can_be_replaced(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+
+    upload = client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", _png_bytes(), "image/png")},
+    )
+    assert upload.status_code == 200
+
+    qr = client.get(f"/channels/{channel_id}/qr")
+    assert qr.status_code == 200
+    assert qr.headers["content-type"] == "image/png"
+    assert qr.content == _png_bytes()
+
+    replaced = client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.gif", _gif_bytes(), "image/gif")},
+    )
+    assert replaced.status_code == 200
+
+    qr = client.get(f"/channels/{channel_id}/qr")
+    assert qr.status_code == 200
+    assert qr.headers["content-type"] == "image/gif"
+    assert qr.content == _gif_bytes()
+
+
+def test_channel_qr_response_is_private_no_store_and_nosniff(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+    client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", _png_bytes(), "image/png")},
+    )
+
+    qr = client.get(f"/channels/{channel_id}/qr")
+    assert qr.headers["x-content-type-options"] == "nosniff"
+    assert "no-store" in qr.headers["cache-control"]
+
+
+def test_upload_channel_qr_rejects_non_image_files(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+
+    upload = client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("evil.txt", b"not an image", "text/plain")},
+    )
+    assert upload.status_code == 400
+
+
+def test_upload_channel_qr_rejects_oversized_files(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+
+    oversized = _png_bytes() + bytes(1024 * 1024)
+    upload = client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", oversized, "image/png")},
+    )
+    assert upload.status_code == 400
+
+
+def test_remove_channel_qr(client: TestClient) -> None:
+    channel_id = _create_channel(client, "Custom Wallet")
+    client.patch(
+        f"/channels/{channel_id}",
+        data={"name": "Custom Wallet", "color": "#8a8a8a"},
+        files={"qr": ("qr.png", _png_bytes(), "image/png")},
+    )
+
+    removed = client.delete(f"/channels/{channel_id}/qr")
+    assert removed.status_code == 200
+    assert f'data-qr-url="/channels/{channel_id}/qr"' not in removed.text
+
+    qr = client.get(f"/channels/{channel_id}/qr")
+    assert qr.status_code == 404
+
+
+def test_another_user_cannot_fetch_or_delete_channel_qr(client: TestClient) -> None:
+    db = TestingSessionLocal()
+    try:
+        other_user_id = TEST_USER_ID + 1
+        db.add(models.User(id=other_user_id, email="other@example.com"))
+        db.commit()
+        other_channel = crud.create_channel(
+            db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
+        )
+        crud.set_channel_qr(db, other_channel.id, _png_bytes(), "image/png", other_user_id)
+        other_channel_id = other_channel.id
+    finally:
+        db.close()
+
+    get_response = client.get(f"/channels/{other_channel_id}/qr")
+    assert get_response.status_code == 404
+
+    delete_response = client.delete(f"/channels/{other_channel_id}/qr")
+    assert delete_response.status_code == 200  # renders the caller's own page, no-op otherwise
+
+    db = TestingSessionLocal()
+    try:
+        untouched = db.get(models.Channel, other_channel_id)
+        assert untouched is not None
+        assert untouched.qr_data == _png_bytes()
+    finally:
+        db.close()
 
 
 def test_remove_channel_placement_returns_it_to_the_toolbox(client: TestClient) -> None:

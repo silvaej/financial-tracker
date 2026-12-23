@@ -80,6 +80,7 @@
                {% if exp %}data-expenses="{{ exp.items_json }}"{% endif %}>
             {{ macros.channel_badge(channel) }}
             <span class="text-xs font-semibold">{{ macros.channel_name(channel) }}</span>
+            {{ macros.qr_button(channel) }}
           </div>
         {% endfor %}
         {% for entry in data.available_goals %}
@@ -131,6 +132,7 @@
               <div class="flex items-center gap-1.5">
                 {{ macros.channel_badge(channel) }}
                 <span class="text-sm font-semibold">{{ macros.channel_name(channel) }}</span>
+                {{ macros.qr_button(channel) }}
               </div>
               <div class="num text-sm mt-1 {{ 'card-value-neg' if data.balance_by_channel.get(channel.id, 0) < 0 else '' }}"
                    data-role="node-balance">{{ macros.peso(data.balance_by_channel.get(channel.id, 0) ) }}</div>

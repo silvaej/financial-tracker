@@ -115,6 +115,19 @@
                             hx-swap="outerHTML"
                             hx-confirm="Remove this channel's uploaded logo?">Remove logo</button>
                   {% endif %}
+                  <input class="field text-xs"
+                         type="file"
+                         name="qr"
+                         accept="image/png,image/jpeg,image/webp,image/gif"
+                         aria-label="QR code">
+                  {% if channel.qr_data %}
+                    <button type="button"
+                            class="icon-btn hover:bg-rust-soft hover:text-rust"
+                            hx-delete="/channels/{{ channel.id }}/qr"
+                            hx-target="#expenses-page"
+                            hx-swap="outerHTML"
+                            hx-confirm="Remove this channel's uploaded QR code?">Remove QR code</button>
+                  {% endif %}
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Type">
@@ -154,6 +167,7 @@
               </td>
               <td class="led-actions">
                 <div class="view-channel-{{ channel.id }} flex items-center gap-1">
+                  {{ macros.qr_button(channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                   <button type="button"
                           class="icon-btn hover:bg-accent/15 hover:text-accent"
                           title="Edit"
@@ -259,6 +273,13 @@
              accept="image/png,image/jpeg,image/webp,image/gif"
              title="Optional custom logo image (overrides the preset badge)"
              aria-label="Logo">
+      <input class="field w-48 text-xs"
+             type="file"
+             name="qr"
+             form="add-channel-form"
+             accept="image/png,image/jpeg,image/webp,image/gif"
+             title="Optional QR code for paying into this channel"
+             aria-label="QR code">
       <input type="hidden" name="badge_label" form="add-channel-form">
       <div class="flex items-center gap-2">
         <button class="add-btn mt-0" type="submit" form="add-channel-form">Add</button>
@@ -657,7 +678,10 @@
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
-                <span class="view-expense-{{ expense.id }}">{{ macros.channel_label(expense.channel) }}</span>
+                <span class="view-expense-{{ expense.id }} inline-flex items-center gap-1">
+                  {{ macros.channel_label(expense.channel) }}
+                  {{ macros.qr_button(expense.channel) }}
+                </span>
                 <div class="edit-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
                           name="channel_id"
@@ -957,7 +981,10 @@
                 <span class="view-one-time-expense-{{ expense.id }}">{{ month_label(expense.cash_flow_month.year, expense.cash_flow_month.month) }}</span>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
-                <span class="view-one-time-expense-{{ expense.id }}">{{ macros.channel_label(expense.channel) }}</span>
+                <span class="view-one-time-expense-{{ expense.id }} inline-flex items-center gap-1">
+                  {{ macros.channel_label(expense.channel) }}
+                  {{ macros.qr_button(expense.channel) }}
+                </span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
                   <select class="field"
                           name="channel_id"

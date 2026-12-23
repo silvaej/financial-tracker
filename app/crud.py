@@ -552,6 +552,30 @@ def clear_channel_logo(db: Session, channel_id: int, user_id: int) -> models.Cha
     return channel
 
 
+def get_channel_qr(db: Session, channel_id: int, user_id: int) -> models.Channel | None:
+    return _owned(db, models.Channel, channel_id, user_id)
+
+
+def set_channel_qr(
+    db: Session, channel_id: int, data: bytes, mimetype: str, user_id: int
+) -> models.Channel | None:
+    channel = _owned(db, models.Channel, channel_id, user_id)
+    if channel is not None:
+        channel.qr_data = data
+        channel.qr_mimetype = mimetype
+        db.commit()
+    return channel
+
+
+def clear_channel_qr(db: Session, channel_id: int, user_id: int) -> models.Channel | None:
+    channel = _owned(db, models.Channel, channel_id, user_id)
+    if channel is not None:
+        channel.qr_data = None
+        channel.qr_mimetype = None
+        db.commit()
+    return channel
+
+
 def _channel_placements_for_month(
     db: Session, cash_flow_month_id: int, user_id: int | None
 ) -> list[models.ChannelPlacement]:

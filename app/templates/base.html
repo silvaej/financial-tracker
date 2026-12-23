@@ -360,6 +360,30 @@
         </div>
       </div>
     </div>
+    <!--
+      Shared QR-code viewer (#243) -- one instance here rather than per-page,
+      same reasoning as the modals above: reused from the Expenses Channels
+      table, recurring/one-time expense rows, and the Cash Flow canvas/
+      toolbox, via a single delegated .js-qr-trigger click handler below so
+      every call site just needs the button (see macros.qr_button), not its
+      own copy of the open/close logic. White card background is
+      intentional and NOT theme-driven (unlike .card) -- a QR code needs a
+      light margin to keep scanning reliably even in dark mode.
+    -->
+    <div id="qr-viewer-modal"
+         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70">
+      <div class="qr-viewer-card"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="qr-viewer-name">
+        <button type="button"
+                id="qr-viewer-close"
+                class="qr-viewer-close"
+                aria-label="Close">&times;</button>
+        <img id="qr-viewer-image" class="qr-viewer-image" src="" alt="">
+        <p id="qr-viewer-name" class="qr-viewer-name"></p>
+      </div>
+    </div>
     <script>
       const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
       window.CURRENCY_SYMBOL = document.querySelector('meta[name="currency-symbol"]').content;
@@ -765,6 +789,36 @@
         if (evt.target === resetDataModal) closeResetDataModal();
       });
 
+      // Shared QR-code viewer (#243) -- opened from any .js-qr-trigger
+      // button (Expenses' Channels table/expense rows, Cash Flow's canvas
+      // nodes/toolbox items), via delegated click since those live inside
+      // pages htmx replaces wholesale, same reasoning as
+      // .js-delete-user-trigger above.
+      const qrViewerModal = document.getElementById("qr-viewer-modal");
+      const qrViewerImage = document.getElementById("qr-viewer-image");
+      const qrViewerName = document.getElementById("qr-viewer-name");
+      const qrViewerCloseBtn = document.getElementById("qr-viewer-close");
+
+      function closeQrViewer() {
+        closeModal(qrViewerModal);
+        qrViewerImage.src = "";
+      }
+
+      document.body.addEventListener("click", (evt) => {
+        const trigger = evt.target.closest(".js-qr-trigger");
+        if (!trigger) return;
+        qrViewerImage.src = trigger.dataset.qrUrl;
+        qrViewerImage.alt = trigger.dataset.qrName + " QR code";
+        qrViewerName.textContent = trigger.dataset.qrName;
+        openModal(qrViewerModal);
+      });
+
+      qrViewerCloseBtn.addEventListener("click", closeQrViewer);
+
+      qrViewerModal.addEventListener("click", (evt) => {
+        if (evt.target === qrViewerModal) closeQrViewer();
+      });
+
       document.addEventListener("keydown", (evt) => {
         if (isModalOpen(confirmModal)) {
           if (evt.key === "Escape") closeConfirmModal();
@@ -778,6 +832,9 @@
         } else if (isModalOpen(resetDataModal)) {
           if (evt.key === "Escape") closeResetDataModal();
           else trapModalTab(evt, resetDataModal);
+        } else if (isModalOpen(qrViewerModal)) {
+          if (evt.key === "Escape") closeQrViewer();
+          else trapModalTab(evt, qrViewerModal);
         }
       });
 
@@ -971,7 +1028,7 @@
         }
       });
     </script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=20"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=21"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>

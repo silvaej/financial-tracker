@@ -11,6 +11,9 @@ from app.templating import templates
 router = APIRouter(prefix="/channels", tags=["channels"])
 
 MAX_LOGO_BYTES = 300 * 1024
+# Phone screenshots of a bank/e-wallet QR code run bigger than the logo cap
+# above can comfortably hold (#243).
+MAX_QR_BYTES = 1024 * 1024
 
 
 def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
@@ -21,6 +24,10 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
 
 async def _read_logo(logo: UploadFile | None) -> tuple[bytes, str] | None:
     return await read_image_upload(logo, max_bytes=MAX_LOGO_BYTES, label="Logo")
+
+
+async def _read_qr(qr: UploadFile | None) -> tuple[bytes, str] | None:
+    return await read_image_upload(qr, max_bytes=MAX_QR_BYTES, label="QR code")
 
 
 @router.get("")
@@ -45,10 +52,12 @@ async def create_channel(
     channel_type: str = Form(""),
     badge_label: str = Form(""),
     logo: UploadFile | None = File(None),
+    qr: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     logo_payload = await _read_logo(logo)
+    qr_payload = await _read_qr(qr)
     try:
         channel = crud.create_channel(
             db,
@@ -64,6 +73,8 @@ async def create_channel(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     if logo_payload is not None:
         crud.set_channel_logo(db, channel.id, logo_payload[0], logo_payload[1], current_user.id)
+    if qr_payload is not None:
+        crud.set_channel_qr(db, channel.id, qr_payload[0], qr_payload[1], current_user.id)
     return _render_page(request, db, current_user.id)
 
 
@@ -76,10 +87,12 @@ async def update_channel(
     channel_type: str = Form(""),
     current_amount: float = Form(0),
     logo: UploadFile | None = File(None),
+    qr: UploadFile | None = File(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     logo_payload = await _read_logo(logo)
+    qr_payload = await _read_qr(qr)
     crud.update_channel(
         db,
         channel_id,
@@ -93,6 +106,8 @@ async def update_channel(
     )
     if logo_payload is not None:
         crud.set_channel_logo(db, channel_id, logo_payload[0], logo_payload[1], current_user.id)
+    if qr_payload is not None:
+        crud.set_channel_qr(db, channel_id, qr_payload[0], qr_payload[1], current_user.id)
     return _render_page(request, db, current_user.id)
 
 
@@ -120,6 +135,36 @@ def get_channel_logo(
         content=channel.logo_data,
         media_type=channel.logo_mimetype,
         headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete("/{channel_id}/qr")
+def delete_channel_qr(
+    request: Request,
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    crud.clear_channel_qr(db, channel_id, current_user.id)
+    return _render_page(request, db, current_user.id)
+
+
+@router.get("/{channel_id}/qr")
+def get_channel_qr(
+    channel_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> Response:
+    channel = crud.get_channel_qr(db, channel_id, current_user.id)
+    if channel is None or channel.qr_data is None or channel.qr_mimetype is None:
+        raise HTTPException(status_code=404, detail="No QR code for this channel.")
+    # A QR code encodes real account/payment details, unlike the purely
+    # cosmetic channel logo above -- no-store rather than that route's
+    # short-lived private cache, per #243's "Things to watch".
+    return Response(
+        content=channel.qr_data,
+        media_type=channel.qr_mimetype,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
