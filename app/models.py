@@ -122,6 +122,10 @@ class Channel(Base):
     badge_label: Mapped[str | None] = mapped_column(String(4), nullable=True)
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     logo_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # The bank/e-wallet-provided QR image for paying into this channel (#243)
+    # -- an uploaded image like logo_data above, never generated from text.
+    qr_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    qr_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
     # User-editable running "Actual" balance, distinct from the fully-recomputed
     # live "Projected" chain -- see issue #162. Seeds the carry-in baseline in
     # _all_channel_balances. Purely user-edited as of #240 phase 5a -- the old

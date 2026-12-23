@@ -865,6 +865,11 @@
   let dragState = null;
 
   function onPointerDown(evt) {
+    // The QR-view button (#243) sits inside both a toolbox-item and a
+    // placed canvas-node, same reasoning as .canvas-node-remove below --
+    // tapping it must open the viewer, not start a drag/connection.
+    if (evt.target.closest(".js-qr-trigger")) return;
+
     const toolboxItem = evt.target.closest(".toolbox-item");
     if (toolboxItem) {
       evt.preventDefault();

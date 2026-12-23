@@ -401,6 +401,21 @@
   .card {
     @apply bg-card border border-line rounded-lg px-4 py-3.5;
   }
+  /* Shared QR-code viewer (#243). Fixed white/black, never --color-card/
+     --color-ink -- a QR code needs a light margin around it to keep
+     scanning reliably even when the rest of the app is in dark mode. */
+  .qr-viewer-card {
+    @apply relative bg-white rounded-2xl p-6 flex flex-col items-center gap-3 shadow-2xl;
+  }
+  .qr-viewer-image {
+    @apply w-56 h-56 object-contain;
+  }
+  .qr-viewer-name {
+    @apply text-sm font-semibold text-black;
+  }
+  .qr-viewer-close {
+    @apply absolute -top-3 -right-3 w-8 h-8 rounded-full bg-ink text-paper flex items-center justify-center text-lg leading-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+  }
   .card-label {
     @apply text-[11px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5;
   }
