@@ -1031,7 +1031,12 @@
         });
       });
       document.body.addEventListener("htmx:afterSettle", syncRowSubmits);
-      document.body.addEventListener("htmx:historyRestore", syncRowSubmits);
+      // A page replayed from history keeps the picked file's name in the
+      // link but not the file, which would then be left out of the save.
+      document.body.addEventListener("htmx:historyRestore", () => {
+        document.querySelectorAll(".ed-file input").forEach(syncFileLink);
+        syncRowSubmits();
+      });
       syncRowSubmits();
 
       function closeAllPresetPopovers() {
