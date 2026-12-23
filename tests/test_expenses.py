@@ -2,6 +2,7 @@ import re
 from datetime import date
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
@@ -330,17 +331,26 @@ def test_pause_expense_requires_ownership(client: TestClient) -> None:
 
 def test_paused_expense_excluded_from_channel_balance() -> None:
     """A paused expense keeps its row (channel/amount/history intact) but no
-    longer counts toward the payout template's balance calculation."""
+    longer counts toward its CashFlowMonth's balance calculation."""
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
-        payout_template = crud.create_payout_template(
+        crud.create_payout_template(
             db,
             schemas.PayoutTemplateCreate(
                 payout_day=15, income_amount=1000, receiving_channel_id=channel.id
             ),
             TEST_USER_ID,
         )
+        # create_payout_template also creates (get-or-create) the
+        # CashFlowMonth for the Payout it generates -- channel_balances is
+        # keyed by that CashFlowMonth's id, not the PayoutTemplate's, so
+        # look it up for real rather than assuming it coincidentally
+        # matches the template's id.
+        cash_flow_month = db.scalar(select(models.CashFlowMonth))
+        assert cash_flow_month is not None
+        cash_flow_month_id = cash_flow_month.id
+
         expense = crud.create_expense(
             db,
             schemas.ExpenseCreate(
@@ -352,19 +362,19 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
         )
 
         balances = {
-            c.id: net for c, net in crud.channel_balances(db, payout_template.id, TEST_USER_ID)
+            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
         }
         assert balances[channel.id] == 1000 - 549
 
         crud.set_expense_active(db, expense.id, TEST_USER_ID, False)
         balances = {
-            c.id: net for c, net in crud.channel_balances(db, payout_template.id, TEST_USER_ID)
+            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
         }
         assert balances[channel.id] == 1000
 
         crud.set_expense_active(db, expense.id, TEST_USER_ID, True)
         balances = {
-            c.id: net for c, net in crud.channel_balances(db, payout_template.id, TEST_USER_ID)
+            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
         }
         assert balances[channel.id] == 1000 - 549
     finally:

@@ -292,22 +292,22 @@ def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
         db.commit()
 
         # Expense no longer ties to one PayoutTemplate (#240 phase 4) -- every
-        # recurring expense is deducted exactly once, up front, as part of
-        # the baseline every month's carry-in chains forward from (see
-        # crud._all_channel_balances), not once per month -- a monthly bill
-        # doesn't cost 9x as much just because this user has 9 months of
-        # history.
+        # recurring expense applies to every month it's active, unconditionally
+        # (#265), regardless of which iteration of this test's loop happened to
+        # create it -- so every one of the 9 months below is charged the full
+        # current set of active expenses for that channel, every time, not a
+        # one-time deduction spread/hidden across the whole history.
         total_expense_a = sum(expense_a_amounts)
         total_expense_b = expense_b_amount * month_count
 
         # Independent step-by-step simulation -- not calling any of crud's
         # carry-in logic -- that the balances below are checked against.
-        carry_a = -total_expense_a
-        carry_b = -total_expense_b
+        carry_a = 0.0
+        carry_b = 0.0
         expected: list[tuple[float, float]] = []
         for i in range(month_count):
-            net_a = carry_a + incomes[i] - transfer_amounts[i]
-            net_b = carry_b + transfer_amounts[i]
+            net_a = carry_a + incomes[i] - transfer_amounts[i] - total_expense_a
+            net_b = carry_b + transfer_amounts[i] - total_expense_b
             expected.append((net_a, net_b))
             carry_a, carry_b = net_a, net_b
 
