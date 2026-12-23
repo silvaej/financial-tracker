@@ -2224,7 +2224,7 @@
       cursor: default;
       text-decoration: none;
     }
-    & .sheet-hint {
+    & td[data-label="Name"] .sheet-only.sheet-hint {
       order: 32;
       flex: 1 1 100%;
       justify-content: center;
