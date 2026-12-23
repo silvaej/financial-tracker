@@ -227,7 +227,7 @@ def test_day_with_more_than_three_entries_shows_three_and_the_full_list(
     assert button.count("cal-chip-payout") == 1
     assert button.count("cal-chip-bill") == 2
     assert "Internet" not in button
-    assert "Show all 4 items" in details
+    assert f"Show all 4 items on {target_date:%B} {target_date.day}" in details
     assert details.count("cal-chip-payout") == 1
     assert details.count("cal-chip-bill") == 3
     assert "Internet" in details

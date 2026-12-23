@@ -91,12 +91,13 @@
             {% endif %}
           </button>
           {% if cell.has_more %}
+            {% set day_label = month_label(cell.date.year, cell.date.month).split()[0] ~ ' ' ~ cell.date.day %}
             {# A shared name keeps only one popover open at a time. #}
             <details class="cal-more{{ ' cal-more-up' if opens_up else '' }}"
                      name="cal-more">
-              <summary aria-label="Show all {{ cell.entry_count }} items">
+              <summary aria-label="Show all {{ cell.entry_count }} items on {{ day_label }}">
                 <span class="cal-more-dots">&hellip;</span>
-                <span class="cal-pop-title">{{ month_label(cell.date.year, cell.date.month).split()[0] }} {{ cell.date.day }}</span>
+                <span class="cal-pop-title">{{ day_label }}</span>
                 <span class="cal-pop-close" aria-hidden="true">&times;</span>
               </summary>
               <div class="cal-chip-list cal-pop-list">

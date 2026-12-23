@@ -1003,6 +1003,10 @@
   .cal-pop-list {
     @apply max-h-64 overflow-y-auto p-px;
   }
+  /* Otherwise the chips squash to fit instead of letting the list scroll. */
+  .cal-pop-list > .cal-chip {
+    flex-shrink: 0;
+  }
 
   .cal-detail-row {
     @apply flex items-center justify-between gap-2.5 py-1.5 border-b border-line text-sm last:border-b-0;
