@@ -354,31 +354,10 @@
     @apply relative flex-1 min-w-0;
   }
   .page {
-    /* Full-width scroll container -- overflow-y-auto stays here so its
-       native scrollbar sits at the true browser-window edge. The width
-       cap/centering (see issue #139) lives on [id$="-page"] below instead
-       of here: putting max-width+mx-auto directly on this same element
-       first shipped, but capping the *scrolling* element also pulls its
-       scrollbar in with it, stranding it partway across the screen
-       instead of at the window edge -- reported (with a live measurement
-       confirming the exact math: page capped to 1280px, viewport ~1912px,
-       scrollbar sitting ~280px short of the true edge) after #139 shipped
-       centered. Splitting "what scrolls" from "what's width-capped" fixes
-       that without giving up centering. absolute inset-0 (rather than the
-       old flex-1, now on .page-shell above) so .page fills .page-shell's
-       box precisely -- same resulting box as before, since .page-shell
-       occupies the flex row slot .page used to occupy directly. */
+    /* Full-width scroll container, so its native scrollbar sits at the true
+       browser-window edge. absolute inset-0 (rather than flex-1, now on
+       .page-shell above) so .page fills .page-shell's box precisely. */
     @apply absolute inset-0 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
-  }
-  /* Every page partial's root element is <div id="{section}-page">
-     (expenses-page, goals-page, cashflow-page, ...) -- targeting that
-     naming convention directly means the cap/centering applies to
-     whatever htmx swaps into #page-content on every navigation, without
-     needing every partial template to carry its own wrapper div (which a
-     bare CSS class on .page's *children* couldn't reliably do, since the
-     immediate child is each partial's own differently-named root). */
-  [id$="-page"] {
-    @apply max-w-7xl mx-auto;
   }
   .page-head {
     @apply flex items-baseline justify-between gap-3 flex-wrap mb-5;
@@ -514,6 +493,33 @@
   .card-value-neg {
     @apply text-rust;
   }
+  .card-value-pos {
+    @apply text-accent;
+  }
+
+  /* Account: Preferences sits beside Profile and Danger zone once there's
+     room for two columns (#272). */
+  .account-fill {
+    @apply grid gap-4 items-start;
+  }
+  @media (min-width: 1024px) {
+    .account-fill {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+    }
+    .account-fill > :nth-child(1) {
+      grid-area: 1 / 1;
+    }
+    .account-fill > :nth-child(2) {
+      grid-area: 1 / 2 / span 2;
+    }
+    .account-fill > :nth-child(3) {
+      grid-area: 2 / 1;
+    }
+    .account-fill .palette-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
 
   .section {
     @apply bg-card border border-line rounded-lg px-5 py-5 mb-5;
@@ -626,6 +632,9 @@
   /* Delete/remove only -- every other icon button hovers gray. */
   .icon-btn-danger {
     @apply hover:bg-rust-soft hover:text-rust;
+  }
+  .icon-btn-toggle[aria-pressed="true"] {
+    @apply bg-accent/15 text-accent;
   }
   .add-btn {
     @apply inline-flex items-center gap-1.5 bg-accent text-on-accent text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
@@ -884,17 +893,40 @@
     outline: 1px dashed var(--color-rust);
   }
 
+  /* Not overflow-hidden, which would clip the "…" popover -- the corner
+     cells round themselves instead. */
   .cal-grid {
-    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg overflow-hidden mb-5;
+    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg mb-5;
+  }
+  .cal-grid > :nth-child(1) {
+    @apply rounded-tl-[7px];
+  }
+  .cal-grid > :nth-child(7) {
+    @apply rounded-tr-[7px];
+  }
+  .cal-grid > :nth-last-child(7) {
+    @apply rounded-bl-[7px];
+  }
+  .cal-grid > :last-child {
+    @apply rounded-br-[7px];
   }
   .cal-dow {
     @apply bg-paper-dim text-center py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-soft;
   }
   .cal-day {
-    @apply bg-card min-h-[92px] p-1.5 block w-full text-left align-top cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
+    @apply relative flex flex-col bg-card h-[124px] min-w-0;
+  }
+  /* The part of the cell that selects the day; "…" sits below it. */
+  .cal-day-select {
+    @apply flex flex-col items-stretch justify-start flex-1 min-h-0 w-full p-1.5 text-left cursor-pointer rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
   }
   .cal-day-not-month {
     @apply bg-paper-dim opacity-45;
+  }
+  /* A faded cell's popover would be see-through and painted under its
+     neighbours, so the cell stops fading while it's open. */
+  .cal-day-not-month:has(.cal-more[open]) {
+    @apply opacity-100;
   }
   .cal-day-today {
     box-shadow: inset 0 0 0 2px var(--color-accent);
@@ -925,11 +957,55 @@
   .cal-chip-bill {
     @apply bg-rust-soft text-rust;
   }
+  /* The text leans toward ink: plain accent on its own tint falls under
+     4.5:1 on paper-dim in some palettes. */
   .cal-chip-payout {
-    @apply bg-accent/10 text-accent;
+    @apply bg-accent/10;
+    color: color-mix(in srgb, var(--color-accent) 85%, var(--color-ink));
   }
   .cal-chip-overdue {
     outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-more {
+    @apply mx-1.5 mb-1.5;
+  }
+  .cal-more summary {
+    @apply flex items-center justify-center list-none rounded bg-paper-dim text-[10px] font-bold text-ink-soft cursor-pointer select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  .cal-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .cal-pop-title,
+  .cal-pop-close {
+    @apply hidden;
+  }
+  /* Open, the whole <details> becomes the popover and its summary the header,
+     so the same control closes it without any JS. */
+  .cal-more[open] {
+    @apply absolute -inset-x-1 top-1 z-20 m-0 p-2 bg-card border border-line rounded-lg shadow-lg;
+  }
+  .cal-more-up[open] {
+    @apply top-auto bottom-1;
+  }
+  .cal-more[open] summary {
+    @apply justify-between bg-transparent text-[11px] text-ink;
+  }
+  .cal-more[open] .cal-more-dots {
+    @apply hidden;
+  }
+  .cal-more[open] .cal-pop-title {
+    @apply inline;
+  }
+  .cal-more[open] .cal-pop-close {
+    @apply inline text-base leading-none text-ink-soft px-0.5;
+  }
+  .cal-pop-list {
+    @apply max-h-64 overflow-y-auto p-px;
+  }
+  /* Otherwise the chips squash to fit instead of letting the list scroll. */
+  .cal-pop-list > .cal-chip {
+    flex-shrink: 0;
   }
 
   .cal-detail-row {
@@ -1272,7 +1348,7 @@
     @apply hidden absolute inset-0 z-40 overflow-y-auto overflow-x-hidden bg-paper px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8;
   }
   .skel-route {
-    @apply hidden max-w-7xl mx-auto;
+    @apply hidden;
   }
 
   /* Shimmering placeholder bar standing in for a line of text, a number,
@@ -1306,10 +1382,10 @@
 
   /* Calendar skeleton's day cells reuse .cal-grid/.cal-dow from the real
      Calendar page as-is -- only the day cell itself needs a placeholder
-     variant, since the real .cal-day is a <button> with hover/focus states
-     that don't apply here. */
+     variant, since the real .cal-day holds interactive children that don't
+     apply here. */
   .skel-cal-day {
-    @apply bg-card min-h-[92px] p-1.5;
+    @apply bg-card h-[124px] p-1.5;
   }
 }
 

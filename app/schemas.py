@@ -135,7 +135,6 @@ class GoalUpdate(BaseModel):
     allocated: float = Field(ge=0)
     months: int = Field(gt=0)
     channel_id: int | None = None
-    round_up_to_hundred: bool = False
 
 
 class GoalContributionCreate(BaseModel):

@@ -1655,7 +1655,6 @@ def update_goal(
         goal.target = data.target
         goal.months = data.months
         goal.channel_id = data.channel_id
-        goal.round_up_to_hundred = data.round_up_to_hundred
         # allocated is freely editable (#238), not just a one-time seed --
         # keep the invariant allocated == starting_allocated +
         # sum(GoalContribution amounts) intact by re-solving
@@ -1669,6 +1668,14 @@ def update_goal(
         db.commit()
         db.refresh(goal)
     return goal
+
+
+def set_goal_round_up(db: Session, goal_id: int, round_up: bool, user_id: int) -> None:
+    _require_owned(db, models.Goal, goal_id, user_id, "Goal")
+    goal = _owned(db, models.Goal, goal_id, user_id)
+    if goal is not None:
+        goal.round_up_to_hundred = round_up
+        db.commit()
 
 
 def _goal_placements_for_payout(
@@ -2379,6 +2386,10 @@ class UnsavedPayout(NamedTuple):
     payout_template: models.PayoutTemplate
 
 
+# Payouts and bills together; a day with more shows "…" with the full list.
+CALENDAR_CELL_MAX_ENTRIES = 3
+
+
 def _calendar_day_entry(
     day: date,
     bills_by_day: dict[int, list[models.Expense]],
@@ -2402,11 +2413,17 @@ def _calendar_day_entry(
         if is_real_current_month and expense_is_paid(expense, today):
             continue
         bills.append({"expense": expense, "overdue": is_real_current_month and day < today})
+    payouts = list(payouts_by_date.get(day, []))
+    visible_payouts = payouts[:CALENDAR_CELL_MAX_ENTRIES]
     return {
         "date": day,
         "is_today": day == today,
         "bills": bills,
-        "payouts": list(payouts_by_date.get(day, [])),
+        "payouts": payouts,
+        "visible_payouts": visible_payouts,
+        "visible_bills": bills[: CALENDAR_CELL_MAX_ENTRIES - len(visible_payouts)],
+        "entry_count": len(payouts) + len(bills),
+        "has_more": len(payouts) + len(bills) > CALENDAR_CELL_MAX_ENTRIES,
     }
 
 
