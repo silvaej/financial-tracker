@@ -159,3 +159,24 @@ def test_favicon_served_and_linked_on_every_page(client: TestClient) -> None:
         assert 'rel="icon"' in text
         assert "static/favicon.svg" in text
         assert 'rel="apple-touch-icon"' in text
+
+
+def test_page_skeleton_overlay_present_on_full_page_load(client: TestClient) -> None:
+    """Regression test for #247: the nav-bar navigation skeleton overlay
+    (shown by base.html's click handler if a boosted nav request takes
+    longer than 120ms) must always be in the DOM on a full page load --
+    one block per top-level route plus a generic fallback -- but must
+    never leak into a boosted fragment response, since it lives in
+    base.html (outside #page-content) and htmx only ever swaps the
+    fragment into #page-content."""
+    text = client.get("/").text
+    assert 'id="page-skeleton-overlay"' in text
+    assert 'id="page-shell"' in text
+
+    routes = ("/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar")
+    for route in routes + ("/account", "_fallback"):
+        assert f'data-skel-route="{route}"' in text
+
+    boosted = client.get("/", headers={"HX-Request": "true"}).text
+    assert "page-skeleton-overlay" not in boosted
+    assert "data-skel-route" not in boosted

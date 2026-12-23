@@ -119,9 +119,24 @@
           </button>
         </form>
       </nav>
-      <div class="page" id="page-content">
-        {% block content %}
-        {% endblock content %}
+      <div class="page-shell" id="page-shell">
+        <div class="page" id="page-content">
+          {% block content %}
+          {% endblock content %}
+        </div>
+        <!--
+          Skeleton overlay for nav-bar navigation (#247) -- a sibling of
+          #page-content, not nested inside it, so htmx's innerHTML swap of
+          #page-content on every nav request never touches this. Covers
+          #page-content exactly (see .page-shell/.skel-overlay in
+          input.css) and is shown/hidden by the click handler below, never
+          by a generic htmx request hook (see that handler's comment for
+          why). aria-hidden since it's a purely decorative stand-in for
+          content that's about to load, not content of its own.
+        -->
+        <div class="skel-overlay" id="page-skeleton-overlay" aria-hidden="true">
+          {% include "partials/page_skeletons.html" %}
+        </div>
       </div>
     </div>
     <nav class="tabbar"
@@ -476,6 +491,75 @@
         if (evt.key === "Escape") closeMoreSheet();
       });
 
+      // Nav-bar navigation skeleton (#247) -- see partials/page_skeletons.html
+      // for the per-route markup this shows/hides. The overlay is a sibling
+      // of #page-content (see #page-shell in base.html above), never swapped
+      // by htmx itself, so showing/hiding it is just a class toggle, same
+      // hidden/visible-utility-class pattern as moreSheetOverlay above.
+      const skelOverlay = document.getElementById("page-skeleton-overlay");
+      const skelRouteBlocks = skelOverlay.querySelectorAll("[data-skel-route]");
+      const SKEL_KNOWN_ROUTES = ["/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar", "/account"];
+      const SKEL_DELAY_MS = 120;
+      let skelTimeout = null;
+
+      function showSkeletonOverlay(path) {
+        const route = SKEL_KNOWN_ROUTES.includes(path) ? path : "_fallback";
+        skelRouteBlocks.forEach((el) => {
+          const active = el.dataset.skelRoute === route;
+          el.classList.toggle("hidden", !active);
+          el.classList.toggle("block", active);
+        });
+        skelOverlay.classList.remove("hidden");
+        skelOverlay.classList.add("block");
+      }
+
+      function hideSkeletonOverlay() {
+        clearTimeout(skelTimeout);
+        skelTimeout = null;
+        skelOverlay.classList.add("hidden");
+        skelOverlay.classList.remove("block");
+      }
+
+      // Any request that lands on/errors out of #page-content got there
+      // through one of the three boosted nav containers below (every
+      // in-page mutating route targets its own #whatever-page id instead,
+      // per CLAUDE.md's "Fragment contract" note) -- so gating on the swap
+      // target here, rather than tracking which specific click started
+      // which request, is enough to only ever affect nav requests.
+      function isPageContentRequest(evt) {
+        return !!(evt.detail && evt.detail.target && evt.detail.target.id === "page-content");
+      }
+
+      // Scoped to clicks on an <a> inside the rail, the mobile tabbar, or
+      // the "More" sheet specifically -- real top-level nav links only, not
+      // any other htmx-powered element on the page (forms, edit/delete
+      // buttons, the calendar/cash-flow month-nav arrows, ...). Deliberately
+      // only ever started from this click handler, never from a generic
+      // htmx:beforeRequest hook -- a hook that broad would also fire when
+      // htmx restores a page from its history cache on browser Back/
+      // Forward, which must never show a skeleton.
+      document.body.addEventListener("click", (evt) => {
+        const link = evt.target.closest('#rail a[href], #tabbar a[href], #more-sheet-overlay a[href]');
+        if (!link) return;
+        const path = new URL(link.href, location.href).pathname;
+        // Mark the clicked item active immediately, ahead of the real
+        // response -- reuses updateActiveTab() (defined below) rather than
+        // a second, possibly-inconsistent copy of the same logic.
+        updateActiveTab(path);
+        clearTimeout(skelTimeout);
+        skelTimeout = setTimeout(() => showSkeletonOverlay(path), SKEL_DELAY_MS);
+      });
+
+      document.body.addEventListener("htmx:responseError", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+      document.body.addEventListener("htmx:sendError", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+      document.body.addEventListener("htmx:timeout", (evt) => {
+        if (isPageContentRequest(evt)) hideSkeletonOverlay();
+      });
+
       // Shared focus-trap/restore behavior for the confirm/alert modals --
       // see #77. Neither modal previously had dialog semantics (no Escape,
       // no role=dialog, no focus trap), unlike the more-sheet/preset-popover
@@ -825,8 +909,14 @@
         if (amountInput) amountInput.value = opt.dataset.needed;
       }
 
-      function updateActiveTab() {
-        const path = location.pathname;
+      // `path` override lets the nav-click handler below (#247) mark the
+      // clicked item active immediately, before hx-push-url has actually
+      // updated location.pathname -- the existing htmx:afterSettle call
+      // further down keeps calling this with no argument, so it still
+      // re-confirms against the real post-navigation location.pathname
+      // once the response lands.
+      function updateActiveTab(path) {
+        path = path || location.pathname;
         document.querySelectorAll(".tab").forEach((tab) => {
           tab.classList.toggle("tab-active", tab.getAttribute("href") === path);
         });
@@ -858,6 +948,12 @@
         if (evt.detail.target && evt.detail.target.id === "page-content") {
           updateActiveTab();
           updateWarnOverflow();
+          // The real content just landed in #page-content -- clear the
+          // skeleton's pending timer and hide it if it was already
+          // showing (#247). #page-content itself was never touched by the
+          // overlay, so this is always safe regardless of whether the
+          // skeleton ever actually appeared.
+          hideSkeletonOverlay();
         }
       });
     </script>
