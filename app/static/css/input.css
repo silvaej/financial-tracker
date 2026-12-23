@@ -2058,6 +2058,212 @@
   }
 }
 
+/* Expenses add and edit sheets (#276): the open table row itself, moved to
+   the bottom of the screen, so there is one form for both layouts. Rows marked
+   data-inline (setup's own step) stay in the list. Everything keys off :has(),
+   so the backdrop and scroll lock go when the row closes or is swapped out. */
+.sheet-only,
+.row-sheet-backdrop {
+  display: none;
+}
+@media (max-width: 767px) {
+  .page:has(
+    .expenses-lists
+      .led
+      tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
+  ) {
+    overflow: hidden;
+  }
+  .expenses-lists:has(
+      .led tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
+    )
+    > .row-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(0 0 0 / 0.5);
+    touch-action: none;
+  }
+
+  /* --keyboard and --visible-height are set by static/js/sheets.js. */
+  .expenses-lists .led tbody tr.row-editing:not(.hidden, [data-inline]) {
+    position: fixed;
+    inset: auto 0 var(--keyboard, 0px);
+    z-index: 45;
+    display: flex;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    gap: 0.75rem 0.5rem;
+    max-height: calc(var(--visible-height, 100dvh) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0 16px calc(84px + env(safe-area-inset-bottom));
+    background: var(--color-card);
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    outline: none;
+
+    /* The grab handle and title, staying put while the fields scroll. */
+    &::before {
+      content: attr(data-sheet-title);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      order: -1;
+      flex: 0 0 100%;
+      margin-bottom: -0.5rem;
+      padding: 24px 0 0.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--color-ink);
+      background: linear-gradient(var(--color-line), var(--color-line)) top 8px
+          center / 36px 4px no-repeat var(--color-card);
+    }
+
+    & td {
+      order: 10;
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+      padding: 0;
+      border: 0;
+    }
+    & td:empty,
+    & td[data-label="Paid"] {
+      display: none;
+    }
+    & td:is([data-label="Amount"], [data-label="Payout day"]) {
+      order: 2;
+    }
+    & td:is([data-label="Due"], [data-label="Date"], [data-label="Income"]) {
+      order: 3;
+    }
+    /* Add channel has no balance to share the row with. */
+    & td[data-label="Type"]:has(~ td:empty) {
+      flex-basis: 100%;
+    }
+    & td:is([data-label="Payout"], [data-label="Receiving channel"]) {
+      order: 4;
+      flex-basis: 100%;
+    }
+    & td[data-label="Channel"] {
+      order: 5;
+    }
+    & td[data-label="Category"] {
+      order: 6;
+    }
+    & td[data-label]::before {
+      margin-bottom: 0.375rem;
+      font-size: 0.6875rem;
+    }
+    & td[data-label="Due"]::before {
+      content: "Due day";
+    }
+
+    /* The name cell's parts join the sheet's own flow, so the presets can
+       sit above the name and the files and colour below everything else. */
+    & td[data-label="Name"] {
+      display: contents;
+
+      &::before {
+        order: 1;
+        flex: 0 0 100%;
+        margin-bottom: -0.375rem;
+      }
+      & > :is(form, div):not(.hidden),
+      & .ed-extras {
+        display: contents;
+      }
+      & input.field {
+        order: 1;
+        flex: 0 0 100%;
+      }
+      & .preset-popover-wrap {
+        order: 0;
+        flex: 0 0 100%;
+      }
+      & .ed-color {
+        order: 30;
+      }
+      & :is(.ed-file, .ed-link-danger, .sheet-only) {
+        order: 31;
+        flex: 1 1 40%;
+      }
+    }
+
+    & .field {
+      width: 100%;
+      min-width: 0;
+      height: 44px;
+      font-size: 16px; /* Smaller makes iOS zoom in on focus. */
+      background: var(--color-card);
+    }
+    & input.field-mono {
+      text-align: left;
+    }
+    & td.num > div > input.field {
+      flex: 1;
+    }
+    & .sheet-only {
+      display: inline-flex;
+    }
+    & .ed-link {
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 0.75rem;
+      font-size: 0.8125rem;
+      border: 1px dashed var(--color-line);
+      border-radius: 6px;
+    }
+    & .preset-trigger {
+      border-style: solid;
+    }
+    & .preset-popover {
+      width: min(20rem, calc(100vw - 16px));
+    }
+
+    /* Cancel and save, pinned to the sheet's bottom edge. */
+    & td.led-actions {
+      position: fixed;
+      inset: auto 0 var(--keyboard, 0px);
+      z-index: 3;
+      padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+      background: var(--color-card);
+      border-top: 1px solid var(--color-line);
+
+      & > div:not(.hidden) {
+        position: static;
+        display: flex;
+        flex-direction: row-reverse;
+        gap: 0.5rem;
+      }
+      & .icon-btn {
+        flex: 1;
+        justify-content: center;
+        height: 44px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--color-ink);
+        border: 1px solid var(--color-line);
+        border-radius: 6px;
+      }
+      & .icon-btn svg {
+        display: none;
+      }
+      & .icon-btn::after {
+        content: attr(data-sheet-text);
+      }
+      & .icon-btn[type="submit"] {
+        flex: 2;
+        color: var(--color-on-accent);
+        background: var(--color-accent);
+        border-color: var(--color-accent);
+      }
+    }
+  }
+}
+
 /* The one-time card's meta line repeats cells the table already shows. */
 .row-meta {
   display: none;

@@ -184,6 +184,24 @@
     document.querySelectorAll("[data-segments]").forEach(renderSegments);
   }
 
+  // The two layouts order and group rows differently, so a resize can leave
+  // the row being added or edited on another segment or page. Follow it, or
+  // its phone sheet would open out of sight.
+  function revealOpenRow() {
+    const row = document.querySelector(".led tr.row-editing:not(.hidden)");
+    if (!row) return;
+    const panel = row.closest("[data-segment-group]");
+    if (panel) selected.set(panel.dataset.segmentGroup, panel.dataset.segmentPanel);
+    const list = row.closest("[data-list]");
+    if (!list || !row.matches("[data-row]")) return;
+    render(list);
+    const current = listState(list.dataset.list);
+    const at = rowsOf(list)
+      .filter((other) => matches(other, current.filters))
+      .indexOf(row);
+    if (at !== -1) current.page = Math.floor(at / PAGE_SIZE) + 1;
+  }
+
   // --- Filter dialog --------------------------------------------------------
 
   const openDialog = () =>
@@ -388,6 +406,9 @@
     renderAll();
   });
 
-  PHONE.addEventListener("change", renderAll);
+  PHONE.addEventListener("change", () => {
+    revealOpenRow();
+    renderAll();
+  });
   renderAll();
 })();

@@ -131,8 +131,10 @@
 {% endmacro %}
 {# Add and edit rows end in a check and a cancel icon (#283). The check stays
    disabled until the form's required fields are filled (base.html). #}
-{% macro row_submit(form_id, label) %}
+{% macro row_submit(form_id, label, sheet_text=None) %}
+  {# data-sheet-text is the button's visible text in a phone sheet (#276). #}
   <button type="submit"
+          data-sheet-text="{{ sheet_text or label }}"
           form="{{ form_id }}"
           class="icon-btn hover:bg-accent/15 hover:text-accent"
           title="{{ label }}"
@@ -145,18 +147,20 @@
             class="icon-btn hover:bg-paper-dim hover:text-ink"
             title="Cancel"
             aria-label="Cancel"
+            data-sheet-text="Cancel"
             onclick="cancelEdit('{{ key }}', '{{ form_id }}')">{{ icon_cancel() }}</button>
   </div>
 {% endmacro %}
 {# The new row's actions cell. slug names its add-<slug>-row/-trigger/-form. #}
-{% macro add_actions(slug) %}
+{% macro add_actions(slug, sheet_text=None) %}
   <td class="led-actions">
     <div class="row-actions flex items-center gap-1">
-      {{ row_submit("add-" ~ slug ~ "-form", "Add") }}
+      {{ row_submit("add-" ~ slug ~ "-form", "Add", sheet_text) }}
       <button type="button"
               class="icon-btn hover:bg-paper-dim hover:text-ink"
               title="Cancel"
               aria-label="Cancel"
+              data-sheet-text="Cancel"
               onclick="cancelAddRow('add-{{ slug }}-row', 'add-{{ slug }}-trigger', 'add-{{ slug }}-form')">{{ icon_cancel() }}</button>
     </div>
   </td>
@@ -494,10 +498,10 @@
 {% endmacro %}
 {# add_bar: the full-width button fixed above the tab bar. attrs go on the
    button. With a segmented control, pass the group and panel it belongs to. #}
-{% macro add_bar(label, attrs={}, group=None, panel=None) %}
+{% macro add_bar(label, attrs={}, group=None, panel=None, plus=True) %}
   <div class="add-bar"
        {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
-    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>+ {{ label }}
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}
     </button>
   </div>
 {% endmacro %}

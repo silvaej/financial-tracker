@@ -112,6 +112,7 @@
           {% for channel in channels %}
             <tr data-row
                 class="row-card row-channel"
+                data-sheet-title="Edit channel"
                 data-key="{{ channel.id }}"
                 data-f-name="{{ channel.name }}"
                 data-f-type="{{ channel.channel_type or '' }}"
@@ -226,7 +227,9 @@
           </tr>
           <tr id="add-channel-row"
               class="row-editing{{ ' hidden' if onboarding_step != 1 }}"
-              data-add-trigger="add-channel-trigger">
+              data-add-trigger="add-channel-trigger"
+              data-sheet-title="Add channel"
+              {% if onboarding_step == 1 %}data-inline{% endif %}>
             <td class="led-inline led-inline-2" data-label="Name">
               <div class="flex flex-col gap-1">
                 <input class="field"
@@ -290,7 +293,7 @@
               </select>
             </td>
             <td class="num" data-label="Actual balance"></td>
-            {{ macros.add_actions("channel") }}
+            {{ macros.add_actions('channel', 'Add channel') }}
           </tr>
         </tbody>
       </table>
@@ -359,6 +362,7 @@
           {% for payout_template in payout_templates %}
             <tr data-row
                 class="row-card row-payout"
+                data-sheet-title="Edit payout"
                 data-key="{{ payout_template.id }}">
               <td class="num" data-label="Payout day">
                 <span class="view-payout-template-{{ payout_template.id }}">{{ ordinal_label(payout_template.payout_day) }}</span>
@@ -443,7 +447,9 @@
           </tr>
           <tr id="add-payout-template-row"
               class="row-editing{{ ' hidden' if onboarding_step != 2 }}"
-              data-add-trigger="add-payout-template-trigger">
+              data-add-trigger="add-payout-template-trigger"
+              data-sheet-title="Add payout"
+              {% if onboarding_step == 2 %}data-inline{% endif %}>
             <td class="num" data-label="Payout day">
               <input class="field field-mono w-16"
                      type="number"
@@ -481,7 +487,7 @@
                 {% endfor %}
               </select>
             </td>
-            {{ macros.add_actions("payout-template") }}
+            {{ macros.add_actions('payout-template', 'Add payout') }}
           </tr>
         </tbody>
       </table>
@@ -518,6 +524,7 @@
           {% for category in expense_categories %}
             <tr data-row
                 class="row-card row-category"
+                data-sheet-title="Edit category"
                 data-key="{{ category.id }}"
                 data-f-name="{{ category.name }}"
                 data-f-used="{{ 'used' if expenses|selectattr('category_id', 'equalto', category.id) |list else 'unused' }}">
@@ -576,7 +583,8 @@
           </tr>
           <tr id="add-category-row"
               class="row-editing hidden"
-              data-add-trigger="add-category-trigger">
+              data-add-trigger="add-category-trigger"
+              data-sheet-title="Add category">
             <td data-label="Name">
               <div class="flex items-center gap-2">
                 <input class="field"
@@ -594,7 +602,7 @@
                        aria-label="Color">
               </div>
             </td>
-            {{ macros.add_actions("category") }}
+            {{ macros.add_actions('category', 'Add category') }}
           </tr>
         </tbody>
       </table>
@@ -668,6 +676,7 @@
             {% endif %}
             <tr data-row
                 class="row-card row-bill"
+                data-sheet-title="Edit recurring expense"
                 data-key="{{ expense.id }}"
                 data-group="{{ expense.payout_template_id or 'none' }}"
                 data-order="{{ loop.index }}"
@@ -696,6 +705,12 @@
                          aria-label="Expense name"
                          required
                          value="{{ expense.name }}">
+                  <button type="button"
+                          class="ed-link sheet-only"
+                          hx-patch="/expenses/{{ expense.id }}/active"
+                          hx-vals='{"active": "{{ "false" if expense.active else "true" }}"}'
+                          hx-target="#expenses-page"
+                          hx-swap="outerHTML">{{ "Pause" if expense.active else "Resume" }}</button>
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">
@@ -844,7 +859,9 @@
           </tr>
           <tr id="add-expense-row"
               class="row-editing{{ ' hidden' if onboarding_step != 3 }}"
-              data-add-trigger="add-expense-trigger">
+              data-add-trigger="add-expense-trigger"
+              data-sheet-title="Add recurring expense"
+              {% if onboarding_step == 3 %}data-inline{% endif %}>
             <td class="led-inline led-inline-2" data-label="Name">
               <input class="field"
                      type="text"
@@ -919,7 +936,7 @@
                        required>
               </div>
             </td>
-            {{ macros.add_actions("expense") }}
+            {{ macros.add_actions('expense', 'Add recurring expense') }}
           </tr>
         </tbody>
       </table>
@@ -989,6 +1006,7 @@
           {% for expense in one_time_expenses %}
             <tr data-row
                 class="row-card row-once"
+                data-sheet-title="Edit one-time expense"
                 data-key="{{ expense.id }}"
                 data-f-name="{{ expense.name }}"
                 data-f-channel="{{ expense.channel_id }}"
@@ -1029,6 +1047,10 @@
                   <div class="ed-extras">
                     {{ macros.file_link("receipt", "Receipt", accept="image/png,image/jpeg,image/webp,image/gif,application/pdf") }}
                     {% if expense.receipt_data %}
+                      <a class="ed-link sheet-only"
+                         href="/one-time-expenses/{{ expense.id }}/receipt"
+                         target="_blank"
+                         rel="noopener">View receipt</a>
                       <button type="button"
                               class="ed-link ed-link-danger"
                               hx-delete="/one-time-expenses/{{ expense.id }}/receipt"
@@ -1157,7 +1179,8 @@
           </tr>
           <tr id="add-one-time-expense-row"
               class="row-editing hidden"
-              data-add-trigger="add-one-time-expense-trigger">
+              data-add-trigger="add-one-time-expense-trigger"
+              data-sheet-title="Add one-time expense">
             <td class="led-inline led-inline-2" data-label="Name">
               <div class="flex flex-col gap-1">
                 <input class="field"
@@ -1223,7 +1246,7 @@
                        required>
               </div>
             </td>
-            {{ macros.add_actions("one-time-expense") }}
+            {{ macros.add_actions('one-time-expense', 'Add one-time expense') }}
           </tr>
         </tbody>
       </table>
@@ -1238,6 +1261,8 @@
         {"key": "amount", "label": "Amount", "type": "range"}
         ]) }}
   </div>
+  {# Behind an add or edit row shown as a phone sheet (static/js/sheets.js). #}
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
   {% set no_setup = not channels or not payout_templates %}
   {% for panel, label, slug, blocked in [
     ("bills", "Add expense", "expense", no_setup),
@@ -1246,6 +1271,9 @@
     ("channels", "Add channel", "channel", False),
     ("categories", "Add category", "category", False)
     ] %}
-    {{ macros.add_bar(label, {"data-add-row": "add-" ~ slug ~ "-row", "data-add-trigger": "add-" ~ slug ~ "-trigger", "disabled": "disabled" if blocked else none}, group="expenses", panel=panel) }}
+    {# At the payout limit the bar says so instead of offering to add. #}
+    {% set full = slug == "payout-template" and channels and blocked %}
+    {% set text = payout_templates|length ~ " of " ~ payouts_per_month ~ " payouts configured" if full else label %}
+    {{ macros.add_bar(text, {"data-add-row": "add-" ~ slug ~ "-row", "data-add-trigger": "add-" ~ slug ~ "-trigger", "disabled": "disabled" if blocked else none}, group="expenses", panel=panel, plus=not full) }}
   {% endfor %}
 </div>

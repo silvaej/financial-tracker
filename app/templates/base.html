@@ -5,7 +5,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport"
-          content="width=device-width, initial-scale=1, viewport-fit=cover">
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="csrf-token" content="{{ request.session.csrf_token }}">
     <meta name="currency-symbol" content="{{ currency_symbol }}">
     {# Lets the unfinished phone layout (#276) be previewed past the "Desktop
@@ -987,6 +987,13 @@
       document.body.addEventListener("htmx:historyRestore", formatDates);
       formatDates();
 
+      // Whether this add or edit row is shown as a bottom sheet (#276).
+      const ROW_SHEET = ".expenses-lists .led tr.row-editing:not(.hidden, [data-inline])";
+      const phoneLayout = window.matchMedia("(max-width: 767px)");
+      function isRowSheet(row) {
+        return phoneLayout.matches && row.matches(ROW_SHEET);
+      }
+
       function toggleEditMode(id) {
         // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);
@@ -1004,7 +1011,9 @@
           row.dataset.editing = id;
           syncRowSubmits();
         }
-        if (opened) {
+        // A phone sheet takes focus itself (sheets.js), so the keyboard only
+        // comes up once a field is tapped.
+        if (opened && !(row && isRowSheet(row))) {
           const field = document.querySelector(".edit-" + id + " input, .edit-" + id + " select, .edit-" + id + " textarea");
           if (field) field.focus();
         }
@@ -1194,7 +1203,8 @@
       });
     </script>
     <script src="{{ url_for('static', path='js/cashflow.js') }}?v=24"></script>
-    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=3"></script>
+    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=4"></script>
+    <script src="{{ url_for('static', path='js/sheets.js') }}"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>
