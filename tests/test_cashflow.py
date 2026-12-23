@@ -718,3 +718,69 @@ def test_ensure_cash_flow_month_leaves_the_very_first_month_ever_empty() -> None
         assert placements == []
     finally:
         db.close()
+
+
+# --- Recurring expense deducted every month, not just once (#265) -----------
+
+
+def test_recurring_expense_deducted_from_every_month_not_just_once() -> None:
+    """Regression test for #265: crud._all_channel_balances used to subtract
+    an active recurring Expense's amount from a channel's baseline carry
+    exactly once, up front, before the per-CashFlowMonth loop -- meaning it
+    only ever reduced the very first month's balance, and every later month
+    carried that one-time deduction forward without ever being charged for
+    the bill again. A recurring bill has to reduce the balance by its full
+    amount in *every* month it's active, same as the UI already shows it as
+    a node on every month's canvas. Two months of 1000 income with a 200/mo
+    recurring expense should net 1600 by month 2's ending balance, not 1800
+    (which is what the old once-only deduction produced: 1000 - 200 = 800
+    carried into month 2, +1000 income, with no second 200 deducted)."""
+    db = TestingSessionLocal()
+    try:
+        channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
+        payout_template = models.PayoutTemplate(
+            user_id=TEST_USER_ID,
+            income_amount=1000,
+            receiving_channel_id=channel.id,
+            payout_day=15,
+        )
+        db.add(payout_template)
+        db.flush()
+
+        month_1 = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=1)
+        month_2 = models.CashFlowMonth(user_id=TEST_USER_ID, year=2026, month=2)
+        db.add_all([month_1, month_2])
+        db.flush()
+        month_2_id = month_2.id
+
+        db.add_all(
+            [
+                models.Payout(
+                    user_id=TEST_USER_ID,
+                    payout_template_id=payout_template.id,
+                    date=date(2026, 1, 15),
+                    income_amount=1000,
+                    receiving_channel_id=channel.id,
+                ),
+                models.Payout(
+                    user_id=TEST_USER_ID,
+                    payout_template_id=payout_template.id,
+                    date=date(2026, 2, 15),
+                    income_amount=1000,
+                    receiving_channel_id=channel.id,
+                ),
+            ]
+        )
+        db.commit()
+
+        crud.create_expense(
+            db,
+            schemas.ExpenseCreate(name="Netflix", amount=200, channel_id=channel.id),
+            TEST_USER_ID,
+        )
+
+        _, balances_by_month = crud._all_channel_balances(db, TEST_USER_ID)
+        month_2_balances = {c.id: net for c, net in balances_by_month[month_2_id]}
+        assert month_2_balances[channel.id] == 1600
+    finally:
+        db.close()

@@ -1559,17 +1559,6 @@ def _all_channel_balances(
     # caller (channel_balances, cashflow_page_data, preview_canvas)
     # inherits the baseline through.
     carry: dict[int, float] = {c.id: float(c.current_amount) for c in channels}
-    # Recurring Expense applies to every month unconditionally (#240 phase
-    # 4) -- it used to be scoped to exactly one template's step in this
-    # chain; subtracting it once per month (inside the loop below) would
-    # double/triple-count the same bill across every month a user has
-    # history for. Deduct the full active set exactly once, up front, as
-    # part of the baseline every month's step then carries forward from --
-    # one-time expenses stay scoped per-month inside the loop, unaffected.
-    for channel in channels:
-        carry[channel.id] -= sum(
-            float(e.amount) for e in all_expenses if e.channel_id == channel.id
-        )
 
     for cash_flow_month in cash_flow_months:
         carry_in_by_month[cash_flow_month.id] = carry
@@ -1590,6 +1579,16 @@ def _all_channel_balances(
             net += income_by_channel.get(channel.id, 0.0)
             net += sum(float(t.amount) for t in transfers if t.to_channel_id == channel.id)
             net -= sum(float(t.amount) for t in transfers if t.from_channel_id == channel.id)
+            # Recurring Expense applies to every month unconditionally
+            # (#240 phase 4) -- #240 already collapsed what used to be
+            # multiple payout-template steps sharing a month into exactly
+            # one CashFlowMonth row per calendar month, so there's no
+            # longer a "multiple steps, one month" case that would double
+            # /triple-count the same bill. Deduct the full active set once
+            # per month, right here, so it reduces every month it's active
+            # in rather than only the first -- one-time expenses stay
+            # scoped per-month the same way, just via a separate list.
+            net -= sum(float(e.amount) for e in all_expenses if e.channel_id == channel.id)
             net -= sum(float(e.amount) for e in one_time_expenses if e.channel_id == channel.id)
             net -= sum(float(gc.amount) for gc in goal_contributions if gc.channel_id == channel.id)
             balances.append((channel, net))
