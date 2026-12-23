@@ -18,6 +18,9 @@ from app.main import app
 from tests.conftest import TestingSessionLocal
 from tests.conftest import oauth_login as _oauth_login
 
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
+
 
 @pytest.fixture
 def real_client() -> Generator[TestClient, None, None]:
@@ -681,7 +684,7 @@ def test_notify_cash_flow_warnings_checkbox_is_disabled(
     _create_user("alice@example.com")
     _oauth_login(real_client, monkeypatch, email="alice@example.com", provider_user_id="g-1")
 
-    page = real_client.get("/account")
+    page = real_client.get("/account", headers=FRAGMENT)
     match = re.search(r'<input[^>]*name="notify_cash_flow_warnings"[^>]*>', page.text)
     assert match is not None
     assert "disabled" in match.group()
@@ -1033,7 +1036,7 @@ def test_reset_data_modal_markup_present_and_accessible(client: TestClient) -> N
 def test_account_page_has_reset_data_button_outside_routine_profile_edits(
     client: TestClient,
 ) -> None:
-    response = client.get("/account")
+    response = client.get("/account", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Reset all my data" in response.text
     assert "Danger zone" in response.text

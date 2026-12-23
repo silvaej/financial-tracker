@@ -396,7 +396,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "Housing" in response.text
@@ -434,7 +434,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "Repairs" in response.text
@@ -459,7 +459,7 @@ def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestCli
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "₱1,500.00" in response.text

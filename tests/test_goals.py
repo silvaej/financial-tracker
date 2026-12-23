@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from app import crud, models
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id
 
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     create = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -227,7 +230,7 @@ def test_goal_progress_caps_at_100_when_overallocated(client: TestClient) -> Non
 
     _contribute(client, goal_id, channel_id, cycle_id, "1500")
 
-    response = client.get("/goals")
+    response = client.get("/goals", headers=FRAGMENT)
     assert "100%" in response.text
 
 

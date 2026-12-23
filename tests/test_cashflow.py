@@ -46,7 +46,7 @@ def _board_id(client: TestClient) -> str:
 
 
 def test_cashflow_page_renders(client: TestClient) -> None:
-    response = client.get("/cashflow")
+    response = client.get("/cashflow", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Cash Flow" in response.text
     assert 'id="cashflow-page"' in response.text
@@ -261,7 +261,7 @@ def _next_month(year: int, month: int) -> tuple[int, int]:
 def test_month_nav_shows_this_month_pill_when_viewing_the_current_month(
     client: TestClient,
 ) -> None:
-    response = client.get("/cashflow")
+    response = client.get("/cashflow", headers=FRAGMENT)
     assert response.status_code == 200
     assert ">This month<" in response.text
     assert "Jump to today" not in response.text

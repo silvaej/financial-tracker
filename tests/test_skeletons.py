@@ -136,11 +136,9 @@ def _shape(root: Node) -> dict[str, object]:
 
 
 @pytest.fixture
-def seeded(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Enough data for every conditional section to render."""
-    monkeypatch.setattr(settings, "admin_emails", "test@example.com")
-    # The real get_current_user leaves the user on request.state, which is what
-    # base.html reads; the suite's override doesn't.
+def signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real get_current_user leaves the user on request.state, which is what
+    base.html reads; the suite's override doesn't."""
     override = app.dependency_overrides[get_current_user]
 
     def with_state(request: Request, db: Session = Depends(get_db)) -> models.User:
@@ -149,6 +147,12 @@ def seeded(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
         return user
 
     monkeypatch.setitem(app.dependency_overrides, get_current_user, with_state)
+
+
+@pytest.fixture
+def seeded(client: TestClient, signed_in: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Enough data for every conditional section to render, as an admin."""
+    monkeypatch.setattr(settings, "admin_emails", "test@example.com")
     client.post("/channels", data={"name": "Bank", "color": "#123456"})
     client.post(
         "/payout-templates",
@@ -191,7 +195,11 @@ def test_admin_skeleton_matches_its_page(client: TestClient, seeded: None) -> No
     assert actual["tables"][: len(expected["tables"])] == expected["tables"]  # type: ignore[index, arg-type]
 
 
-def test_admin_skeleton_only_sent_to_admins(client: TestClient) -> None:
+def test_admin_skeleton_only_sent_to_admins(
+    client: TestClient, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "admin_emails", "someone-else@example.com")
+
     assert 'data-skel-route="/admin"' not in client.get("/").text
 
 
