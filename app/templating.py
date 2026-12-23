@@ -31,6 +31,8 @@ templates = Jinja2Templates(directory="app/templates", context_processors=[_curr
 # Available in every template as `ordinal_label(day)` without an explicit
 # import -- see crud.ordinal_label's docstring (issue #189).
 templates.env.globals["ordinal_label"] = crud.ordinal_label
+# Used by the badge macros to pick white or black initials.
+templates.env.globals["badge_text_is_white"] = crud.badge_text_is_white
 # Available in every template as `month_label(year, month)` -- see
 # crud.month_label's docstring (#240 phase 5a).
 templates.env.globals["month_label"] = crud.month_label

@@ -14,7 +14,7 @@
     <link rel="apple-touch-icon"
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet">
     <script src="https://unpkg.com/htmx.org@2.0.2"></script>
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
@@ -267,7 +267,9 @@
         <p id="confirm-modal-message" class="text-sm text-ink mb-4"></p>
         <div class="flex justify-end gap-2">
           <button type="button" id="confirm-modal-cancel" class="btn-secondary">Cancel</button>
-          <button type="button" id="confirm-modal-confirm" class="add-btn bg-rust mt-0">Delete</button>
+          <button type="button"
+                  id="confirm-modal-confirm"
+                  class="add-btn bg-rust text-on-rust mt-0">Delete</button>
         </div>
       </div>
     </div>
@@ -316,7 +318,7 @@
           <button type="button" id="delete-user-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="delete-user-modal-confirm"
-                  class="add-btn bg-rust mt-0"
+                  class="add-btn bg-rust text-on-rust mt-0"
                   disabled>Delete account</button>
         </div>
       </div>
@@ -355,7 +357,7 @@
           <button type="button" id="reset-data-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="reset-data-modal-confirm"
-                  class="add-btn bg-rust mt-0"
+                  class="add-btn bg-rust text-on-rust mt-0"
                   disabled>Reset my data</button>
         </div>
       </div>
