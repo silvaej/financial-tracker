@@ -124,6 +124,51 @@
     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
   </svg>
 {% endmacro %}
+{# Add and edit rows end in a check and a cancel icon (#283). The check stays
+   disabled until the form's required fields are filled (base.html). #}
+{% macro row_submit(form_id, label) %}
+  <button type="submit"
+          form="{{ form_id }}"
+          class="icon-btn hover:bg-accent/15 hover:text-accent"
+          title="{{ label }}"
+          aria-label="{{ label }}">{{ icon_save() }}</button>
+{% endmacro %}
+{% macro edit_actions(key, form_id) %}
+  <div class="edit-{{ key }} hidden items-center gap-1">
+    {{ row_submit(form_id, "Save") }}
+    <button type="button"
+            class="icon-btn hover:bg-paper-dim hover:text-ink"
+            title="Cancel"
+            aria-label="Cancel"
+            onclick="cancelEdit('{{ key }}', '{{ form_id }}')">{{ icon_cancel() }}</button>
+  </div>
+{% endmacro %}
+{# The new row's actions cell. slug names its add-<slug>-row/-trigger/-form. #}
+{% macro add_actions(slug) %}
+  <td class="led-actions">
+    <div class="row-actions flex items-center gap-1">
+      {{ row_submit("add-" ~ slug ~ "-form", "Add") }}
+      <button type="button"
+              class="icon-btn hover:bg-paper-dim hover:text-ink"
+              title="Cancel"
+              aria-label="Cancel"
+              onclick="cancelAddRow('add-{{ slug }}-row', 'add-{{ slug }}-trigger', 'add-{{ slug }}-form')">{{ icon_cancel() }}</button>
+    </div>
+  </td>
+{% endmacro %}
+{# "+ Logo"-style text link over a file input, which stays focusable. base.html
+   swaps in the chosen file's name. #}
+{% macro file_link(name, label, form=None, accept="image/png,image/jpeg,image/webp,image/gif", title=None) %}
+  <label class="ed-link ed-file" {% if title %}title="{{ title }}"{% endif %}>
+    <span data-file-text="+ {{ label }}">+ {{ label }}</span>
+    <input class="sr-only"
+           type="file"
+           name="{{ name }}"
+           {% if form %}form="{{ form }}"{% endif %}
+           accept="{{ accept }}"
+           aria-label="{{ label }}">
+  </label>
+{% endmacro %}
 {% macro icon_eye() %}
   <svg class="w-4 h-4"
        viewBox="0 0 24 24"

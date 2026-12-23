@@ -54,11 +54,12 @@ def create_expense(
     payout_template_id: int = Form(...),
     category_id: str = Form(""),
     due_day: str = Form(""),
+    paid: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        crud.create_expense(
+        expense = crud.create_expense(
             db,
             schemas.ExpenseCreate(
                 name=name,
@@ -70,6 +71,8 @@ def create_expense(
             ),
             current_user.id,
         )
+        if paid:
+            crud.set_expense_paid(db, expense.id, current_user.id, True)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)

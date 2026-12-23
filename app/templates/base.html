@@ -926,7 +926,45 @@
         }
       });
 
+      // One add or edit row is open at a time (#283). Open table rows carry
+      // .row-editing; everything is looked up in the DOM on each use because
+      // htmx swaps replace it.
+      function closeOpenRows() {
+        document.querySelectorAll(".led tr.row-editing:not(.hidden)").forEach((row) => {
+          if (row.dataset.addTrigger) {
+            // A new row keeps what was typed for when it is opened again;
+            // only Cancel clears it.
+            row.classList.add("hidden");
+            document.getElementById(row.dataset.addTrigger).classList.remove("hidden");
+          } else {
+            const save = row.querySelector('button[type="submit"][form]');
+            cancelEdit(row.dataset.editing, save.getAttribute("form"));
+          }
+        });
+      }
+
+      // The check is disabled while a required field is empty, which also
+      // stops Enter from submitting. Other invalid values are left to the
+      // browser's own message on submit.
+      function syncRowSubmits() {
+        document.querySelectorAll('.led tr.row-editing button[type="submit"][form]').forEach((button) => {
+          const form = document.getElementById(button.getAttribute("form"));
+          if (form) button.disabled = Array.from(form.elements).some((el) => el.validity && el.validity.valueMissing);
+        });
+      }
+
+      function syncFileLink(input) {
+        const text = input.parentElement.querySelector("[data-file-text]");
+        const file = input.files[0];
+        text.textContent = file ? file.name : text.dataset.fileText;
+        text.title = file ? file.name : "";
+      }
+
       function toggleEditMode(id) {
+        // Cash Flow's amount labels use this too, outside any table.
+        const marker = document.querySelector(".edit-" + id);
+        const row = marker && marker.closest(".led tr");
+        if (row && !row.classList.contains("row-editing")) closeOpenRows();
         document.querySelectorAll(".view-" + id).forEach((el) => el.classList.toggle("hidden"));
         let opened = false;
         document.querySelectorAll(".edit-" + id).forEach((el) => {
@@ -934,6 +972,11 @@
           el.classList.toggle("flex");
           if (!el.classList.contains("hidden")) opened = true;
         });
+        if (row) {
+          row.classList.toggle("row-editing", opened);
+          row.dataset.editing = id;
+          syncRowSubmits();
+        }
         if (opened) {
           const field = document.querySelector(".edit-" + id + " input, .edit-" + id + " select, .edit-" + id + " textarea");
           if (field) field.focus();
@@ -948,19 +991,16 @@
 
       function toggleAddRow(rowId, buttonEl) {
         const row = document.getElementById(rowId);
+        if (row.classList.contains("hidden")) closeOpenRows();
         row.classList.toggle("hidden");
         const visible = !row.classList.contains("hidden");
-        // Rows outside a <table> (e.g. add-channel-row) need "flex" toggled
-        // alongside "hidden" -- a bare <tr> restores its table-row display
-        // on its own, but a <div> would otherwise default to block.
-        if (row.tagName !== "TR") row.classList.toggle("flex", visible);
-        // The trigger button hides itself while the row is open -- Cancel
-        // lives next to the row's own Add submit button instead, so the two
-        // aren't pinned to opposite ends of the form (see cancelAddRow).
+        // The trigger button hides itself while the row is open -- the row
+        // has its own check and cancel buttons (see cancelAddRow).
         buttonEl.classList.toggle("hidden", visible);
         if (visible) {
           const toSelect = row.querySelector('select[name="to_channel_id"]');
           if (toSelect) prefillTransferAmount(toSelect);
+          syncRowSubmits();
           // Bring the newly-revealed row into view smoothly instead of
           // letting the page's height jump and the scrollbar pop abruptly.
           row.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -973,9 +1013,31 @@
         const form = formId ? document.getElementById(formId) : null;
         if (form) form.reset();
         row.classList.add("hidden");
-        if (row.tagName !== "TR") row.classList.remove("flex");
         if (trigger) trigger.classList.remove("hidden");
       }
+
+      document.addEventListener("input", syncRowSubmits);
+      document.addEventListener("change", (evt) => {
+        if (evt.target.matches(".ed-file input")) syncFileLink(evt.target);
+        syncRowSubmits();
+      });
+      // The fields only take their old values after the reset event.
+      document.addEventListener("reset", (evt) => {
+        setTimeout(() => {
+          Array.from(evt.target.elements)
+            .filter((el) => el.matches(".ed-file input"))
+            .forEach(syncFileLink);
+          syncRowSubmits();
+        });
+      });
+      document.body.addEventListener("htmx:afterSettle", syncRowSubmits);
+      // A page replayed from history keeps the picked file's name in the
+      // link but not the file, which would then be left out of the save.
+      document.body.addEventListener("htmx:historyRestore", () => {
+        document.querySelectorAll(".ed-file input").forEach(syncFileLink);
+        syncRowSubmits();
+      });
+      syncRowSubmits();
 
       function closeAllPresetPopovers() {
         document.querySelectorAll(".preset-popover").forEach((p) => p.classList.add("hidden"));
@@ -991,8 +1053,32 @@
         if (wasHidden) {
           popover.classList.remove("hidden");
           buttonEl.classList.add("preset-trigger-open");
+          placePresetPopover();
         }
       }
+
+      // Fixed to the viewport beside its button: .table-wrap scrolls sideways,
+      // which would clip an absolutely positioned popover.
+      function placePresetPopover() {
+        const popover = document.querySelector(".preset-popover:not(.hidden)");
+        if (!popover) return;
+        const button = popover.previousElementSibling.getBoundingClientRect();
+        popover.style.position = "fixed";
+        popover.style.margin = "0";
+        popover.style.maxHeight = "";
+        const height = popover.offsetHeight;
+        const below = window.innerHeight - button.bottom - 16;
+        const above = button.top - 16;
+        const down = below >= height || below >= above;
+        const fit = Math.min(height, down ? below : above);
+        popover.style.maxHeight = fit + "px";
+        popover.style.top = (down ? button.bottom + 8 : button.top - 8 - fit) + "px";
+        popover.style.left = Math.max(8, Math.min(button.left, window.innerWidth - popover.offsetWidth - 8)) + "px";
+      }
+      document.addEventListener("scroll", (evt) => {
+        if (!(evt.target.closest && evt.target.closest(".preset-popover"))) placePresetPopover();
+      }, true);
+      window.addEventListener("resize", placePresetPopover);
 
       document.addEventListener("click", (evt) => {
         if (evt.target.closest(".preset-popover-wrap")) return;
@@ -1010,6 +1096,7 @@
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
         closeAllPresetPopovers();
+        syncRowSubmits();
       }
 
       function prefillTransferAmount(selectEl) {

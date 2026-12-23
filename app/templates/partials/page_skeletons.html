@@ -273,9 +273,8 @@
   {{ head('expenses', ['Bills', 'One-time', 'Payouts', 'Channels', 'Categories']) }}
   <div class="section segment-off">
     {{ section_title("Channels", filtered=true) }}
-    {{ table(channels_columns, table_class="led-ledger", row_class="row-channel") }}
+    {{ table(channels_columns, table_class="led-ledger", add_row=true, row_class="row-channel") }}
     {{ pager() }}
-    {{ add_button() }}
   </div>
   <div class="section section-cards segment-off">
     <div class="section-title">
@@ -291,9 +290,8 @@
   </div>
   <div class="section segment-off">
     {{ section_title("Categories", filtered=true) }}
-    {{ table(categories_columns, row_class="row-category") }}
+    {{ table(categories_columns, add_row=true, row_class="row-category") }}
     {{ pager() }}
-    {{ add_button() }}
   </div>
   <div class="section section-cards">
     {{ section_title("Recurring expenses", filtered=true) }}
