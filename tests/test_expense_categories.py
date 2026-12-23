@@ -3,7 +3,7 @@ import re
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
 def _create_category(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
@@ -69,6 +69,7 @@ def test_delete_category_in_use_by_expense_is_rejected(client: TestClient) -> No
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "12000",
             "channel_id": channel_id,
@@ -89,6 +90,7 @@ def test_create_expense_with_category_shows_it_on_the_table(client: TestClient) 
     response = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Electricity",
             "amount": "2200",
             "channel_id": channel_id,
@@ -106,6 +108,7 @@ def test_create_expense_without_category_still_works(client: TestClient) -> None
     response = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Internet",
             "amount": "1699",
             "channel_id": channel_id,
@@ -134,6 +137,7 @@ def test_create_expense_rejects_unowned_category(client: TestClient) -> None:
     response = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "12000",
             "channel_id": channel_id,

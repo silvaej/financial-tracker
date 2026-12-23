@@ -3,7 +3,7 @@ import re
 from fastapi.testclient import TestClient
 
 from app import crud, models
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -23,9 +23,9 @@ def _create_payout_template(client: TestClient, payout_day: int) -> str:
     return match.group(1)
 
 
-def _cash_flow_month_id(client: TestClient) -> str:
+def _board_id(client: TestClient) -> str:
     response = client.get("/cashflow")
-    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    match = re.search(r'data-payout-id="(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
@@ -38,7 +38,7 @@ def _contribute(
         data={
             "goal_id": goal_id,
             "channel_id": channel_id,
-            "cycle_id": cycle_id,
+            "payout_id": board_id(cycle_id),
             "amount": amount,
         },
     )
@@ -142,7 +142,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
     assert match is not None
     goal_id = match.group(1)
     client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
 
     before = client.get("/cashflow")
     assert f'data-position-url="/goals/{goal_id}/placement"' not in before.text
@@ -150,7 +150,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     place = client.post(
         f"/goals/{goal_id}/placement",
-        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
+        data={"payout_id": board_id, "x": "10", "y": "20"},
     )
     assert place.status_code == 200
     assert 'data-x="10.0"' in place.text
@@ -158,7 +158,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     reposition = client.patch(
         f"/goals/{goal_id}/placement",
-        json={"cash_flow_month_id": int(cash_flow_month_id), "x": 55.0, "y": 66.0},
+        json={"payout_id": int(board_id), "x": 55.0, "y": 66.0},
     )
     assert reposition.status_code == 204
 
@@ -173,14 +173,14 @@ def test_remove_goal_placement_returns_it_to_the_toolbox(client: TestClient) -> 
     assert match is not None
     goal_id = match.group(1)
     client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
 
     client.post(
         f"/goals/{goal_id}/placement",
-        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
+        data={"payout_id": board_id, "x": "10", "y": "20"},
     )
 
-    removed = client.delete(f"/goals/{goal_id}/placement?cash_flow_month_id={cash_flow_month_id}")
+    removed = client.delete(f"/goals/{goal_id}/placement?payout_id={board_id}")
     assert removed.status_code == 200
     assert f'data-position-url="/goals/{goal_id}/placement"' not in removed.text
     assert "Trip Fund" in removed.text

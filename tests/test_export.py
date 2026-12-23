@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app import crud
+from tests.conftest import payout_id
 
 
 def _create_channel(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
@@ -29,9 +30,9 @@ def _create_payout_template(
     return matches[-1]
 
 
-def _cash_flow_month_id(client: TestClient) -> str:
+def _board_id(client: TestClient) -> str:
     response = client.get("/cashflow")
-    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    match = re.search(r'data-payout-id="(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
@@ -82,6 +83,7 @@ def test_export_expenses_csv(client: TestClient) -> None:
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Meralco",
             "amount": "1500",
             "channel_id": channel_id,
@@ -105,6 +107,7 @@ def test_export_one_time_expenses_csv(client: TestClient) -> None:
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -129,12 +132,12 @@ def test_export_transfers_csv(client: TestClient) -> None:
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
     _create_payout_template(client, today.day, "1000", from_id)
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
 
     client.post(
         "/transfers",
         data={
-            "cash_flow_month_id": cash_flow_month_id,
+            "payout_id": board_id,
             "from_channel_id": from_id,
             "to_channel_id": to_id,
             "amount": "300",

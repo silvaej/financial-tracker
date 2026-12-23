@@ -21,7 +21,7 @@ def _render_page(
 @router.post("")
 def create_transfer(
     request: Request,
-    cash_flow_month_id: int = Form(...),
+    payout_id: int = Form(...),
     from_channel_id: int = Form(...),
     to_channel_id: int = Form(...),
     amount: float = Form(...),
@@ -32,7 +32,7 @@ def create_transfer(
         crud.create_transfer(
             db,
             schemas.TransferCreate(
-                cash_flow_month_id=cash_flow_month_id,
+                payout_id=payout_id,
                 from_channel_id=from_channel_id,
                 to_channel_id=to_channel_id,
                 amount=amount,
@@ -41,9 +41,7 @@ def create_transfer(
         )
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    cash_flow_month = db.get(models.CashFlowMonth, cash_flow_month_id)
-    year = cash_flow_month.year if cash_flow_month is not None else None
-    month = cash_flow_month.month if cash_flow_month is not None else None
+    year, month = crud.payout_year_month(db, payout_id, current_user.id)
     return _render_page(request, db, current_user.id, year, month)
 
 

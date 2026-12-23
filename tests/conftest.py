@@ -10,13 +10,13 @@ import httpx
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from app import models
+from app import crud, models, schemas
 from app import oauth as oauth_module
 from app.auth import get_current_user
 from app.csrf import csrf_protect
@@ -62,6 +62,32 @@ async def _override_csrf_protect() -> None:
 app.dependency_overrides[get_db] = _override_get_db
 app.dependency_overrides[get_current_user] = _override_get_current_user
 app.dependency_overrides[csrf_protect] = _override_csrf_protect
+
+
+def payout_id(user_id: int = TEST_USER_ID) -> str:
+    """The user's first payout template id, creating a zero-income one on the
+    28th if they have none -- expenses can't be added without a payout."""
+    db = TestingSessionLocal()
+    try:
+        templates = crud.list_payout_templates(db, user_id)
+        if not templates:
+            data = schemas.PayoutTemplateCreate(payout_day=28)
+            return str(crud.create_payout_template(db, data, user_id).id)
+        return str(templates[0].id)
+    finally:
+        db.close()
+
+
+def board_id(payout_template_id: int | str) -> str:
+    """The template's first board."""
+    db = TestingSessionLocal()
+    try:
+        stmt = select(models.Payout.id).where(
+            models.Payout.payout_template_id == int(payout_template_id)
+        )
+        return str(db.scalars(stmt.order_by(models.Payout.date)).first())
+    finally:
+        db.close()
 
 
 @pytest.fixture(autouse=True)

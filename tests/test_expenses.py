@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -21,6 +21,7 @@ def test_create_and_delete_expense(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "150.75",
             "channel_id": channel_id,
@@ -45,6 +46,7 @@ def test_create_expense_with_due_day(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "12000",
             "channel_id": channel_id,
@@ -63,6 +65,7 @@ def test_create_expense_without_due_day_leaves_it_blank(client: TestClient) -> N
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "150.75",
             "channel_id": channel_id,
@@ -79,6 +82,7 @@ def test_create_expense_rejects_zero_or_negative_amount(client: TestClient) -> N
         response = client.post(
             "/expenses",
             data={
+                "payout_template_id": payout_id(),
                 "name": "Groceries",
                 "amount": amount,
                 "channel_id": channel_id,
@@ -97,6 +101,7 @@ def test_validation_error_detail_is_a_plain_string_not_a_list(client: TestClient
     response = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "-50",
             "channel_id": channel_id,
@@ -114,6 +119,7 @@ def test_create_expense_rejects_whitespace_only_name(client: TestClient) -> None
     response = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "   ",
             "amount": "150.75",
             "channel_id": channel_id,
@@ -129,6 +135,7 @@ def test_update_expense(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "150.75",
             "channel_id": channel_id,
@@ -141,6 +148,7 @@ def test_update_expense(client: TestClient) -> None:
     updated = client.patch(
         f"/expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries (updated)",
             "amount": "200",
             "channel_id": other_channel_id,
@@ -165,6 +173,7 @@ def test_update_expense_is_isolated_per_user() -> None:
         other_expense = crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's rent",
                 amount=5000,
                 channel_id=other_channel.id,
@@ -178,6 +187,7 @@ def test_update_expense_is_isolated_per_user() -> None:
             db,
             other_expense.id,
             schemas.ExpenseUpdate(
+                payout_template_id=int(payout_id()),
                 name="Hijacked",
                 amount=1,
                 channel_id=my_channel.id,
@@ -211,6 +221,7 @@ def test_update_expense_requires_owned_fks(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "150.75",
             "channel_id": channel_id,
@@ -223,6 +234,7 @@ def test_update_expense_requires_owned_fks(client: TestClient) -> None:
     response = client.patch(
         f"/expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Groceries",
             "amount": "150.75",
             "channel_id": other_channel_id,
@@ -237,6 +249,7 @@ def test_mark_expense_paid_and_unpaid(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "12000",
             "channel_id": channel_id,
@@ -271,7 +284,12 @@ def test_expense_paid_resets_at_month_boundary() -> None:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
         expense = crud.create_expense(
             db,
-            schemas.ExpenseCreate(name="Rent", amount=12000, channel_id=channel.id),
+            schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
+                name="Rent",
+                amount=12000,
+                channel_id=channel.id,
+            ),
             TEST_USER_ID,
         )
 
@@ -303,6 +321,7 @@ def test_pause_and_resume_expense(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Netflix",
             "amount": "549",
             "channel_id": channel_id,
@@ -331,7 +350,7 @@ def test_pause_expense_requires_ownership(client: TestClient) -> None:
 
 def test_paused_expense_excluded_from_channel_balance() -> None:
     """A paused expense keeps its row (channel/amount/history intact) but no
-    longer counts toward its CashFlowMonth's balance calculation."""
+    longer counts toward its board's balance calculation."""
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)
@@ -342,18 +361,13 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
             ),
             TEST_USER_ID,
         )
-        # create_payout_template also creates (get-or-create) the
-        # CashFlowMonth for the Payout it generates -- channel_balances is
-        # keyed by that CashFlowMonth's id, not the PayoutTemplate's, so
-        # look it up for real rather than assuming it coincidentally
-        # matches the template's id.
-        cash_flow_month = db.scalar(select(models.CashFlowMonth))
-        assert cash_flow_month is not None
-        cash_flow_month_id = cash_flow_month.id
+        board = db.scalar(select(models.Payout))
+        assert board is not None
 
         expense = crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Netflix",
                 amount=549,
                 channel_id=channel.id,
@@ -361,21 +375,15 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
             TEST_USER_ID,
         )
 
-        balances = {
-            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
-        }
+        balances = {c.id: net for c, net in crud.channel_balances(db, board.id, TEST_USER_ID)}
         assert balances[channel.id] == 1000 - 549
 
         crud.set_expense_active(db, expense.id, TEST_USER_ID, False)
-        balances = {
-            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
-        }
+        balances = {c.id: net for c, net in crud.channel_balances(db, board.id, TEST_USER_ID)}
         assert balances[channel.id] == 1000
 
         crud.set_expense_active(db, expense.id, TEST_USER_ID, True)
-        balances = {
-            c.id: net for c, net in crud.channel_balances(db, cash_flow_month_id, TEST_USER_ID)
-        }
+        balances = {c.id: net for c, net in crud.channel_balances(db, board.id, TEST_USER_ID)}
         assert balances[channel.id] == 1000 - 549
     finally:
         db.close()

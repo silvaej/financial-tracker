@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import payout_id
+
 _CSS = Path("app/static/css/input.css").read_text(encoding="utf-8")
 
 
@@ -141,7 +143,13 @@ def test_expense_rows_and_chips(client: TestClient) -> None:
     _create_channel(client, "Unused")
     client.post(
         "/expenses",
-        data={"name": "Rent", "amount": "150.75", "channel_id": bank, "due_day": "5"},
+        data={
+            "payout_template_id": payout_id(),
+            "name": "Rent",
+            "amount": "150.75",
+            "channel_id": bank,
+            "due_day": "5",
+        },
     )
 
     html = client.get("/expenses").text
@@ -164,8 +172,8 @@ def test_expense_rows_and_chips(client: TestClient) -> None:
     ):
         assert attribute in row
     # Channel chips only offer channels the rows use.
-    assert re.findall(r'data-filter-value="(\d+)"', expenses) == [bank]
-    assert 'data-filter-field="payout"' not in expenses
+    assert re.findall(r'data-filter-value="(\d+)"', expenses) == [bank, payout_id()]
+    assert 'data-filter-field="payout"' in expenses
 
 
 def test_category_and_one_time_rows(client: TestClient) -> None:
@@ -173,7 +181,13 @@ def test_category_and_one_time_rows(client: TestClient) -> None:
     client.post("/expense-categories", data={"name": "Housing", "color": "#000000"})
     client.post(
         "/one-time-expenses",
-        data={"name": "Vet Visit", "amount": "1500", "channel_id": bank, "date": "2026-09-10"},
+        data={
+            "payout_template_id": payout_id(),
+            "name": "Vet Visit",
+            "amount": "1500",
+            "channel_id": bank,
+            "date": "2026-09-10",
+        },
     )
 
     html = client.get("/expenses").text
