@@ -663,9 +663,18 @@
         if (!evt.detail.question) return;
         evt.preventDefault();
         confirmMessage.textContent = evt.detail.question;
+        confirmOkBtn.textContent = "Delete";
         pendingConfirm = evt.detail.issueRequest;
         openModal(confirmModal);
       });
+
+      // Same modal for confirmations that aren't an htmx request.
+      function showConfirm(message, okLabel, onOk) {
+        confirmMessage.textContent = message;
+        confirmOkBtn.textContent = okLabel;
+        pendingConfirm = onOk;
+        openModal(confirmModal);
+      }
 
       confirmOkBtn.addEventListener("click", () => {
         const issueRequest = pendingConfirm;
@@ -1041,7 +1050,7 @@
         updateWarnOverflow();
       });
     </script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=22"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=24"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=1"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}

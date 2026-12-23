@@ -4,7 +4,7 @@ from datetime import date
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
 def _png_bytes() -> bytes:
@@ -49,6 +49,7 @@ def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -76,6 +77,7 @@ def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestCli
         response = client.post(
             "/one-time-expenses",
             data={
+                "payout_template_id": payout_id(),
                 "name": "Gift",
                 "amount": amount,
                 "channel_id": channel_id,
@@ -91,6 +93,7 @@ def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "   ",
             "amount": "500",
             "channel_id": channel_id,
@@ -110,6 +113,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -123,6 +127,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     updated = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit (updated)",
             "amount": "2000",
             "channel_id": other_channel_id,
@@ -152,6 +157,7 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -165,6 +171,7 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
     response = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": other_channel_id,
@@ -186,6 +193,7 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -200,6 +208,7 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
             db,
             other_expense.id,
             schemas.OneTimeExpenseUpdate(
+                payout_template_id=int(payout_id()),
                 name="Hijacked",
                 amount=1,
                 channel_id=my_channel.id,
@@ -232,6 +241,7 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -253,6 +263,7 @@ def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -262,6 +273,7 @@ def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -288,6 +300,7 @@ def test_clear_all_only_affects_the_acting_user() -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -320,6 +333,7 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
         crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Aircon Repair",
                 amount=350,
                 channel_id=channel.id,
@@ -330,11 +344,12 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
 
         # This test's only PayoutTemplate and only CashFlowMonth are both the
         # first (and only) row of their kind in this fresh per-test DB, so
-        # cycle.id also happens to be the right cash_flow_month_id here --
-        # channel_balances() itself has taken a cash_flow_month_id, not a
+        # cycle.id also happens to be the right board_id here --
+        # channel_balances() itself has taken a board_id, not a
         # payout_template_id, since #240 phase 5a.
         balances = {c.id: net for c, net in crud.channel_balances(db, cycle.id, TEST_USER_ID)}
-        assert balances[channel.id] == 1000 - 350
+        # Dated before the first board, so it comes out of that one: 1000 - 350.
+        assert balances[channel.id] == 650
     finally:
         db.close()
 
@@ -344,6 +359,7 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -356,18 +372,15 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: TestClient) -> None:
-    """Regression guard for #240 phase 5a: OneTimeExpense now anchors to a
-    CashFlowMonth derived from its own date (not to a specific template's
-    Payout any more, see models.OneTimeExpense's docstring), so it can never
-    block deleting a payout template -- this is the inverse of the old (now-
-    removed) in-use rejection. #240 phase 5b additionally drops the
-    OneTimeExpense form's vestigial payout-template selection entirely."""
+def test_delete_payout_template_in_use_by_one_time_expense_is_rejected(
+    client: TestClient,
+) -> None:
     channel_id = _create_channel(client, "BPI")
     cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": cycle_id,
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -376,8 +389,7 @@ def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: Test
     )
 
     response = client.delete(f"/payout-templates/{cycle_id}")
-    assert response.status_code == 200
-    assert f'id="edit-payout-template-form-{cycle_id}"' not in response.text
+    assert response.status_code == 409
 
 
 def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
@@ -394,6 +406,7 @@ def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClie
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -424,6 +437,7 @@ def test_clear_all_button_disabled_when_empty_enabled_once_populated(
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -440,6 +454,7 @@ def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -467,6 +482,7 @@ def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -491,6 +507,7 @@ def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestCl
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -507,6 +524,7 @@ def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> No
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -525,6 +543,7 @@ def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -542,6 +561,7 @@ def test_remove_receipt(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -567,6 +587,7 @@ def test_upload_receipt_on_update(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -580,6 +601,7 @@ def test_upload_receipt_on_update(client: TestClient) -> None:
     updated = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -606,6 +628,7 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,

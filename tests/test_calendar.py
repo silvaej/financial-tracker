@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import crud, models
-from tests.conftest import TestingSessionLocal
+from tests.conftest import TestingSessionLocal, payout_id
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -20,7 +20,13 @@ def _create_expense(
 ) -> str:
     response = client.post(
         "/expenses",
-        data={"name": name, "amount": amount, "channel_id": channel_id, "due_day": str(due_day)},
+        data={
+            "payout_template_id": payout_id(),
+            "name": name,
+            "amount": amount,
+            "channel_id": channel_id,
+            "due_day": str(due_day),
+        },
     )
     match = re.search(r"/expenses/(\d+)", response.text)
     assert match is not None

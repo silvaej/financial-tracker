@@ -6,6 +6,7 @@
     </div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
+  {{ macros.nudge_banner(show_payout_notice, "/cashflow/notice/dismiss?year=" ~ nav.year ~ "&month=" ~ nav.month, "#cashflow-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
   <div class="month-nav">
     <div class="month-nav-controls">
       <a class="icon-btn"
@@ -59,7 +60,7 @@
   </div>
   {% for data in payout_data %}
     <div class="section">
-      <div class="section-title">{{ data.month_label }} cash flow</div>
+      <div class="section-title">{{ data.title }} cash flow</div>
       {% if data.warnings.unfunded_channels or data.warnings.underfunded_goals %}
         <div class="warn-banner">
           {% for name in data.warnings.unfunded_channels %}
@@ -94,8 +95,7 @@
           <span class="toolbox-empty text-xs text-ink-soft py-1">Everything is already on the canvas.</span>
         {% endif %}
       </div>
-      <div class="canvas"
-           data-cash-flow-month-id="{{ data.cash_flow_month_id }}">
+      <div class="canvas" data-payout-id="{{ data.payout_id }}">
         <div class="canvas-inner">
           <svg class="canvas-edges">
             {% for item in data.transfers %}
@@ -326,8 +326,7 @@
           </button>
         </div>
       </div>
-      <div class="canvas-save-bar"
-           data-cash-flow-month-id="{{ data.cash_flow_month_id }}">
+      <div class="canvas-save-bar">
         <span class="canvas-save-status">All changes saved</span>
         <div class="flex items-center gap-2">
           <button type="button"
@@ -336,10 +335,12 @@
                   disabled>Undo</button>
           <button type="button"
                   class="add-btn canvas-save-btn"
-                  data-save-url="/cashflow/{{ data.cash_flow_month_id }}/save"
+                  data-save-url="/cashflow/{{ data.payout_id }}/save"
                   disabled>Save changes</button>
         </div>
       </div>
     </div>
+  {% else %}
+    <div class="section text-center text-ink-soft text-sm py-6">Add a recurring payout on Expenses to get a board for each payout.</div>
   {% endfor %}
 </div>

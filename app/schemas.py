@@ -52,6 +52,7 @@ class ExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
     channel_id: int
+    payout_template_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
 
@@ -60,6 +61,7 @@ class ExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
     channel_id: int
+    payout_template_id: int
     category_id: int | None = None
     due_day: int | None = Field(default=None, ge=1, le=31)
 
@@ -68,6 +70,7 @@ class OneTimeExpenseCreate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
     channel_id: int
+    payout_template_id: int
     category_id: int | None = None
     date: date
 
@@ -76,12 +79,13 @@ class OneTimeExpenseUpdate(BaseModel):
     name: NonEmptyStr
     amount: float = Field(gt=0)
     channel_id: int
+    payout_template_id: int
     category_id: int | None = None
     date: date
 
 
 class TransferCreate(BaseModel):
-    cash_flow_month_id: int
+    payout_id: int
     from_channel_id: int
     to_channel_id: int
     amount: float = Field(gt=0)
@@ -137,7 +141,7 @@ class GoalUpdate(BaseModel):
 class GoalContributionCreate(BaseModel):
     goal_id: int
     channel_id: int
-    cycle_id: int
+    payout_id: int
     amount: float = Field(gt=0)
 
 
@@ -146,7 +150,7 @@ class GoalContributionUpdate(BaseModel):
 
 
 class PlacementUpdate(BaseModel):
-    cash_flow_month_id: int
+    payout_id: int
     x: float
     y: float
 

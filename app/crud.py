@@ -9,7 +9,7 @@ import zoneinfo
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, NamedTuple
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -86,6 +86,11 @@ class PayoutTemplateDuplicatePayoutDayError(Exception):
     unhandled 500)."""
 
 
+class PayoutTemplateInUseError(Exception):
+    """Raised when deleting a payout template that bills, one-time expenses,
+    transfers or goal contributions still depend on."""
+
+
 class OwnershipError(Exception):
     """Raised when a referenced row doesn't belong to the acting user."""
 
@@ -102,63 +107,8 @@ def _require_owned(
 
 
 def month_label(year: int, month: int) -> str:
-    """Human display label for a CashFlowMonth, e.g. "December 2026"."""
+    """Human display label for a calendar month, e.g. "December 2026"."""
     return f"{calendar.month_name[month]} {year}"
-
-
-def _most_recent_cash_flow_month_id(db: Session, user_id: int | None) -> int | None:
-    """The most recent CashFlowMonth (by (year, month)) the given user has,
-    or None if they have none yet (a brand new user with no payout
-    templates/one-time expenses). See `_current_cash_flow_month_id` for the
-    "there must be one" variant used by mutation helpers."""
-    return db.scalar(
-        select(models.CashFlowMonth.id)
-        .where(models.CashFlowMonth.user_id == user_id)
-        .order_by(models.CashFlowMonth.year.desc(), models.CashFlowMonth.month.desc())
-        .limit(1)
-    )
-
-
-def _current_cash_flow_month_id(db: Session, user_id: int | None) -> int:
-    """The one CashFlowMonth cashflow_page_data currently shows -- most
-    recent by (year, month). Ownership of whatever payout_template_id a
-    caller passed is still checked by that caller separately (via
-    `_require_owned`/`_owned` on `models.PayoutTemplate`); this doesn't vary
-    by which template was referenced, since every template now shares one
-    combined month (#240 phase 5a). Used wherever code used to resolve
-    `_payout_id_for_payout_template` for one of the 5 models anchored to a
-    CashFlowMonth (OneTimeExpense is the exception -- it derives its own
-    month straight from its `date`, see `_get_or_create_cash_flow_month`).
-
-    Only reachable once at least one PayoutTemplate exists for this user --
-    `create_payout_template` always ensures a CashFlowMonth exists for its
-    paired Payout, so a caller that already validated an owned
-    payout_template_id is guaranteed one exists here too."""
-    cash_flow_month_id = _most_recent_cash_flow_month_id(db, user_id)
-    if cash_flow_month_id is None:
-        raise OwnershipError("No cash flow month exists yet.")  # should be unreachable
-    return cash_flow_month_id
-
-
-def _get_or_create_cash_flow_month(
-    db: Session, user_id: int | None, year: int, month: int
-) -> models.CashFlowMonth:
-    """Get-or-create for a (user, year, month) triple -- no copy-forward/
-    lazy-generation logic yet (that's #240 phase 5b). Flushes (not commits)
-    so a freshly created row's `id` is available to the caller's own
-    in-progress transaction without ending it early."""
-    cash_flow_month = db.scalar(
-        select(models.CashFlowMonth).where(
-            models.CashFlowMonth.user_id == user_id,
-            models.CashFlowMonth.year == year,
-            models.CashFlowMonth.month == month,
-        )
-    )
-    if cash_flow_month is None:
-        cash_flow_month = models.CashFlowMonth(user_id=user_id, year=year, month=month)
-        db.add(cash_flow_month)
-        db.flush()
-    return cash_flow_month
 
 
 def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) -> None:
@@ -581,44 +531,37 @@ def clear_channel_qr(db: Session, channel_id: int, user_id: int) -> models.Chann
     return channel
 
 
-def _channel_placements_for_month(
-    db: Session, cash_flow_month_id: int, user_id: int | None
+def _channel_placements_for_payout(
+    db: Session, payout_id: int, user_id: int | None
 ) -> list[models.ChannelPlacement]:
     stmt = select(models.ChannelPlacement).where(
-        models.ChannelPlacement.cash_flow_month_id == cash_flow_month_id,
+        models.ChannelPlacement.payout_id == payout_id,
         models.ChannelPlacement.user_id == user_id,
     )
     return list(db.scalars(stmt))
 
 
 def list_channel_placements(
-    db: Session, payout_template_id: int, user_id: int
+    db: Session, payout_id: int, user_id: int
 ) -> list[models.ChannelPlacement]:
-    # payout_template_id kept in the signature for API-shape compatibility
-    # (see _current_cash_flow_month_id's docstring) -- every template now
-    # shares the one combined month, so it no longer determines the result.
-    return _channel_placements_for_month(db, _current_cash_flow_month_id(db, user_id), user_id)
+    return _channel_placements_for_payout(db, payout_id, user_id)
 
 
 def place_channel(
-    db: Session, cash_flow_month_id: int, channel_id: int, x: float, y: float, user_id: int
+    db: Session, payout_id: int, channel_id: int, x: float, y: float, user_id: int
 ) -> models.ChannelPlacement:
-    """`cash_flow_month_id` is the real, checked ownership boundary now
-    (#240 phase 5b) -- it's the month whose canvas is actually being edited,
-    not a stand-in payout template that no longer determines anything (see
-    the pre-5b history of this function for that interim shape)."""
-    _require_owned(db, models.CashFlowMonth, cash_flow_month_id, user_id, "Cash flow month")
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     _require_owned(db, models.Channel, channel_id, user_id, "Channel")
     placement = db.scalar(
         select(models.ChannelPlacement).where(
-            models.ChannelPlacement.cash_flow_month_id == cash_flow_month_id,
+            models.ChannelPlacement.payout_id == payout_id,
             models.ChannelPlacement.channel_id == channel_id,
             models.ChannelPlacement.user_id == user_id,
         )
     )
     if placement is None:
         placement = models.ChannelPlacement(
-            cash_flow_month_id=cash_flow_month_id, channel_id=channel_id, x=x, y=y, user_id=user_id
+            payout_id=payout_id, channel_id=channel_id, x=x, y=y, user_id=user_id
         )
         db.add(placement)
     else:
@@ -629,12 +572,11 @@ def place_channel(
     return placement
 
 
-def remove_channel_placement(
-    db: Session, cash_flow_month_id: int, channel_id: int, user_id: int
-) -> None:
+def remove_channel_placement(db: Session, payout_id: int, channel_id: int, user_id: int) -> None:
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     placement = db.scalar(
         select(models.ChannelPlacement).where(
-            models.ChannelPlacement.cash_flow_month_id == cash_flow_month_id,
+            models.ChannelPlacement.payout_id == payout_id,
             models.ChannelPlacement.channel_id == channel_id,
             models.ChannelPlacement.user_id == user_id,
         )
@@ -753,25 +695,10 @@ def create_payout_template(
     db.add(payout_template)
     db.commit()
     db.refresh(payout_template)
-    # Every PayoutTemplate still needs its own paired, 1:1 Payout row (see
-    # Payout's docstring) -- its `date` is what feeds this month's combined
-    # CashFlowMonth below and _all_channel_balances' income grouping.
+    # A new template gets its first board straight away, dated at its most
+    # recent occurrence.
     occurrence = _most_recent_monthly_occurrence(data.payout_day, datetime.now(UTC).date())
-    db.add(
-        models.Payout(
-            user_id=user_id,
-            payout_template_id=payout_template.id,
-            date=occurrence,
-            income_amount=data.income_amount,
-            receiving_channel_id=data.receiving_channel_id,
-        )
-    )
-    # Ensure a CashFlowMonth exists for this Payout's (year, month) -- #240
-    # phase 5a's minimal get-or-create, no copy-forward logic yet (that's
-    # phase 5b). Every one of the 5 re-anchored models resolves to this one
-    # shared month via `_current_cash_flow_month_id` rather than to this
-    # specific template, so the month must exist before any of those can.
-    _get_or_create_cash_flow_month(db, user_id, occurrence.year, occurrence.month)
+    _create_payout(db, payout_template, occurrence)
     db.commit()
     return payout_template
 
@@ -794,26 +721,64 @@ def update_payout_template(
 
 
 def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -> None:
-    """Deleting a payout template is unconditional as of #240 phase 5a --
-    OneTimeExpense/Transfer/GoalContribution/ChannelPlacement/GoalPlacement
-    anchor to a shared CashFlowMonth now, not to this template's own Payout,
-    so none of them (nor the now-removed ClosedCycle subsystem) can be "in
-    use" by this specific template any more; deleting it never orphans or
-    double-deletes another user-visible row."""
+    """Refuses while anything depends on the template (node placements alone
+    don't count), then removes its boards and the template itself."""
     payout_template = _owned(db, models.PayoutTemplate, payout_template_id, user_id)
     if payout_template is None:
         return
 
-    # The template's paired Payout row (see create_payout_template) has no
-    # cascade on its own payout_template_id FK, so it must go before the
-    # PayoutTemplate itself or this hits an unhandled IntegrityError. Nothing
-    # else references a Payout row any more (see module docstring above), so
-    # this is safe unconditionally.
-    db.query(models.Payout).filter_by(
-        payout_template_id=payout_template_id, user_id=user_id
-    ).delete()
+    payout_ids = select(models.Payout.id).where(
+        models.Payout.payout_template_id == payout_template_id
+    )
+    in_use = db.scalar(
+        select(models.Expense.id)
+        .where(models.Expense.payout_template_id == payout_template_id)
+        .limit(1)
+    )
+    for model in (models.OneTimeExpense, models.Transfer, models.GoalContribution):
+        in_use = in_use or db.scalar(
+            select(model.id).where(model.payout_id.in_(payout_ids)).limit(1)
+        )
+    if in_use is not None:
+        raise PayoutTemplateInUseError(
+            "This payout still has recurring expenses, one-time expenses, transfers, "
+            "or goal funding on it, and can't be deleted until those are removed "
+            "or moved."
+        )
+
+    placement_models: tuple[type[Any], ...] = (models.ChannelPlacement, models.GoalPlacement)
+    for placement_model in placement_models:
+        db.query(placement_model).filter(placement_model.payout_id.in_(payout_ids)).delete(
+            synchronize_session=False
+        )
+    months = {
+        (on_date.year, on_date.month)
+        for on_date in db.scalars(
+            select(models.Payout.date).where(models.Payout.payout_template_id == payout_template_id)
+        )
+    }
+    db.query(models.Payout).filter_by(payout_template_id=payout_template_id).delete()
     db.delete(payout_template)
+    db.flush()
+    _keep_months_in_chain(db, user_id, months)
     db.commit()
+
+
+def _keep_months_in_chain(db: Session, user_id: int, months: set[tuple[int, int]]) -> None:
+    """Gives any of `months` left without a board a new one, so the other
+    payouts' bills are still deducted in it. From the current month on that's
+    every template's real board; a past month gets one with no income."""
+    templates = list_payout_templates(db, user_id)
+    if not templates:
+        return
+    today = date.today()
+    occupied = {(p.date.year, p.date.month) for p in list_payouts(db, user_id)}
+    for year, month in sorted(months - occupied):
+        if (year, month) >= (today.year, today.month):
+            ensure_payouts_for_month(db, user_id, year, month)
+        else:
+            on_date = _clamp_day_to_month(templates[0].payout_day, year, month)
+            _create_payout(db, templates[0], on_date).income_amount = 0
 
 
 # --- Expense categories ---------------------------------------------------------
@@ -880,6 +845,7 @@ def list_expenses(db: Session, user_id: int) -> list[models.Expense]:
 def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None) -> models.Expense:
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
+    _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = models.Expense(**data.model_dump(), user_id=user_id)
     db.add(expense)
     # This expense is necessarily the user's first once onboarding_completed_at
@@ -899,8 +865,10 @@ def update_expense(
 ) -> models.Expense | None:
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
+    _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = _owned(db, models.Expense, expense_id, user_id)
     if expense is not None:
+        expense.payout_template_id = data.payout_template_id
         expense.name = data.name
         expense.amount = data.amount
         expense.channel_id = data.channel_id
@@ -964,18 +932,24 @@ def list_one_time_expenses(db: Session, user_id: int) -> list[models.OneTimeExpe
     return list(db.scalars(stmt))
 
 
+def _require_payout_template(
+    db: Session, payout_template_id: int, user_id: int | None
+) -> models.PayoutTemplate:
+    payout_template = _owned(db, models.PayoutTemplate, payout_template_id, user_id)
+    if payout_template is None:
+        raise OwnershipError("Payout not found.")
+    return payout_template
+
+
 def create_one_time_expense(
     db: Session, data: schemas.OneTimeExpenseCreate, user_id: int | None
 ) -> models.OneTimeExpense:
-    # This expense's target month comes purely from its own `date` (see
-    # models.OneTimeExpense's docstring) -- #240 phase 5b drops the
-    # vestigial, ownership-only `cycle_id` form field/schema field entirely,
-    # since there's no payout/cycle selection left to make.
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
-    cash_flow_month = _get_or_create_cash_flow_month(db, user_id, data.date.year, data.date.month)
+    payout_template = _require_payout_template(db, data.payout_template_id, user_id)
+    payout = _board_for_date(db, payout_template, data.date)
     expense = models.OneTimeExpense(
-        **data.model_dump(), cash_flow_month_id=cash_flow_month.id, user_id=user_id
+        **data.model_dump(exclude={"payout_template_id"}), payout_id=payout.id, user_id=user_id
     )
     db.add(expense)
     db.commit()
@@ -986,17 +960,19 @@ def create_one_time_expense(
 def update_one_time_expense(
     db: Session, expense_id: int, data: schemas.OneTimeExpenseUpdate, user_id: int
 ) -> models.OneTimeExpense | None:
-    # See create_one_time_expense's comment -- there's no cycle_id any more.
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
+    payout_template = _require_payout_template(db, data.payout_template_id, user_id)
     expense = _owned(db, models.OneTimeExpense, expense_id, user_id)
     if expense is not None:
-        cash_flow_month = _get_or_create_cash_flow_month(
-            db, user_id, data.date.year, data.date.month
-        )
+        # Only an edit to the date or the payout moves it to another board.
+        if (
+            expense.date != data.date
+            or expense.payout.payout_template_id != data.payout_template_id
+        ):
+            expense.payout_id = _board_for_date(db, payout_template, data.date).id
         expense.name = data.name
         expense.amount = data.amount
-        expense.cash_flow_month_id = cash_flow_month.id
         expense.channel_id = data.channel_id
         expense.category_id = data.category_id
         expense.date = data.date
@@ -1050,45 +1026,35 @@ def clear_one_time_expense_receipt(
 # --- Transfers ------------------------------------------------------------------
 
 
-def _transfers_for_month(
-    db: Session, cash_flow_month_id: int, user_id: int
-) -> list[models.Transfer]:
+def _transfers_for_payout(db: Session, payout_id: int, user_id: int) -> list[models.Transfer]:
     stmt = (
         select(models.Transfer)
-        .where(
-            models.Transfer.cash_flow_month_id == cash_flow_month_id,
-            models.Transfer.user_id == user_id,
-        )
+        .where(models.Transfer.payout_id == payout_id, models.Transfer.user_id == user_id)
         .order_by(models.Transfer.id)
     )
     return list(db.scalars(stmt))
 
 
-def list_transfers(db: Session, payout_template_id: int, user_id: int) -> list[models.Transfer]:
-    # payout_template_id kept for API-shape compatibility -- see
-    # _current_cash_flow_month_id's docstring.
-    return _transfers_for_month(db, _current_cash_flow_month_id(db, user_id), user_id)
+def list_transfers(db: Session, payout_id: int, user_id: int) -> list[models.Transfer]:
+    return _transfers_for_payout(db, payout_id, user_id)
 
 
 def list_all_transfers(db: Session, user_id: int) -> list[models.Transfer]:
     stmt = (
         select(models.Transfer)
+        .join(models.Payout)
         .where(models.Transfer.user_id == user_id)
-        .order_by(models.Transfer.cash_flow_month_id, models.Transfer.id)
+        .order_by(models.Payout.date, models.Payout.id, models.Transfer.id)
     )
     return list(db.scalars(stmt))
 
 
 def create_transfer(db: Session, data: schemas.TransferCreate, user_id: int) -> models.Transfer:
-    """`data.cash_flow_month_id` is the real, checked ownership boundary now
-    (#240 phase 5b) -- the month this transfer is actually being added to,
-    not a stand-in payout template (see place_channel's docstring for the
-    same shape change elsewhere)."""
-    _require_owned(db, models.CashFlowMonth, data.cash_flow_month_id, user_id, "Cash flow month")
+    _require_owned(db, models.Payout, data.payout_id, user_id, "Payout")
     _require_owned(db, models.Channel, data.from_channel_id, user_id, "From channel")
     _require_owned(db, models.Channel, data.to_channel_id, user_id, "To channel")
     transfer = models.Transfer(
-        cash_flow_month_id=data.cash_flow_month_id,
+        payout_id=data.payout_id,
         from_channel_id=data.from_channel_id,
         to_channel_id=data.to_channel_id,
         amount=data.amount,
@@ -1118,22 +1084,20 @@ def delete_transfer(db: Session, transfer_id: int, user_id: int) -> None:
 # --- Goal contributions -------------------------------------------------------
 
 
-def _goal_contributions_for_month(
-    db: Session, cash_flow_month_id: int, user_id: int | None
+def _goal_contributions_for_payout(
+    db: Session, payout_id: int, user_id: int | None
 ) -> list[models.GoalContribution]:
     stmt = select(models.GoalContribution).where(
-        models.GoalContribution.cash_flow_month_id == cash_flow_month_id,
+        models.GoalContribution.payout_id == payout_id,
         models.GoalContribution.user_id == user_id,
     )
     return list(db.scalars(stmt))
 
 
 def list_goal_contributions(
-    db: Session, payout_template_id: int, user_id: int | None
+    db: Session, payout_id: int, user_id: int | None
 ) -> list[models.GoalContribution]:
-    # payout_template_id kept for API-shape compatibility -- see
-    # _current_cash_flow_month_id's docstring.
-    return _goal_contributions_for_month(db, _current_cash_flow_month_id(db, user_id), user_id)
+    return _goal_contributions_for_payout(db, payout_id, user_id)
 
 
 def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) -> None:
@@ -1163,14 +1127,8 @@ def create_goal_contribution(
 ) -> models.GoalContribution:
     _require_owned(db, models.Goal, data.goal_id, user_id, "Goal")
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
-    _require_owned(db, models.PayoutTemplate, data.cycle_id, user_id, "Payout template")
-    payload = data.model_dump()
-    payload.pop("cycle_id")
-    contribution = models.GoalContribution(
-        **payload,
-        cash_flow_month_id=_current_cash_flow_month_id(db, user_id),
-        user_id=user_id,
-    )
+    _require_owned(db, models.Payout, data.payout_id, user_id, "Payout")
+    contribution = models.GoalContribution(**data.model_dump(), user_id=user_id)
     db.add(contribution)
     db.commit()
     db.refresh(contribution)
@@ -1301,17 +1259,12 @@ def _layered_canvas_positions(
 
 
 def save_canvas(
-    db: Session, cash_flow_month_id: int, data: schemas.CanvasSaveIn, user_id: int | None
+    db: Session, payout_id: int, data: schemas.CanvasSaveIn, user_id: int | None
 ) -> str | None:
-    """Replace `cash_flow_month_id`'s placements/transfers/goal
-    contributions (shared by every PayoutTemplate whose Payout lands in that
-    month, see CashFlowMonth) to match a client's staged canvas edits, in
-    one transaction. `cash_flow_month_id` is the real, checked ownership
-    boundary (#240 phase 5b) -- the month actually being edited, not a
-    stand-in payout template that no longer determines anything. Returns an
-    error message (making no changes) if any placed node has no connection,
-    else None."""
-    _require_owned(db, models.CashFlowMonth, cash_flow_month_id, user_id, "Cash flow month")
+    """Replace one board's placements/transfers/goal contributions to match a
+    client's staged canvas edits, in one transaction. Returns an error message
+    (making no changes) if any placed node has no connection, else None."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     for channel_placement in data.channel_placements:
         _require_owned(db, models.Channel, channel_placement.channel_id, user_id, "Channel")
     for goal_placement in data.goal_placements:
@@ -1336,31 +1289,23 @@ def save_canvas(
         return "Every node on the canvas needs at least one connection before saving."
 
     affected_goal_ids = {
-        c.goal_id for c in _goal_contributions_for_month(db, cash_flow_month_id, user_id)
+        c.goal_id for c in _goal_contributions_for_payout(db, payout_id, user_id)
     } | connected_goal_ids
 
     channel_positions, goal_positions = _layered_canvas_positions(
         sorted(placed_channel_ids), sorted(placed_goal_ids), data.transfers, data.goal_contributions
     )
 
-    db.query(models.ChannelPlacement).filter_by(
-        cash_flow_month_id=cash_flow_month_id, user_id=user_id
-    ).delete()
-    db.query(models.GoalPlacement).filter_by(
-        cash_flow_month_id=cash_flow_month_id, user_id=user_id
-    ).delete()
-    db.query(models.Transfer).filter_by(
-        cash_flow_month_id=cash_flow_month_id, user_id=user_id
-    ).delete()
-    db.query(models.GoalContribution).filter_by(
-        cash_flow_month_id=cash_flow_month_id, user_id=user_id
-    ).delete()
+    db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.GoalPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.Transfer).filter_by(payout_id=payout_id, user_id=user_id).delete()
+    db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).delete()
 
     for channel_placement in data.channel_placements:
         x, y = channel_positions[channel_placement.channel_id]
         db.add(
             models.ChannelPlacement(
-                cash_flow_month_id=cash_flow_month_id,
+                payout_id=payout_id,
                 channel_id=channel_placement.channel_id,
                 x=x,
                 y=y,
@@ -1371,7 +1316,7 @@ def save_canvas(
         x, y = goal_positions[goal_placement.goal_id]
         db.add(
             models.GoalPlacement(
-                cash_flow_month_id=cash_flow_month_id,
+                payout_id=payout_id,
                 goal_id=goal_placement.goal_id,
                 x=x,
                 y=y,
@@ -1381,7 +1326,7 @@ def save_canvas(
     for transfer in data.transfers:
         db.add(
             models.Transfer(
-                cash_flow_month_id=cash_flow_month_id,
+                payout_id=payout_id,
                 from_channel_id=transfer.from_channel_id,
                 to_channel_id=transfer.to_channel_id,
                 amount=transfer.amount,
@@ -1391,7 +1336,7 @@ def save_canvas(
     for contribution in data.goal_contributions:
         db.add(
             models.GoalContribution(
-                cash_flow_month_id=cash_flow_month_id,
+                payout_id=payout_id,
                 channel_id=contribution.channel_id,
                 goal_id=contribution.goal_id,
                 amount=contribution.amount,
@@ -1407,17 +1352,12 @@ def save_canvas(
 
 
 def preview_canvas(
-    db: Session, cash_flow_month_id: int, data: schemas.CanvasSaveIn, user_id: int
+    db: Session, payout_id: int, data: schemas.CanvasSaveIn, user_id: int
 ) -> schemas.CanvasPreviewOut:
-    """Compute channel balances and goal-contribution totals as if `data`'s
-    transfers/goal contributions were `cash_flow_month_id`'s saved state,
-    without writing anything to the database. Everything else that feeds a
-    balance -- expenses, every template's income dated into this month, and
-    carry-in from the prior month in the chain -- is real, persisted data,
-    since none of that is affected by edits still staged on this month's
-    canvas. `cash_flow_month_id` is the real, checked ownership boundary
-    (#240 phase 5b) -- see save_canvas's docstring."""
-    _require_owned(db, models.CashFlowMonth, cash_flow_month_id, user_id, "Cash flow month")
+    """Channel balances and goal-contribution totals as if `data`'s transfers
+    and contributions were this board's saved state, writing nothing. Carry-in,
+    income and expenses are persisted data, unaffected by staged edits."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     for transfer in data.transfers:
         _require_owned(db, models.Channel, transfer.from_channel_id, user_id, "From channel")
         _require_owned(db, models.Channel, transfer.to_channel_id, user_id, "To channel")
@@ -1425,26 +1365,16 @@ def preview_canvas(
         _require_owned(db, models.Channel, contribution.channel_id, user_id, "Channel")
         _require_owned(db, models.Goal, contribution.goal_id, user_id, "Goal")
 
-    carry_in = _carry_in_for_cash_flow_month(db, cash_flow_month_id, user_id)
-    channels = list_channels(db, user_id)
-    cash_flow_month = db.get(models.CashFlowMonth, cash_flow_month_id)
-    income_by_channel = (
-        _income_by_channel_for_month(db, cash_flow_month, user_id)
-        if cash_flow_month is not None
-        else {}
-    )
-    # Recurring Expense no longer ties to one PayoutTemplate (#240 phase 4)
-    # and `carry_in` above already has every active one subtracted exactly
-    # once (see _all_channel_balances) -- re-applying them here would double
-    # -count. Only this month's own one-time expenses need adding on top.
-    expenses: list[models.OneTimeExpense] = [
-        e for e in list_one_time_expenses(db, user_id) if e.cash_flow_month_id == cash_flow_month_id
-    ]
+    ledger = _board_ledger(db, user_id)
+    carry_in = ledger.carry_in.get(payout_id, {})
+    expenses = ledger.expenses.get(payout_id, [])
+    payout = next(p for p in ledger.payouts if p.id == payout_id)
 
     channel_balances_out: dict[int, float] = {}
-    for channel in channels:
+    for channel in list_channels(db, user_id):
         net = carry_in.get(channel.id, 0.0)
-        net += income_by_channel.get(channel.id, 0.0)
+        if payout.receiving_channel_id == channel.id:
+            net += float(payout.income_amount)
         net += sum(t.amount for t in data.transfers if t.to_channel_id == channel.id)
         net -= sum(t.amount for t in data.transfers if t.from_channel_id == channel.id)
         net -= sum(float(e.amount) for e in expenses if e.channel_id == channel.id)
@@ -1478,145 +1408,110 @@ def preview_canvas(
 # --- Channel balances -----------------------------------------------------------
 
 
-def _income_by_channel(payouts: list[models.Payout], year: int, month: int) -> dict[int, float]:
-    """Every Payout (across every PayoutTemplate) dated into (year, month),
-    summed by receiving_channel_id -- a month can have several Payouts (one
-    per template) once more than one template's payday lands in it, and
-    #240 phase 5a's whole point is that those combine into one shared
-    balance rather than staying separate per template."""
-    income_by_channel: dict[int, float] = {}
+def payout_year_month(db: Session, payout_id: int, user_id: int) -> tuple[int | None, int | None]:
+    """The month a board is in, so an action on it re-renders that month."""
+    payout = _owned(db, models.Payout, payout_id, user_id)
+    if payout is None:
+        return None, None
+    return payout.date.year, payout.date.month
+
+
+def list_payouts(db: Session, user_id: int | None) -> list[models.Payout]:
+    """Every board, in the order balances carry through them."""
+    stmt = (
+        select(models.Payout)
+        .join(models.PayoutTemplate)
+        .where(models.Payout.user_id == user_id)
+        .order_by(models.Payout.date, models.PayoutTemplate.payout_day, models.Payout.id)
+    )
+    return list(db.scalars(stmt))
+
+
+class BoardLedger(NamedTuple):
+    """Every board's figures, keyed by payout id."""
+
+    payouts: list[models.Payout]
+    carry_in: dict[int, dict[int, float]]
+    balances: dict[int, list[tuple[models.Channel, float]]]
+    expenses: dict[int, list[models.Expense | models.OneTimeExpense]]
+
+
+def _recurring_expenses_by_board(
+    payouts: list[models.Payout], expenses: list[models.Expense]
+) -> dict[int, list[models.Expense]]:
+    """Places each bill on exactly one board per month that has boards: its own
+    template's board, or else (none that month, or no template) the month's
+    earliest. Never once per board (#265)."""
+    months: dict[tuple[int, int], list[models.Payout]] = {}
     for payout in payouts:
-        if (
-            payout.date.year != year
-            or payout.date.month != month
-            or payout.receiving_channel_id is None
-        ):
-            continue
-        income_by_channel[payout.receiving_channel_id] = income_by_channel.get(
-            payout.receiving_channel_id, 0.0
-        ) + float(payout.income_amount)
-    return income_by_channel
+        months.setdefault((payout.date.year, payout.date.month), []).append(payout)
+
+    by_board: dict[int, list[models.Expense]] = {p.id: [] for p in payouts}
+    for boards in months.values():
+        board_by_template: dict[int | None, int] = {}
+        for board in boards:
+            board_by_template.setdefault(board.payout_template_id, board.id)
+        for expense in expenses:
+            target = board_by_template.get(expense.payout_template_id, boards[0].id)
+            by_board[target].append(expense)
+    return by_board
 
 
-def _income_by_channel_for_month(
-    db: Session, cash_flow_month: models.CashFlowMonth, user_id: int | None
-) -> dict[int, float]:
-    """Single-month convenience wrapper around `_income_by_channel` for a
-    caller (preview_canvas) that only ever needs one month's figure -- don't
-    call this in a per-month loop, pull every Payout once instead (see
-    `_all_channel_balances`)."""
-    payouts = list(db.scalars(select(models.Payout).where(models.Payout.user_id == user_id)))
-    return _income_by_channel(payouts, cash_flow_month.year, cash_flow_month.month)
-
-
-def _all_channel_balances(
-    db: Session, user_id: int
-) -> tuple[dict[int, dict[int, float]], dict[int, list[tuple[models.Channel, float]]]]:
-    """Every CashFlowMonth's carry-in and channel balances, computed once
-    per request in a single chronological ((year, month) ascending) pass --
-    each month's ending balances become the next month's carry-in, fed
-    forward directly, rather than each month independently re-deriving
-    every prior month's full balance calculation (the same exponential-time
-    trap this function was originally written to fix across payout
-    templates, see #67 -- #240 phase 5a reuses the same O(n) shape, just
-    chained across calendar months now instead of templates, since every
-    template sharing a month combines into that one month's balance rather
-    than each getting its own step in the chain). Callers that need one
-    month's data should index into the returned dicts rather than calling
-    this per month in a loop."""
+def _board_ledger(db: Session, user_id: int) -> BoardLedger:
+    """One pass over the boards, each one's ending balances becoming the next
+    one's carry-in (see #67 for why this must not recurse per board)."""
     channels = list_channels(db, user_id)
-    cash_flow_months = list(
-        db.scalars(
-            select(models.CashFlowMonth)
-            .where(models.CashFlowMonth.user_id == user_id)
-            .order_by(models.CashFlowMonth.year, models.CashFlowMonth.month)
-        )
-    )
-    # Paused expenses (Expense.active=False) are excluded here -- see #86 --
-    # so they don't count toward the month's balance without needing to
-    # touch the row's identity (still shown, unfiltered, on the Expenses
-    # page itself via list_expenses()).
-    all_expenses = [e for e in list_expenses(db, user_id) if e.active]
-    # One-time expenses have no active flag -- they're all "live" until
-    # deleted (individually or via Clear all) -- but share the same
-    # channel_id/amount shape, so they combine into `expenses` below and
-    # get subtracted from that month's channel balance exactly like a
-    # recurring Expense row.
-    all_one_time_expenses = list_one_time_expenses(db, user_id)
-    all_payouts = list(db.scalars(select(models.Payout).where(models.Payout.user_id == user_id)))
-    all_transfers = list_all_transfers(db, user_id)
-    all_goal_contributions = list(
-        db.scalars(
-            select(models.GoalContribution).where(models.GoalContribution.user_id == user_id)
-        )
-    )
+    payouts = list_payouts(db, user_id)
+    # Paused expenses don't count toward any balance (#86).
+    active = [e for e in list_expenses(db, user_id) if e.active]
+    expenses: dict[int, list[models.Expense | models.OneTimeExpense]] = {
+        payout_id: list(rows)
+        for payout_id, rows in _recurring_expenses_by_board(payouts, active).items()
+    }
+    for one_time_expense in list_one_time_expenses(db, user_id):
+        expenses.setdefault(one_time_expense.payout_id, []).append(one_time_expense)
 
-    carry_in_by_month: dict[int, dict[int, float]] = {}
-    balances_by_month: dict[int, list[tuple[models.Channel, float]]] = {}
-    # Seeded from each channel's persistent "Actual" balance (see issue #162)
-    # rather than an implicit 0 -- this is the single choke point every
-    # caller (channel_balances, cashflow_page_data, preview_canvas)
-    # inherits the baseline through.
+    # {payout_id: {channel_id: net change from transfers and goal funding}}
+    moved: dict[int, dict[int, float]] = {}
+
+    def move(payout_id: int, channel_id: int, amount: float) -> None:
+        board = moved.setdefault(payout_id, {})
+        board[channel_id] = board.get(channel_id, 0.0) + amount
+
+    for transfer in list_all_transfers(db, user_id):
+        move(transfer.payout_id, transfer.to_channel_id, float(transfer.amount))
+        move(transfer.payout_id, transfer.from_channel_id, -float(transfer.amount))
+    for contribution in db.scalars(
+        select(models.GoalContribution).where(models.GoalContribution.user_id == user_id)
+    ):
+        move(contribution.payout_id, contribution.channel_id, -float(contribution.amount))
+
+    carry_in: dict[int, dict[int, float]] = {}
+    balances: dict[int, list[tuple[models.Channel, float]]] = {}
+    # Seeded from each channel's persistent "Actual" balance (#162).
     carry: dict[int, float] = {c.id: float(c.current_amount) for c in channels}
+    for payout in payouts:
+        carry_in[payout.id] = carry
+        change = dict(moved.get(payout.id, {}))
+        if payout.receiving_channel_id is not None:
+            change[payout.receiving_channel_id] = change.get(
+                payout.receiving_channel_id, 0.0
+            ) + float(payout.income_amount)
+        for expense in expenses.get(payout.id, []):
+            change[expense.channel_id] = change.get(expense.channel_id, 0.0) - float(expense.amount)
+        board = [(c, carry.get(c.id, 0.0) + change.get(c.id, 0.0)) for c in channels]
+        balances[payout.id] = board
+        carry = {c.id: net for c, net in board}
 
-    for cash_flow_month in cash_flow_months:
-        carry_in_by_month[cash_flow_month.id] = carry
-        income_by_channel = _income_by_channel(
-            all_payouts, cash_flow_month.year, cash_flow_month.month
-        )
-        one_time_expenses = [
-            e for e in all_one_time_expenses if e.cash_flow_month_id == cash_flow_month.id
-        ]
-        transfers = [t for t in all_transfers if t.cash_flow_month_id == cash_flow_month.id]
-        goal_contributions = [
-            gc for gc in all_goal_contributions if gc.cash_flow_month_id == cash_flow_month.id
-        ]
-
-        balances: list[tuple[models.Channel, float]] = []
-        for channel in channels:
-            net = carry.get(channel.id, 0.0)
-            net += income_by_channel.get(channel.id, 0.0)
-            net += sum(float(t.amount) for t in transfers if t.to_channel_id == channel.id)
-            net -= sum(float(t.amount) for t in transfers if t.from_channel_id == channel.id)
-            # Recurring Expense applies to every month unconditionally
-            # (#240 phase 4) -- #240 already collapsed what used to be
-            # multiple payout-template steps sharing a month into exactly
-            # one CashFlowMonth row per calendar month, so there's no
-            # longer a "multiple steps, one month" case that would double
-            # /triple-count the same bill. Deduct the full active set once
-            # per month, right here, so it reduces every month it's active
-            # in rather than only the first -- one-time expenses stay
-            # scoped per-month the same way, just via a separate list.
-            net -= sum(float(e.amount) for e in all_expenses if e.channel_id == channel.id)
-            net -= sum(float(e.amount) for e in one_time_expenses if e.channel_id == channel.id)
-            net -= sum(float(gc.amount) for gc in goal_contributions if gc.channel_id == channel.id)
-            balances.append((channel, net))
-        balances_by_month[cash_flow_month.id] = balances
-        carry = {c.id: net for c, net in balances}
-
-    return carry_in_by_month, balances_by_month
-
-
-def _carry_in_for_cash_flow_month(
-    db: Session, cash_flow_month_id: int, user_id: int
-) -> dict[int, float]:
-    """Each channel's ending balance from the CashFlowMonth before this one
-    (chronologically), so a month's leftover cash chains forward month to
-    month. Single-month convenience wrapper around `_all_channel_balances`
-    -- don't call this in a per-month loop, call `_all_channel_balances`
-    once instead."""
-    carry_in_by_month, _ = _all_channel_balances(db, user_id)
-    return carry_in_by_month.get(cash_flow_month_id, {})
+    return BoardLedger(payouts, carry_in, balances, expenses)
 
 
 def channel_balances(
-    db: Session, cash_flow_month_id: int, user_id: int
+    db: Session, payout_id: int, user_id: int
 ) -> list[tuple[models.Channel, float]]:
-    """Single-month convenience wrapper around `_all_channel_balances` --
-    don't call this in a per-month loop (each call recomputes every month),
-    call `_all_channel_balances` once instead and index into its result."""
-    _, balances_by_month = _all_channel_balances(db, user_id)
-    return balances_by_month.get(cash_flow_month_id, [])
+    """One board's ending balances. Don't call this per board in a loop --
+    use `_board_ledger` once instead."""
+    return _board_ledger(db, user_id).balances.get(payout_id, [])
 
 
 def _cashflow_warnings_from_balances(
@@ -1634,46 +1529,51 @@ def _cashflow_warnings_from_balances(
     return {"unfunded_channels": unfunded_channels, "underfunded_goals": underfunded_goals}
 
 
-def cashflow_warnings(db: Session, payout_template_id: int, user_id: int) -> dict[str, list[str]]:
-    # payout_template_id kept for API-shape compatibility -- see
-    # _current_cash_flow_month_id's docstring.
-    cash_flow_month_id = _current_cash_flow_month_id(db, user_id)
-    balances = channel_balances(db, cash_flow_month_id, user_id)
-    goals = list_goals(db, user_id)
-    payout_template_count = len(list_payout_templates(db, user_id))
-    contributed = {
-        c.goal_id: float(c.amount)
-        for c in _goal_contributions_for_month(db, cash_flow_month_id, user_id)
-    }
-    return _cashflow_warnings_from_balances(balances, goals, payout_template_count, contributed)
+def _contributed_by_goal(contributions: list[models.GoalContribution]) -> dict[int, float]:
+    totals: dict[int, float] = {}
+    for contribution in contributions:
+        totals[contribution.goal_id] = totals.get(contribution.goal_id, 0.0) + float(
+            contribution.amount
+        )
+    return totals
+
+
+def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, list[str]]:
+    return _cashflow_warnings_from_balances(
+        channel_balances(db, payout_id, user_id),
+        list_goals(db, user_id),
+        len(list_payout_templates(db, user_id)),
+        _contributed_by_goal(_goal_contributions_for_payout(db, payout_id, user_id)),
+    )
 
 
 def overview_warnings(db: Session, user_id: int) -> list[dict]:
-    """Cash flow warnings for the one combined month Cash Flow currently
-    shows (#240 phase 5a) -- at most one entry now, rather than one per
-    payout template, since every template shares that month. The entry's
-    `payout_template` is a representative template (the soonest by
-    payout_day, same pick as `next_payout_template`) used only for display
-    wording ("goes negative on the Nth") -- a proper month-based label is
-    deferred to #240 phase 5b, same as cashflow_page_data's own interim
-    "cycle" key."""
-    payout_templates = list_payout_templates(db, user_id)
-    if not payout_templates:
+    """Cash flow warnings per board of one month: the current one, else the
+    latest earlier month that has boards, else the earliest later one. Never
+    creates boards."""
+    ledger = _board_ledger(db, user_id)
+    if not ledger.payouts:
         return []
-    cash_flow_month_id = _most_recent_cash_flow_month_id(db, user_id)
-    if cash_flow_month_id is None:
-        return []
+    today = date.today()
+    months = sorted({(p.date.year, p.date.month) for p in ledger.payouts})
+    earlier = [m for m in months if m <= (today.year, today.month)]
+    month = earlier[-1] if earlier else months[0]
 
-    balances = channel_balances(db, cash_flow_month_id, user_id)
     goals = list_goals(db, user_id)
-    contributed = {
-        c.goal_id: float(c.amount)
-        for c in _goal_contributions_for_month(db, cash_flow_month_id, user_id)
-    }
-    warnings = _cashflow_warnings_from_balances(balances, goals, len(payout_templates), contributed)
-    if not warnings["unfunded_channels"] and not warnings["underfunded_goals"]:
-        return []
-    return [{"payout_template": payout_templates[0], "warnings": warnings}]
+    payout_template_count = len(list_payout_templates(db, user_id))
+    entries = []
+    for payout in ledger.payouts:
+        if (payout.date.year, payout.date.month) != month:
+            continue
+        warnings = _cashflow_warnings_from_balances(
+            ledger.balances.get(payout.id, []),
+            goals,
+            payout_template_count,
+            _contributed_by_goal(_goal_contributions_for_payout(db, payout.id, user_id)),
+        )
+        if warnings["unfunded_channels"] or warnings["underfunded_goals"]:
+            entries.append({"payout_template": payout.payout_template, "warnings": warnings})
+    return entries
 
 
 # --- Assets ---------------------------------------------------------------
@@ -1771,41 +1671,35 @@ def update_goal(
     return goal
 
 
-def _goal_placements_for_month(
-    db: Session, cash_flow_month_id: int, user_id: int | None
+def _goal_placements_for_payout(
+    db: Session, payout_id: int, user_id: int | None
 ) -> list[models.GoalPlacement]:
     stmt = select(models.GoalPlacement).where(
-        models.GoalPlacement.cash_flow_month_id == cash_flow_month_id,
+        models.GoalPlacement.payout_id == payout_id,
         models.GoalPlacement.user_id == user_id,
     )
     return list(db.scalars(stmt))
 
 
-def list_goal_placements(
-    db: Session, payout_template_id: int, user_id: int
-) -> list[models.GoalPlacement]:
-    # payout_template_id kept for API-shape compatibility -- see
-    # _current_cash_flow_month_id's docstring.
-    return _goal_placements_for_month(db, _current_cash_flow_month_id(db, user_id), user_id)
+def list_goal_placements(db: Session, payout_id: int, user_id: int) -> list[models.GoalPlacement]:
+    return _goal_placements_for_payout(db, payout_id, user_id)
 
 
 def place_goal(
-    db: Session, cash_flow_month_id: int, goal_id: int, x: float, y: float, user_id: int
+    db: Session, payout_id: int, goal_id: int, x: float, y: float, user_id: int
 ) -> models.GoalPlacement:
-    """`cash_flow_month_id` is the real, checked ownership boundary now
-    (#240 phase 5b) -- see place_channel's docstring."""
-    _require_owned(db, models.CashFlowMonth, cash_flow_month_id, user_id, "Cash flow month")
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     _require_owned(db, models.Goal, goal_id, user_id, "Goal")
     placement = db.scalar(
         select(models.GoalPlacement).where(
-            models.GoalPlacement.cash_flow_month_id == cash_flow_month_id,
+            models.GoalPlacement.payout_id == payout_id,
             models.GoalPlacement.goal_id == goal_id,
             models.GoalPlacement.user_id == user_id,
         )
     )
     if placement is None:
         placement = models.GoalPlacement(
-            cash_flow_month_id=cash_flow_month_id, goal_id=goal_id, x=x, y=y, user_id=user_id
+            payout_id=payout_id, goal_id=goal_id, x=x, y=y, user_id=user_id
         )
         db.add(placement)
     else:
@@ -1816,10 +1710,11 @@ def place_goal(
     return placement
 
 
-def remove_goal_placement(db: Session, cash_flow_month_id: int, goal_id: int, user_id: int) -> None:
+def remove_goal_placement(db: Session, payout_id: int, goal_id: int, user_id: int) -> None:
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     placement = db.scalar(
         select(models.GoalPlacement).where(
-            models.GoalPlacement.cash_flow_month_id == cash_flow_month_id,
+            models.GoalPlacement.payout_id == payout_id,
             models.GoalPlacement.goal_id == goal_id,
             models.GoalPlacement.user_id == user_id,
         )
@@ -2031,16 +1926,13 @@ def overview_page_data(db: Session, user_id: int) -> dict:
             for e in list_expenses(db, user_id)
             if e.active and not expense_is_paid(e, today)
         ]
-        # OneTimeExpense has no due_day/paid/active concept (see its own
-        # docstring) -- every one anchored to the one combined month Cash
-        # Flow currently shows (#240 phase 5a) counts as "coming up" until
-        # it's deleted, and its calendar date's day-of-month fills the same
-        # "Due" column a recurring expense's due_day would.
-        cash_flow_month_id = _most_recent_cash_flow_month_id(db, user_id)
+        # OneTimeExpense has no due_day/paid/active concept -- every one
+        # dated this month counts as "coming up" until it's deleted, and its
+        # day-of-month fills the same "Due" column.
         upcoming_expenses += [
             UpcomingExpenseEntry(e.name, e.channel, e.date.day, float(e.amount))
             for e in list_one_time_expenses(db, user_id)
-            if e.cash_flow_month_id == cash_flow_month_id
+            if (e.date.year, e.date.month) == (today.year, today.month)
         ]
         upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
     return {
@@ -2076,9 +1968,8 @@ def _clamp_day_to_month(day: int, year: int, month: int) -> date:
 def _most_recent_monthly_occurrence(day: int, today: date) -> date:
     """The most recent calendar date <= today whose day-of-month is `day`,
     clamped to the last day of a shorter month (e.g. day=31 in April -> 30).
-    Still used by create_payout_template, which always dates a brand-new
-    template's first Payout relative to *today* -- `ensure_payouts_for_month`
-    below handles clamping into an arbitrary target month instead."""
+    Dates a new template's first board (relative to today) and picks the
+    board for a one-time expense (relative to its date)."""
     candidate = _clamp_day_to_month(day, today.year, today.month)
     if candidate <= today:
         return candidate
@@ -2095,110 +1986,110 @@ def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
     return index // 12, index % 12 + 1
 
 
-def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month: int) -> None:
-    """One `Payout` per `PayoutTemplate` dated into (year, month), if that
-    template doesn't already have one there -- a `Payout` has no layout of
-    its own to copy forward, it's just an income fact, so (unlike
-    `ensure_cash_flow_month` below) there's nothing more to this than
-    filling in whatever's missing. Flushes (not commits) so the caller's own
-    transaction isn't ended early."""
-    month_start = date(year, month, 1)
-    month_end = _clamp_day_to_month(31, year, month)
-    for template in list_payout_templates(db, user_id):
-        exists = db.scalar(
-            select(models.Payout.id).where(
-                models.Payout.payout_template_id == template.id,
-                models.Payout.date >= month_start,
-                models.Payout.date <= month_end,
-            )
-        )
-        if exists is not None:
-            continue
-        db.add(
-            models.Payout(
-                user_id=user_id,
-                payout_template_id=template.id,
-                date=_clamp_day_to_month(template.payout_day, year, month),
-                income_amount=template.income_amount,
-                receiving_channel_id=template.receiving_channel_id,
-            )
-        )
-    db.flush()
+def _month_bounds(year: int, month: int) -> tuple[date, date]:
+    return date(year, month, 1), _clamp_day_to_month(31, year, month)
 
 
-def ensure_cash_flow_month(
-    db: Session, user_id: int | None, year: int, month: int
-) -> models.CashFlowMonth:
-    """Get-or-create the CashFlowMonth for (year, month) -- the lazy-
-    generation entry point behind Cash Flow's month navigation (#240 phase
-    5b). Always backfills this month's Payouts first (via
-    `ensure_payouts_for_month`) so its income figure is complete regardless
-    of whether the CashFlowMonth row itself already existed.
-
-    If the row is newly created, copies forward ChannelPlacement/
-    GoalPlacement *positions only* from the most recent chronologically
-    prior CashFlowMonth that actually has any placements -- never Transfer/
-    GoalContribution amounts, which stay explicit/user-entered per month,
-    same principle as every other amount in this app. A month with no
-    placed-on-canvas prior month at all (e.g. the very first month this
-    user ever has) is simply left empty, same as today."""
-    ensure_payouts_for_month(db, user_id, year, month)
-    cash_flow_month = db.scalar(
-        select(models.CashFlowMonth).where(
-            models.CashFlowMonth.user_id == user_id,
-            models.CashFlowMonth.year == year,
-            models.CashFlowMonth.month == month,
-        )
-    )
-    if cash_flow_month is not None:
-        db.commit()
-        return cash_flow_month
-
-    cash_flow_month = models.CashFlowMonth(user_id=user_id, year=year, month=month)
-    db.add(cash_flow_month)
-    db.flush()  # id available below without ending the transaction early
-
-    prior_months = db.scalars(
-        select(models.CashFlowMonth)
+def _board_in_month(
+    db: Session, payout_template_id: int, year: int, month: int
+) -> models.Payout | None:
+    month_start, month_end = _month_bounds(year, month)
+    return db.scalar(
+        select(models.Payout)
         .where(
-            models.CashFlowMonth.user_id == user_id,
-            models.CashFlowMonth.id != cash_flow_month.id,
-            or_(
-                models.CashFlowMonth.year < year,
-                and_(models.CashFlowMonth.year == year, models.CashFlowMonth.month < month),
-            ),
+            models.Payout.payout_template_id == payout_template_id,
+            models.Payout.date >= month_start,
+            models.Payout.date <= month_end,
         )
-        .order_by(models.CashFlowMonth.year.desc(), models.CashFlowMonth.month.desc())
+        .order_by(models.Payout.date)
+        .limit(1)
     )
-    for prior in prior_months:
-        channel_placements = _channel_placements_for_month(db, prior.id, user_id)
-        goal_placements = _goal_placements_for_month(db, prior.id, user_id)
+
+
+def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
+    """Gives a new board the node positions (never amounts) of the same
+    template's most recent earlier board that has any."""
+    earlier = db.scalars(
+        select(models.Payout)
+        .where(
+            models.Payout.payout_template_id == payout.payout_template_id,
+            models.Payout.date < payout.date,
+        )
+        .order_by(models.Payout.date.desc())
+    )
+    for prior in earlier:
+        channel_placements = _channel_placements_for_payout(db, prior.id, payout.user_id)
+        goal_placements = _goal_placements_for_payout(db, prior.id, payout.user_id)
         if not channel_placements and not goal_placements:
             continue
-        for placement in channel_placements:
+        for channel_placement in channel_placements:
             db.add(
                 models.ChannelPlacement(
-                    user_id=user_id,
-                    cash_flow_month_id=cash_flow_month.id,
-                    channel_id=placement.channel_id,
-                    x=placement.x,
-                    y=placement.y,
+                    user_id=payout.user_id,
+                    payout_id=payout.id,
+                    channel_id=channel_placement.channel_id,
+                    x=channel_placement.x,
+                    y=channel_placement.y,
                 )
             )
-        for placement in goal_placements:
+        for goal_placement in goal_placements:
             db.add(
                 models.GoalPlacement(
-                    user_id=user_id,
-                    cash_flow_month_id=cash_flow_month.id,
-                    goal_id=placement.goal_id,
-                    x=placement.x,
-                    y=placement.y,
+                    user_id=payout.user_id,
+                    payout_id=payout.id,
+                    goal_id=goal_placement.goal_id,
+                    x=goal_placement.x,
+                    y=goal_placement.y,
                 )
             )
         break
 
-    db.commit()
-    return cash_flow_month
+
+def _create_payout(
+    db: Session, payout_template: models.PayoutTemplate, on_date: date
+) -> models.Payout:
+    """The one place a board is created. Flushes, doesn't commit."""
+    payout = models.Payout(
+        user_id=payout_template.user_id,
+        payout_template_id=payout_template.id,
+        date=on_date,
+        income_amount=payout_template.income_amount,
+        receiving_channel_id=payout_template.receiving_channel_id,
+    )
+    db.add(payout)
+    db.flush()
+    _copy_placements_forward(db, payout)
+    return payout
+
+
+def _board_for_date(
+    db: Session, payout_template: models.PayoutTemplate, on_date: date
+) -> models.Payout:
+    """The template's board for its latest occurrence on or before `on_date`
+    (e.g. Dec 3 with a "30th" template is the Nov 30 board). A month without
+    it gets every template's board, never just this one. An occurrence before
+    the user's history starts doesn't create that old month (its income and
+    bills would shift every later balance) but uses the earliest board."""
+    occurrence = _most_recent_monthly_occurrence(payout_template.payout_day, on_date)
+    year, month = occurrence.year, occurrence.month
+    existing = _board_in_month(db, payout_template.id, year, month)
+    if existing is not None:
+        return existing
+    boards = list_payouts(db, payout_template.user_id)
+    if boards and (year, month) < (boards[0].date.year, boards[0].date.month):
+        return boards[0]
+    ensure_payouts_for_month(db, payout_template.user_id, year, month)
+    created = _board_in_month(db, payout_template.id, year, month)
+    assert created is not None
+    return created
+
+
+def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month: int) -> None:
+    """One board per PayoutTemplate in (year, month), filling in whatever's
+    missing. Flushes (not commits)."""
+    for template in list_payout_templates(db, user_id):
+        if _board_in_month(db, template.id, year, month) is None:
+            _create_payout(db, template, _clamp_day_to_month(template.payout_day, year, month))
 
 
 def expenses_page_data(
@@ -2231,6 +2122,9 @@ def expenses_page_data(
             or (onboarding_latest_channel.id if onboarding_latest_channel else None)
         )
     expense_categories = list_expense_categories(db, user_id)
+    one_time_expenses = list_one_time_expenses(db, user_id)
+    # Already newest first, so this keeps that order.
+    one_time_months = dict.fromkeys((e.date.year, e.date.month) for e in one_time_expenses)
     today = date.today()
     return {
         "channels": channels,
@@ -2240,7 +2134,11 @@ def expenses_page_data(
         "payout_templates": payout_templates,
         "payouts_per_month": user.payouts_per_month if user is not None else 1,
         "expenses": list_expenses(db, user_id),
-        "one_time_expenses": list_one_time_expenses(db, user_id),
+        "one_time_expenses": one_time_expenses,
+        "one_time_month_options": [
+            (f"{year}-{month:02d}", month_label(year, month)) for year, month in one_time_months
+        ],
+        "show_payout_notice": user is not None and user.needs_payout_review,
         "today": today,
         "today_iso": today.isoformat(),
         "onboarding_step": onboarding_step,
@@ -2312,42 +2210,26 @@ def _transfer_note(
 def cashflow_page_data(
     db: Session, user_id: int, year: int | None = None, month: int | None = None
 ) -> dict:
-    """#240 phase 5b adds real month navigation on top of phase 5a's single
-    combined section: `year`/`month` pick which CashFlowMonth to show,
-    defaulting to the real current month (`date.today()`, same "today" gap
-    as `User.timezone`'s docstring -- not a regression to fix here) when
-    neither is given. `ensure_cash_flow_month` lazily generates whatever
-    month is requested (backfilling its Payouts, copying forward channel/
-    goal placement positions from the most recent prior month on first
-    visit) rather than only ever showing whatever already happens to exist,
-    so `payout_data` always has exactly one entry now -- there's no more
-    "brand new user, nothing to show yet" empty-list case, since visiting
-    any month (including today's, on a first-ever visit) ensures it."""
-    currency_symbol = currency_symbol_for(get_user(db, user_id))
-    payout_templates = list_payout_templates(db, user_id)
-    channels = list_channels(db, user_id)
-    goals = list_goals(db, user_id)
-    # Same exclusion as _all_channel_balances -- keeps the canvas's per-
-    # channel expense breakdown consistent with the balances it's shown
-    # alongside (a paused expense doesn't visually deduct here either).
-    all_expenses = [e for e in list_expenses(db, user_id) if e.active]
-    all_one_time_expenses = list_one_time_expenses(db, user_id)
-    payout_template_count = len(payout_templates)
-    goal_entries: list[dict[str, Any]] = [
-        {"goal": g, "per_payout": goal_payout_amount(g, payout_template_count)} for g in goals
-    ]
-    # #209: a Goal with a channel_id gets the same auto-attached, no-manual-
-    # placement treatment as an Expense -- it never goes through
-    # GoalPlacement/the toolbox at all (see goals_by_channel below). A Goal
-    # without a channel_id keeps today's fully manual toolbox/placement flow
-    # unchanged, so only these split out of goal_entries for that flow.
-    toolbox_goal_entries = [e for e in goal_entries if e["goal"].channel_id is None]
-
+    """One board per payout of the viewed month (default: the current one),
+    creating any that don't exist yet."""
+    user = get_user(db, user_id)
+    currency_symbol = currency_symbol_for(user)
     today = date.today()
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month
-    cash_flow_month = ensure_cash_flow_month(db, user_id, target_year, target_month)
-    cash_flow_month_id = cash_flow_month.id
+    ensure_payouts_for_month(db, user_id, target_year, target_month)
+    db.commit()
+
+    channels = list_channels(db, user_id)
+    goals = list_goals(db, user_id)
+    payout_template_count = len(list_payout_templates(db, user_id))
+    goal_entries: list[dict[str, Any]] = [
+        {"goal": g, "per_payout": goal_payout_amount(g, payout_template_count)} for g in goals
+    ]
+    # #209: a Goal with a channel_id is auto-attached under that channel, like
+    # an expense; only goals without one use the toolbox and GoalPlacement.
+    toolbox_goal_entries = [e for e in goal_entries if e["goal"].channel_id is None]
+    ledger = _board_ledger(db, user_id)
 
     prev_year, prev_month = _shift_month(target_year, target_month, -1)
     next_year, next_month = _shift_month(target_year, target_month, 1)
@@ -2361,36 +2243,62 @@ def cashflow_page_data(
         "is_current_month": (target_year, target_month) == (today.year, today.month),
     }
 
-    # Computed once for the whole request (O(n) in the number of
-    # CashFlowMonths the user has history for) -- see `_all_channel_balances`.
-    carry_in_by_month, balances_by_month = _all_channel_balances(db, user_id)
-
-    expenses: list[models.Expense | models.OneTimeExpense] = list(all_expenses)
-    expenses += [e for e in all_one_time_expenses if e.cash_flow_month_id == cash_flow_month_id]
-    transfers = _order_transfers(channels, _transfers_for_month(db, cash_flow_month_id, user_id))
-    goal_contributions = _goal_contributions_for_month(db, cash_flow_month_id, user_id)
-    balances = balances_by_month.get(cash_flow_month_id, [])
-    # Matches `cashflow_warnings`'s own (non-summing, last-write-wins) dict
-    # construction so the embedded "warnings" below stay identical to a
-    # direct `cashflow_warnings(db, cash_flow_month_id, user_id)` call.
-    contributed_for_warnings = {c.goal_id: float(c.amount) for c in goal_contributions}
-    contributed_by_goal: dict[int, float] = {}
-    for gc in goal_contributions:
-        contributed_by_goal[gc.goal_id] = contributed_by_goal.get(gc.goal_id, 0.0) + float(
-            gc.amount
+    payout_data = [
+        _board_view(
+            db,
+            user_id,
+            payout,
+            ledger,
+            channels,
+            goals,
+            goal_entries,
+            toolbox_goal_entries,
+            currency_symbol,
         )
+        for payout in ledger.payouts
+        if (payout.date.year, payout.date.month) == (target_year, target_month)
+    ]
+    return {
+        "channels": channels,
+        "goals": goal_entries,
+        "payout_data": payout_data,
+        "nav": nav,
+        # Page-level: "empty" means no transfers anywhere yet.
+        "show_nudge": needs_nudge(
+            db, user_id, "cashflow", is_empty=not _has_any_transfers(db, user_id)
+        ),
+        "show_payout_notice": user is not None and user.needs_payout_review,
+    }
 
-    channel_placements = _channel_placements_for_month(db, cash_flow_month_id, user_id)
-    goal_placements = _goal_placements_for_month(db, cash_flow_month_id, user_id)
-    position_by_channel = {p.channel_id: (p.x, p.y) for p in channel_placements}
-    position_by_goal = {p.goal_id: (p.x, p.y) for p in goal_placements}
+
+def _board_view(
+    db: Session,
+    user_id: int,
+    payout: models.Payout,
+    ledger: BoardLedger,
+    channels: list[models.Channel],
+    goals: list[models.Goal],
+    goal_entries: list[dict[str, Any]],
+    toolbox_goal_entries: list[dict[str, Any]],
+    currency_symbol: str,
+) -> dict[str, Any]:
+    """Everything one board's section of the Cash Flow page renders."""
+    payout_template_count = len(list_payout_templates(db, user_id))
+    expenses = ledger.expenses.get(payout.id, [])
+    transfers = _order_transfers(channels, _transfers_for_payout(db, payout.id, user_id))
+    goal_contributions = _goal_contributions_for_payout(db, payout.id, user_id)
+    balances = ledger.balances.get(payout.id, [])
+    contributed_by_goal = _contributed_by_goal(goal_contributions)
+
+    position_by_channel = {
+        p.channel_id: (p.x, p.y) for p in _channel_placements_for_payout(db, payout.id, user_id)
+    }
+    position_by_goal = {
+        p.goal_id: (p.x, p.y) for p in _goal_placements_for_payout(db, payout.id, user_id)
+    }
     placed_channel_ids = set(position_by_channel)
     placed_goal_ids = set(position_by_goal)
 
-    # #209: one read-only, auto-attached goal node per channel-linked Goal,
-    # grouped by channel the same way expenses_by_channel groups Expenses --
-    # these never go through GoalPlacement/placed_goals/available_goals, so
-    # they're built from goal_entries directly rather than toolbox_goal_entries.
     goals_by_channel: dict[int, list[dict[str, Any]]] = {}
     for entry in goal_entries:
         goal = entry["goal"]
@@ -2403,92 +2311,78 @@ def cashflow_page_data(
                 "contributed": contributed_by_goal.get(goal.id, 0.0),
             }
         )
-    # A goal-contribution edge stays fully interactive regardless of whether
-    # its goal is manually placed or auto-attached -- both kinds of goal
-    # "have a position on canvas" (gating whether to draw the edge) once
-    # their channel is actually on the canvas, same as an Expense node.
+    # A contribution edge is drawn once its goal is on the canvas: manually
+    # placed, or auto-attached to a placed channel.
     goal_node_ids = placed_goal_ids | {
         g.id for g in goals if g.channel_id is not None and g.channel_id in placed_channel_ids
     }
 
-    # One read-only "Expenses" node per channel, aggregating that channel's
-    # expenses for this month. Positioned client-side, directly below
-    # whatever the channel's actual rendered height turns out to be (see
-    # redrawCanvas) rather than a fixed server-guessed offset -- channel
-    # node height varies with content (carry-in note, etc.), so a fixed
-    # offset can't guarantee no overlap. items_json also lets a freshly
-    # toolbox-placed channel (not yet saved, so not in expenses_by_channel's
-    # server-rendered form) get its own expense node synthesized
-    # client-side in placeNode().
+    # One read-only "Expenses" node per channel, listing only this board's
+    # expenses. items_json lets the browser build the node for a channel
+    # that's dragged in from the toolbox but not saved yet.
     expenses_by_channel: dict[int, dict[str, Any]] = {}
     for expense in expenses:
-        entry = expenses_by_channel.setdefault(expense.channel_id, {"total": 0.0, "items": []})
-        entry["total"] += float(expense.amount)
-        entry["items"].append(expense)
-    for entry in expenses_by_channel.values():
-        entry["items_json"] = json.dumps(
-            [{"name": item.name, "amount": float(item.amount)} for item in entry["items"]]
+        node = expenses_by_channel.setdefault(expense.channel_id, {"total": 0.0, "items": []})
+        node["total"] += float(expense.amount)
+        node["items"].append(expense)
+    for node in expenses_by_channel.values():
+        node["items_json"] = json.dumps(
+            [{"name": item.name, "amount": float(item.amount)} for item in node["items"]]
         )
 
-    payout_data = [
-        {
-            "cash_flow_month_id": cash_flow_month_id,
-            "month_label": month_label(cash_flow_month.year, cash_flow_month.month),
-            "transfers": [
-                {
-                    "transfer": t,
-                    "note": _transfer_note(
-                        t.to_channel_id,
-                        expenses,
-                        goals,
-                        payout_template_count,
-                        currency_symbol,
-                    ),
-                }
-                for t in transfers
-            ],
-            "goal_contributions": goal_contributions,
-            "balances": balances,
-            "balance_by_channel": {c.id: net for c, net in balances},
-            "contributed_by_goal": contributed_by_goal,
-            "carry_in": carry_in_by_month.get(cash_flow_month_id, {}),
-            "warnings": _cashflow_warnings_from_balances(
-                balances, goals, payout_template_count, contributed_for_warnings
-            ),
-            "expenses_by_channel": expenses_by_channel,
-            "goals_by_channel": goals_by_channel,
-            "position_by_channel": position_by_channel,
-            "position_by_goal": position_by_goal,
-            "goal_node_ids": goal_node_ids,
-            "placed_channels": [c for c in channels if c.id in placed_channel_ids],
-            "placed_goals": [e for e in toolbox_goal_entries if e["goal"].id in placed_goal_ids],
-            "available_channels": [c for c in channels if c.id not in placed_channel_ids],
-            "available_goals": [
-                e for e in toolbox_goal_entries if e["goal"].id not in placed_goal_ids
-            ],
-        }
-    ]
     return {
-        "channels": channels,
-        "goals": goal_entries,
-        "payout_data": payout_data,
-        "nav": nav,
-        # Page-level, not per-month -- the nudge is about the section/
-        # feature itself (Transfers), so "empty" means no transfers anywhere
-        # yet, not "this one month has none".
-        "show_nudge": needs_nudge(
-            db, user_id, "cashflow", is_empty=not _has_any_transfers(db, user_id)
+        "payout_id": payout.id,
+        "title": ordinal_label(payout.payout_template.payout_day),
+        "transfers": [
+            {
+                "transfer": t,
+                "note": _transfer_note(
+                    t.to_channel_id, expenses, goals, payout_template_count, currency_symbol
+                ),
+            }
+            for t in transfers
+        ],
+        "goal_contributions": goal_contributions,
+        "balances": balances,
+        "balance_by_channel": {c.id: net for c, net in balances},
+        "contributed_by_goal": contributed_by_goal,
+        "carry_in": ledger.carry_in.get(payout.id, {}),
+        "warnings": _cashflow_warnings_from_balances(
+            balances, goals, payout_template_count, contributed_by_goal
         ),
+        "expenses_by_channel": expenses_by_channel,
+        "goals_by_channel": goals_by_channel,
+        "position_by_channel": position_by_channel,
+        "position_by_goal": position_by_goal,
+        "goal_node_ids": goal_node_ids,
+        "placed_channels": [c for c in channels if c.id in placed_channel_ids],
+        "placed_goals": [e for e in toolbox_goal_entries if e["goal"].id in placed_goal_ids],
+        "available_channels": [c for c in channels if c.id not in placed_channel_ids],
+        "available_goals": [e for e in toolbox_goal_entries if e["goal"].id not in placed_goal_ids],
     }
+
+
+def dismiss_payout_notice(db: Session, user: models.User) -> None:
+    user.needs_payout_review = False
+    db.commit()
 
 
 # --- Calendar -----------------------------------------------------------------
 
 
+class UnsavedPayout(NamedTuple):
+    """An expected payout shown on the Calendar that isn't stored as a board."""
+
+    date: date
+    income_amount: float
+    receiving_channel: models.Channel | None
+    payout_template: models.PayoutTemplate
+
+
 def _calendar_day_entry(
     day: date,
     bills_by_day: dict[int, list[models.Expense]],
-    payouts_by_date: dict[date, list[models.Payout]],
+    payouts_by_date: dict[date, list[models.Payout | UnsavedPayout]],
     today: date,
 ) -> dict[str, Any]:
     """One calendar-grid day cell's (or the day-detail panel's) bills/
@@ -2514,6 +2408,30 @@ def _calendar_day_entry(
         "bills": bills,
         "payouts": list(payouts_by_date.get(day, [])),
     }
+
+
+def _calendar_month_payouts(
+    db: Session, user_id: int, year: int, month: int, today: date
+) -> list[UnsavedPayout]:
+    """Creates the month's missing boards, except for a month with no board at
+    all that's in the past or before the latest board: saving one there would
+    add a skipped month to the balance chain just by looking at it. Those are
+    returned unsaved instead."""
+    payouts = list_payouts(db, user_id)
+    board_months = {(p.date.year, p.date.month) for p in payouts}
+    latest = max([(today.year, today.month), *board_months])
+    if (year, month) in board_months or (year, month) >= latest:
+        ensure_payouts_for_month(db, user_id, year, month)
+        return []
+    return [
+        UnsavedPayout(
+            _clamp_day_to_month(t.payout_day, year, month),
+            float(t.income_amount),
+            t.receiving_channel,
+            t,
+        )
+        for t in list_payout_templates(db, user_id)
+    ]
 
 
 def calendar_page_data(
@@ -2544,12 +2462,13 @@ def calendar_page_data(
 
     prev_year, prev_month = _shift_month(target_year, target_month, -1)
     next_year, next_month = _shift_month(target_year, target_month, 1)
+    unsaved: list[UnsavedPayout] = []
     for ensure_year, ensure_month in (
         (prev_year, prev_month),
         (target_year, target_month),
         (next_year, next_month),
     ):
-        ensure_payouts_for_month(db, user_id, ensure_year, ensure_month)
+        unsaved += _calendar_month_payouts(db, user_id, ensure_year, ensure_month, today)
     db.commit()
 
     nav = {
@@ -2584,8 +2503,8 @@ def calendar_page_data(
         )
         .order_by(models.Payout.date)
     )
-    payouts_by_date: dict[date, list[models.Payout]] = {}
-    for payout in payouts:
+    payouts_by_date: dict[date, list[models.Payout | UnsavedPayout]] = {}
+    for payout in [*payouts, *unsaved]:
         payouts_by_date.setdefault(payout.date, []).append(payout)
 
     weeks: list[list[dict[str, Any]]] = []
@@ -2601,19 +2520,20 @@ def calendar_page_data(
 
     if selected_date is None:
         selected_date = today if nav["is_current_month"] else first_of_month
-    # Covers a selected day outside the grid_start..grid_end range this call
-    # already ensured Payouts for (e.g. a stale query param naming a day far
-    # from the viewed month) -- idempotent/cheap even when it's already
-    # covered, so no need to special-case the common case separately.
-    ensure_payouts_for_month(db, user_id, selected_date.year, selected_date.month)
+    # A selected day can lie outside the months handled above (e.g. a stale
+    # query param), so its month is handled the same way.
+    selected_unsaved = _calendar_month_payouts(
+        db, user_id, selected_date.year, selected_date.month, today
+    )
     db.commit()
-    selected_payouts = list(
-        db.scalars(
+    selected_payouts: list[models.Payout | UnsavedPayout] = [
+        *db.scalars(
             select(models.Payout).where(
                 models.Payout.user_id == user_id, models.Payout.date == selected_date
             )
-        )
-    )
+        ),
+        *(p for p in selected_unsaved if p.date == selected_date),
+    ]
     selected = _calendar_day_entry(
         selected_date, bills_by_day, {selected_date: selected_payouts}, today
     )
@@ -2640,14 +2560,11 @@ def calendar_page_data(
 ORPHANABLE_MODELS: tuple[type[Any], ...] = (
     models.Channel,
     models.PayoutTemplate,
-    # Paired 1:1 with PayoutTemplate since #240 phase 2 (see
-    # create_payout_template) -- kept orphan-assignable alongside it so
-    # assign-orphans can't leave a user's reclaimed payout templates
-    # pointing at a still-orphaned Payout row.
+    # Boards, and everything anchored to them.
     models.Payout,
-    # The one combined canvas per month (#240 phase 5a) -- kept
-    # orphan-assignable alongside Payout above for the same reason.
-    models.CashFlowMonth,
+    models.ChannelPlacement,
+    models.GoalPlacement,
+    models.GoalContribution,
     models.Expense,
     models.OneTimeExpense,
     models.ExpenseCategory,
@@ -2723,21 +2640,14 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
     default to RESTRICT, so deleting parents first would fail). There was
     previously no way to do this at all, CLI or otherwise -- see issue #65."""
     for model in (
-        # 4 of these reference CashFlowMonth (not Payout/PayoutTemplate
-        # directly) as of #240 phase 5a -- see CashFlowMonth's docstring --
-        # so they must come before CashFlowMonth itself below. Expense
-        # references neither (it dropped its PayoutTemplate tie in #240
-        # phase 4), so it isn't among those 4, but OneTimeExpense still
-        # needs to come before CashFlowMonth the same way.
+        # The first five reference Payout; it and Expense reference
+        # PayoutTemplate.
         models.GoalContribution,
         models.ChannelPlacement,
         models.GoalPlacement,
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
-        # Must come after the 5 CashFlowMonth-referencing models above and
-        # before PayoutTemplate below -- both RESTRICT, no cascade.
-        models.CashFlowMonth,
         models.Payout,
         # Must come after Expense/OneTimeExpense -- both reference it via
         # category_id, so deleting it first would hit the same FK RESTRICT
@@ -2768,7 +2678,6 @@ def reset_user_data(db: Session, user_id: int) -> None:
         models.Transfer,
         models.Expense,
         models.OneTimeExpense,
-        models.CashFlowMonth,
         models.Payout,
         models.ExpenseCategory,
         models.Goal,

@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from fastapi.testclient import TestClient
 
 from app import crud, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -51,6 +51,7 @@ def test_overview_upcoming_expenses_banner(client: TestClient) -> None:
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Meralco",
             "amount": "2500.50",
             "channel_id": channel_id_str,
@@ -71,6 +72,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "No due day",
             "amount": "100",
             "channel_id": channel_id,
@@ -79,6 +81,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due later",
             "amount": "200",
             "channel_id": channel_id,
@@ -88,6 +91,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due soonest",
             "amount": "300",
             "channel_id": channel_id,
@@ -166,7 +170,7 @@ def test_overview_shows_funded_pill_for_completed_goal(client: TestClient) -> No
         data={
             "goal_id": goal_id_str,
             "channel_id": channel_id_str,
-            "cycle_id": period_id_str,
+            "payout_id": board_id(period_id_str),
             "amount": "1000",
         },
     )
@@ -217,6 +221,7 @@ def test_overview_surfaces_unfunded_channel_warning(client: TestClient) -> None:
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "B bill",
             "amount": "500",
             "channel_id": b,
@@ -245,6 +250,7 @@ def test_paid_expenses_drop_off_the_upcoming_list(client: TestClient) -> None:
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Meralco",
             "amount": "2500.50",
             "channel_id": channel_id,
@@ -283,7 +289,12 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         )
         expense = crud.create_expense(
             db,
-            schemas.ExpenseCreate(name="Meralco", amount=2500.50, channel_id=channel.id),
+            schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
+                name="Meralco",
+                amount=2500.50,
+                channel_id=channel.id,
+            ),
             TEST_USER_ID,
         )
 
@@ -333,6 +344,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "18000",
             "channel_id": channel_id,
@@ -342,6 +354,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Misc",
             "amount": "2000",
             "channel_id": channel_id,
@@ -368,6 +381,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "8000",
             "channel_id": channel_id,
@@ -376,6 +390,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "2000",
             "channel_id": channel_id,
@@ -401,6 +416,7 @@ def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestCli
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -421,6 +437,7 @@ def test_overview_expense_breakdown_excludes_paused_expenses(client: TestClient)
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Gym",
             "amount": "1500",
             "channel_id": channel_id,
@@ -451,6 +468,7 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Rent",
                 amount=2000,
                 channel_id=channel.id,
@@ -460,7 +478,9 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         )
         crud.create_expense(
             db,
-            schemas.ExpenseCreate(name="Misc", amount=1000, channel_id=channel.id),
+            schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()), name="Misc", amount=1000, channel_id=channel.id
+            ),
             TEST_USER_ID,
         )
 
@@ -487,6 +507,7 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Rent",
                 amount=2000,
                 channel_id=channel.id,
@@ -497,6 +518,7 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
         crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Aircon Repair",
                 amount=1000,
                 channel_id=channel.id,
@@ -532,6 +554,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Recurring bill",
             "amount": "100",
             "channel_id": channel_id,
@@ -541,6 +564,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -567,6 +591,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due later",
             "amount": "200",
             "channel_id": channel_id,
@@ -576,6 +601,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due soonest",
             "amount": "300",
             "channel_id": channel_id,

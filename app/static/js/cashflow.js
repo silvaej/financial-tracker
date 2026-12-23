@@ -335,11 +335,11 @@
   }
 
   function runPreview(canvas) {
-    const cashFlowMonthId = canvas.dataset.cashFlowMonthId;
+    const payoutId = canvas.dataset.payoutId;
     const requestId = (previewRequestIds.get(canvas) || 0) + 1;
     previewRequestIds.set(canvas, requestId);
 
-    fetch("/cashflow/" + cashFlowMonthId + "/preview", {
+    fetch("/cashflow/" + payoutId + "/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(buildCanvasPayload(canvas)),
@@ -827,6 +827,23 @@
     };
   }
 
+  // Saving re-renders the whole month (later boards' balances change), which
+  // would drop staged edits on any other board -- ask first.
+  function requestSave(canvas, bar) {
+    const otherDirty = Array.from(document.querySelectorAll(".canvas")).some(
+      (other) => other !== canvas && other.dataset.dirty === "true"
+    );
+    if (otherDirty && window.showConfirm) {
+      window.showConfirm(
+        "Another board has unsaved changes. Saving this one will discard them.",
+        "Save anyway",
+        () => saveCanvas(canvas, bar)
+      );
+      return;
+    }
+    saveCanvas(canvas, bar);
+  }
+
   function saveCanvas(canvas, bar) {
     const btn = bar.querySelector(".canvas-save-btn");
     const status = bar.querySelector(".canvas-save-status");
@@ -853,7 +870,11 @@
           return;
         }
         const page = document.getElementById("cashflow-page");
-        if (page) page.outerHTML = await res.text();
+        if (page) {
+          page.outerHTML = await res.text();
+          // A manual swap: htmx has to be told about the new hx-* elements.
+          if (window.htmx) window.htmx.process(document.getElementById("cashflow-page"));
+        }
         initCashflowCanvases();
       })
       .catch(() => {
@@ -1019,7 +1040,8 @@
       dragState.ghost.remove();
       const under = document.elementFromPoint(evt.clientX, evt.clientY);
       const canvas = under ? under.closest(".canvas") : null;
-      if (canvas) {
+      // Each board has its own toolbox; a node only drops onto its own canvas.
+      if (canvas && canvas.closest(".section") === dragState.sourceItem.closest(".section")) {
         const point = canvasPoint(canvas, evt);
         placeNode(canvas, dragState.sourceItem, Math.max(0, point.x - 70), Math.max(0, point.y - 30));
       }
@@ -1074,7 +1096,7 @@
       if (saveBtn) {
         const bar = saveBtn.closest(".canvas-save-bar");
         const canvas = bar ? bar.closest(".section").querySelector(".canvas") : null;
-        if (canvas && bar && !saveBtn.disabled) saveCanvas(canvas, bar);
+        if (canvas && bar && !saveBtn.disabled) requestSave(canvas, bar);
         return;
       }
 

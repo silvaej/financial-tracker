@@ -1005,6 +1005,16 @@
   .canvas-node-goal {
     border-left-style: dashed;
     border-left-color: var(--color-gold);
+    width: 124px;
+    padding: 7px 9px;
+  }
+  .canvas-node-goal .text-sm {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .canvas-node-goal .num.text-sm {
+    font-size: 10px;
+    margin-top: 2px;
   }
   /* The base .canvas-node rule paints its own card look directly on the
      element (background/shadow/padding/rail) -- the expense variant needs
@@ -1090,6 +1100,10 @@
   }
   .canvas-node-progress .bar-track {
     @apply h-1;
+  }
+  .canvas-node-goal .canvas-node-progress {
+    margin-top: 4px;
+    height: 3px;
   }
   .canvas-edges {
     @apply absolute inset-0 w-full h-full pointer-events-none z-0;
