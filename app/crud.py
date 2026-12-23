@@ -751,9 +751,34 @@ def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -
         db.query(placement_model).filter(placement_model.payout_id.in_(payout_ids)).delete(
             synchronize_session=False
         )
+    months = {
+        (on_date.year, on_date.month)
+        for on_date in db.scalars(
+            select(models.Payout.date).where(models.Payout.payout_template_id == payout_template_id)
+        )
+    }
     db.query(models.Payout).filter_by(payout_template_id=payout_template_id).delete()
     db.delete(payout_template)
+    db.flush()
+    _keep_months_in_chain(db, user_id, months)
     db.commit()
+
+
+def _keep_months_in_chain(db: Session, user_id: int, months: set[tuple[int, int]]) -> None:
+    """Gives any of `months` left without a board a new one, so the other
+    payouts' bills are still deducted in it. From the current month on that's
+    every template's real board; a past month gets one with no income."""
+    templates = list_payout_templates(db, user_id)
+    if not templates:
+        return
+    today = date.today()
+    occupied = {(p.date.year, p.date.month) for p in list_payouts(db, user_id)}
+    for year, month in sorted(months - occupied):
+        if (year, month) >= (today.year, today.month):
+            ensure_payouts_for_month(db, user_id, year, month)
+        else:
+            on_date = _clamp_day_to_month(templates[0].payout_day, year, month)
+            _create_payout(db, templates[0], on_date).income_amount = 0
 
 
 # --- Expense categories ---------------------------------------------------------
@@ -2041,11 +2066,22 @@ def _board_for_date(
     db: Session, payout_template: models.PayoutTemplate, on_date: date
 ) -> models.Payout:
     """The template's board for its latest occurrence on or before `on_date`
-    (e.g. Dec 3 with a "30th" template is the Nov 30 board), created if that
-    month doesn't have one yet."""
+    (e.g. Dec 3 with a "30th" template is the Nov 30 board). A month without
+    it gets every template's board, never just this one. An occurrence before
+    the user's history starts doesn't create that old month (its income and
+    bills would shift every later balance) but uses the earliest board."""
     occurrence = _most_recent_monthly_occurrence(payout_template.payout_day, on_date)
-    existing = _board_in_month(db, payout_template.id, occurrence.year, occurrence.month)
-    return existing or _create_payout(db, payout_template, occurrence)
+    year, month = occurrence.year, occurrence.month
+    existing = _board_in_month(db, payout_template.id, year, month)
+    if existing is not None:
+        return existing
+    boards = list_payouts(db, payout_template.user_id)
+    if boards and (year, month) < (boards[0].date.year, boards[0].date.month):
+        return boards[0]
+    ensure_payouts_for_month(db, payout_template.user_id, year, month)
+    created = _board_in_month(db, payout_template.id, year, month)
+    assert created is not None
+    return created
 
 
 def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month: int) -> None:

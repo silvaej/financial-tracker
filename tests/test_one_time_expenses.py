@@ -348,9 +348,8 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
         # channel_balances() itself has taken a board_id, not a
         # payout_template_id, since #240 phase 5a.
         balances = {c.id: net for c, net in crud.channel_balances(db, cycle.id, TEST_USER_ID)}
-        # Dated Sep 10 on a "15th" payout, so it sits on the Aug 15 board; the
-        # template's own first board (the latest 15th) carries that in: 650 + 1000.
-        assert balances[channel.id] == 1650
+        # Dated before the first board, so it comes out of that one: 1000 - 350.
+        assert balances[channel.id] == 650
     finally:
         db.close()
 

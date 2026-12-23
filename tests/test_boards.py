@@ -317,3 +317,73 @@ def test_calendar_does_not_save_boards_for_a_skipped_past_month(client: TestClie
         assert all(p.date.year != 2020 for p in crud.list_payouts(db, TEST_USER_ID))
     finally:
         db.close()
+
+
+def _spend(db: Session, channel_id: int, template_id: int, on: date, amount: float) -> date:
+    expense = crud.create_one_time_expense(
+        db,
+        schemas.OneTimeExpenseCreate(
+            name="Spend",
+            amount=amount,
+            channel_id=channel_id,
+            payout_template_id=template_id,
+            date=on,
+        ),
+        TEST_USER_ID,
+    )
+    return expense.payout.date
+
+
+def _month_end(db: Session, year: int, month: int) -> float:
+    board = [
+        p
+        for p in crud.list_payouts(db, TEST_USER_ID)
+        if (p.date.year, p.date.month) == (year, month)
+    ][-1]
+    return crud.channel_balances(db, board.id, TEST_USER_ID)[0][1]
+
+
+def test_one_time_expense_creates_whole_months_and_none_before_history() -> None:
+    db = TestingSessionLocal()
+    try:
+        channel = _channel(db)
+        mid = _template(db, 15, 1000, channel.id)
+        end = _template(db, 30, 500, channel.id)
+        _bill(db, "Rent", 100, channel.id, end.id)
+
+        # No boards yet: March is created, with both payouts.
+        assert _spend(db, channel.id, mid.id, date(2026, 3, 20), 50) == date(2026, 3, 15)
+        assert _month_end(db, 2026, 3) == 1350  # 1000 + 500 - 100 - 50
+
+        # The "30th" before Jan 10 is in Dec 2025, before history starts.
+        assert _spend(db, channel.id, end.id, date(2026, 1, 10), 20) == date(2026, 3, 15)
+        assert _month_end(db, 2026, 3) == 1330
+        assert len(crud.list_payouts(db, TEST_USER_ID)) == 2
+
+        assert _spend(db, channel.id, mid.id, date(2026, 5, 16), 30) == date(2026, 5, 15)
+        assert _month_end(db, 2026, 5) == 2700  # 1330 + 1000 + 500 - 100 - 30
+    finally:
+        db.close()
+
+
+def test_deleting_a_template_keeps_its_months_in_the_balance_chain() -> None:
+    db = TestingSessionLocal()
+    try:
+        channel = _channel(db)
+        mid = _template(db, 15, 1000, channel.id)
+        end = _template(db, 30, 500, channel.id)
+        _bill(db, "Food", 100, channel.id, mid.id)
+        _board(db, end, date(2020, 1, 30))
+        _board(db, mid, date(2020, 2, 15))
+        _board(db, end, date(2099, 1, 30))
+        assert _month_end(db, 2020, 2) == 1300  # (500 - 100) + 1000 - 100
+        assert _month_end(db, 2099, 1) == 1700
+
+        crud.delete_payout_template(db, end.id, TEST_USER_ID)
+
+        # Past month: no income, bill still deducted. Upcoming: the real board.
+        assert _month_end(db, 2020, 1) == -100
+        assert _month_end(db, 2020, 2) == 800
+        assert _month_end(db, 2099, 1) == 1700  # 800 + 1000 - 100
+    finally:
+        db.close()

@@ -22,8 +22,10 @@ amount (every month from the expense's own onwards is unchanged).
 To keep the balances:
 - Payouts in a month that had no CashFlowMonth, earlier than the user's last
   one, are deleted (the old balance chain skipped them);
-- a CashFlowMonth with no Payout gets a zero-income one, if it has rows or the
-  user has recurring expenses (those were deducted in every CashFlowMonth);
+- a CashFlowMonth with no Payout gets boards, if it has rows or the user has
+  recurring expenses (those were deducted in every CashFlowMonth): from the
+  current month on, one per template with its real income; in a past month, a
+  single zero-income one;
 - a user with rows but no payout template gets a zero-income "1st" one.
 
 downgrade() is lossy: which board a row was on collapses back to its month
@@ -66,7 +68,7 @@ def _insert(sql: str, **params: Any) -> int:
     return int(op.get_bind().execute(sa.text(sql + " RETURNING id"), params).scalar_one())
 
 
-def _migrate_user(user_id: int | None) -> bool:
+def _migrate_user(user_id: int | None, today: date) -> bool:
     """Moves one user's rows onto boards. Returns whether they had any."""
     owned = "user_id IS NOT DISTINCT FROM :user_id"
     expense_count = _rows(f"SELECT count(*) FROM expenses WHERE {owned}", user_id=user_id)[0][0]
@@ -94,7 +96,7 @@ def _migrate_user(user_id: int | None) -> bool:
     }
 
     templates_sql = (
-        "SELECT id, payout_day, receiving_channel_id FROM payout_templates "
+        "SELECT id, payout_day, receiving_channel_id, income_amount FROM payout_templates "
         f"WHERE {owned} ORDER BY payout_day, id"
     )
     templates = _rows(templates_sql, user_id=user_id)
@@ -108,7 +110,7 @@ def _migrate_user(user_id: int | None) -> bool:
     if not templates:
         # Nothing to anchor to, and (per above) nothing to move either.
         return False
-    first_template_id, first_day, first_channel_id = templates[0]
+    first_template_id = templates[0][0]
 
     if own_months:
         last = max(own_months)
@@ -136,16 +138,23 @@ def _migrate_user(user_id: int | None) -> bool:
         # Recurring expenses were deducted in every CashFlowMonth, empty or not.
         needed |= own_months
     for year, month in sorted(needed - board_months):
-        on_date = date(year, month, min(first_day, calendar.monthrange(year, month)[1]))
-        _insert(
-            "INSERT INTO payouts "
-            "(user_id, payout_template_id, date, income_amount, receiving_channel_id) "
-            "VALUES (:user_id, :template_id, :date, 0, :channel_id)",
-            user_id=user_id,
-            template_id=first_template_id,
-            date=on_date,
-            channel_id=first_channel_id,
-        )
+        # From the current month on, every template gets its real board (what
+        # visiting the month would have created); a zero-income one in its
+        # place would stop that income ever being added. A past month only
+        # gets a zero-income board to hold its rows and bills.
+        upcoming = (year, month) >= (today.year, today.month)
+        for template_id, day, channel_id, income in templates if upcoming else templates[:1]:
+            on_date = date(year, month, min(day, calendar.monthrange(year, month)[1]))
+            _insert(
+                "INSERT INTO payouts "
+                "(user_id, payout_template_id, date, income_amount, receiving_channel_id) "
+                "VALUES (:user_id, :template_id, :date, :income, :channel_id)",
+                user_id=user_id,
+                template_id=template_id,
+                date=on_date,
+                income=income if upcoming else 0,
+                channel_id=channel_id,
+            )
 
     payouts = _rows(payouts_sql, user_id=user_id)
     earliest: dict[tuple[int, int], int] = {}
@@ -195,7 +204,7 @@ def upgrade() -> None:
 
     user_ids: list[int | None] = [row[0] for row in _rows("SELECT id FROM users")]
     for user_id in [*user_ids, None]:
-        if _migrate_user(user_id) and user_id is not None:
+        if _migrate_user(user_id, date.today()) and user_id is not None:
             _run("UPDATE users SET needs_payout_review = true WHERE id = :id", id=user_id)
 
     for table in _MONTH_TABLES:

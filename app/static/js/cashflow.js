@@ -870,7 +870,11 @@
           return;
         }
         const page = document.getElementById("cashflow-page");
-        if (page) page.outerHTML = await res.text();
+        if (page) {
+          page.outerHTML = await res.text();
+          // A manual swap: htmx has to be told about the new hx-* elements.
+          if (window.htmx) window.htmx.process(document.getElementById("cashflow-page"));
+        }
         initCashflowCanvases();
       })
       .catch(() => {
