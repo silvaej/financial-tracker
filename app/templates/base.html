@@ -973,10 +973,13 @@
           // Built from its parts: new Date("2026-12-28") is UTC midnight,
           // the day before anywhere west of Greenwich.
           const [year, month, day] = el.getAttribute("datetime").split("-").map(Number);
+          // setFullYear because new Date() reads a year below 100 as 19xx.
+          const date = new Date(year, month - 1, day);
+          date.setFullYear(year, month - 1, day);
           // Without the right-to-left marks some locales add, which scramble
           // the order inside this left-to-right page.
           el.textContent = savedDateFormat
-            .format(new Date(year, month - 1, day))
+            .format(date)
             .replace(/[\u061c\u200e\u200f]/g, "");
         });
       }

@@ -642,6 +642,10 @@
   .num {
     @apply font-mono;
   }
+  /* Some locales put spaces in a date (2026. 12. 28.); keep it on one line. */
+  .js-date {
+    white-space: nowrap;
+  }
 
   /* Add and edit rows (#283): the extras on the line under the name. */
   .ed-extras {
