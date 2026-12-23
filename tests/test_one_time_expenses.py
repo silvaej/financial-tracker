@@ -59,7 +59,7 @@ def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     assert create.status_code == 200
     assert "Aircon Repair" in create.text
     assert "3,500.00" in create.text
-    assert "Sep 10" in create.text
+    assert "09/10/2026" in create.text
 
     match = re.search(r"/one-time-expenses/(\d+)", create.text)
     assert match is not None
@@ -137,7 +137,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     assert updated.status_code == 200
     assert "Vet Visit (updated)" in updated.text
     assert "2,000.00" in updated.text
-    assert "Sep 22" in updated.text
+    assert "09/22/2026" in updated.text
 
 
 def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
@@ -643,3 +643,29 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
 
     response = client.get(f"/one-time-expenses/{other_expense_id}/receipt")
     assert response.status_code == 404
+
+
+def test_saved_date_is_marked_up_for_the_browser_and_has_no_month_column(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "GCash")
+    client.post(
+        "/one-time-expenses",
+        data={
+            "payout_template_id": payout_id(),
+            "name": "Dental cleaning",
+            "amount": "1800",
+            "channel_id": channel_id,
+            "date": "2026-01-05",
+        },
+    )
+
+    page = client.get("/expenses").text.split('id="page-skeleton-overlay"')[0]
+
+    # The row and the phone card's second line.
+    assert page.count('<time class="js-date" datetime="2026-01-05">01/05/2026</time>') == 2
+    assert 'data-label="Month"' not in page
+    assert "<th>Month</th>" not in page
+    # The month filter still has its values to work from.
+    assert 'data-f-month="2026-01"' in page
+    assert 'data-filter-value="2026-01"' in page

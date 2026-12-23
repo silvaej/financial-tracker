@@ -79,6 +79,11 @@
 {% macro peso(amount) -%}
   {{- '-' if amount < 0 else '' }}{{ currency_symbol }}{{ "{:,.2f}".format(amount|abs) }}
 {%- endmacro %}
+{# A date saved from a date input. base.html rewrites the text the way this
+   browser's own date field writes it (#285); this is the no-JS fallback. #}
+{% macro saved_date(value) -%}
+  <time class="js-date" datetime="{{ value.isoformat() }}">{{ value.strftime("%m/%d/%Y") }}</time>
+{%- endmacro %}
 {% macro icon_edit() %}
   <svg class="w-3.5 h-3.5"
        viewBox="0 0 24 24"

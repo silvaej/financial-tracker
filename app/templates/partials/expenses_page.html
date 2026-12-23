@@ -970,7 +970,6 @@
           <col class="col-channel">
           <col class="col-short">
           <col>
-          <col class="col-num">
           <col class="col-date">
           <col class="col-num">
           <col class="col-actions">
@@ -981,7 +980,6 @@
             <th>Channel</th>
             <th>Payout</th>
             <th>Category</th>
-            <th>Month</th>
             <th>Date</th>
             <th>Amount</th>
             <th></th>
@@ -1012,7 +1010,7 @@
                 </span></span>
                 {# The phone card's second line, in place of the three cells it hides. #}
                 <span class="view-one-time-expense-{{ expense.id }} row-meta">
-                  {{ ordinal_label(expense.payout.payout_template.payout_day) }} payout &middot; {{ expense.channel.name }} &middot; {{ expense.date.strftime("%b %d") }}
+                  {{ ordinal_label(expense.payout.payout_template.payout_day) }} payout &middot; {{ expense.channel.name }} &middot; {{ macros.saved_date(expense.date) }}
                   {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
                 </span>
                 <form id="one-time-expense-edit-form-{{ expense.id }}"
@@ -1099,11 +1097,8 @@
                   </select>
                 </div>
               </td>
-              <td class="led-inline led-inline-2" data-label="Month">
-                <span class="view-one-time-expense-{{ expense.id }}">{{ month_label(expense.date.year, expense.date.month) }}</span>
-              </td>
               <td class="led-inline led-inline-2" data-label="Date">
-                <span class="view-one-time-expense-{{ expense.id }}">{{ expense.date.strftime("%b %d") }}</span>
+                <span class="view-one-time-expense-{{ expense.id }}">{{ macros.saved_date(expense.date) }}</span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center gap-1">
                   <input class="field field-mono"
                          type="date"
@@ -1147,11 +1142,11 @@
               </td>
             </tr>
           {% else %}
-            {{ macros.empty_row(8, 'one-time expenses') }}
+            {{ macros.empty_row(7, 'one-time expenses') }}
           {% endfor %}
-          {{ macros.nomatch_row(8, 'one-time expenses') }}
+          {{ macros.nomatch_row(7, 'one-time expenses') }}
           <tr class="tr-add-btn">
-            <td colspan="8">
+            <td colspan="7">
               <button type="button"
                       id="add-one-time-expense-trigger"
                       class="add-btn w-20 justify-center disabled:bg-ink-soft disabled:cursor-not-allowed"
@@ -1206,8 +1201,6 @@
                 {% for category in expense_categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
               </select>
             </td>
-            <!-- Month is derived from the Date field. -->
-            <td class="led-inline led-inline-2" data-label="Month"></td>
             <td class="led-inline led-inline-2" data-label="Date">
               <input class="field field-mono"
                      type="date"
