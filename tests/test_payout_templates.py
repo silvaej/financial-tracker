@@ -56,7 +56,7 @@ def test_create_payout_template_rejects_duplicate_payout_day(client: TestClient)
         data={"income_amount": "500", "receiving_channel_id": "", "payout_day": "15"},
     )
     assert second.status_code == 409
-    assert "already have a payout template on the 15th" in second.json()["detail"]
+    assert "already have a recurring payout on the 15th" in second.json()["detail"]
 
 
 def test_update_payout_template_rejects_duplicate_payout_day(client: TestClient) -> None:
@@ -82,7 +82,7 @@ def test_update_payout_template_rejects_duplicate_payout_day(client: TestClient)
         data={"income_amount": "1000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 409
-    assert "already have a payout template on the 15th" in response.json()["detail"]
+    assert "already have a recurring payout on the 15th" in response.json()["detail"]
 
 
 def test_update_payout_template_keeping_its_own_payout_day_is_not_a_duplicate(

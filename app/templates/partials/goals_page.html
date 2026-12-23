@@ -75,8 +75,6 @@
                 <span class="view-goal-{{ goal.id }}">
                   {% if goal.channel %}
                     {{ macros.channel_label(goal.channel) }}
-                  {% else %}
-                    &mdash;
                   {% endif %}
                 </span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center gap-1">
@@ -119,7 +117,6 @@
                          aria-label="Allocated"
                          value="{{ goal.allocated }}">
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1">Also funded via Cash Flow</div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Months">
                 <span class="view-goal-{{ goal.id }}">{{ goal.months }}</span>
