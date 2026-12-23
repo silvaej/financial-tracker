@@ -2,6 +2,7 @@ import calendar
 import json
 import logging
 import math
+import re
 import secrets
 import string
 import zoneinfo
@@ -207,6 +208,22 @@ CURRENCY_SYMBOLS: dict[str, str] = {
 DEFAULT_CURRENCY_SYMBOL = CURRENCY_SYMBOLS["PHP"]
 
 
+def badge_text_is_white(color: str) -> bool:
+    """Whether white initials reach WCAG AA (4.5:1) on a `#rrggbb` badge color.
+
+    Black is used otherwise. A value that isn't `#rrggbb` paints no badge
+    background we can measure, so it keeps the default white.
+    """
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        return True
+    channels = (int(color[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    red, green, blue = (
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+    )
+    luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    return 1.05 / (luminance + 0.05) >= 4.5
+
+
 def currency_symbol_for(user: models.User | None) -> str:
     if user is None:
         return DEFAULT_CURRENCY_SYMBOL
@@ -223,10 +240,10 @@ TIMEZONE_OPTIONS: tuple[str, ...] = tuple(sorted(zoneinfo.available_timezones())
 # mode swatch colors, just for rendering the picker's preview dots -- the
 # actual dark-mode variants only exist in input.css, not duplicated here.
 PALETTE_OPTIONS: tuple[dict[str, str], ...] = (
-    {"key": "ledger", "label": "Ledger", "accent": "#2f56e8", "gold": "#a5720f", "rust": "#c53d3d"},
-    {"key": "slate", "label": "Slate", "accent": "#51677d", "gold": "#8a7a5c", "rust": "#93564f"},
-    {"key": "forest", "label": "Forest", "accent": "#2f7d5a", "gold": "#8a7a2f", "rust": "#a34a3d"},
-    {"key": "sunset", "label": "Sunset", "accent": "#d9683f", "gold": "#c98a2f", "rust": "#b23b55"},
+    {"key": "ledger", "label": "Ledger", "accent": "#2f56e8", "gold": "#91640d", "rust": "#bf3b3b"},
+    {"key": "slate", "label": "Slate", "accent": "#51677d", "gold": "#7a6c51", "rust": "#93564f"},
+    {"key": "forest", "label": "Forest", "accent": "#2b7353", "gold": "#7c6d2a", "rust": "#a34a3d"},
+    {"key": "sunset", "label": "Sunset", "accent": "#a34e2f", "gold": "#946523", "rust": "#b23b55"},
 )
 PALETTE_KEYS: frozenset[str] = frozenset(p["key"] for p in PALETTE_OPTIONS)
 

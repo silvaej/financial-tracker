@@ -237,7 +237,8 @@
                 <button type="button"
                         class="preset-tile"
                         onclick="applyChannelPreset('{{ preset.name }}', '{{ preset.color }}', '{{ preset.type }}', '{{ preset.short }}', this)">
-                  <span class="badge badge-lg" style="background: {{ preset.color }}">{{ preset.short }}</span>
+                  <span class="badge badge-lg {{ 'text-white' if badge_text_is_white(preset.color) else 'text-black' }}"
+                        style="background: {{ preset.color }}">{{ preset.short }}</span>
                   <span class="preset-tile-name">{{ preset.name }}</span>
                 </button>
               {% endfor %}

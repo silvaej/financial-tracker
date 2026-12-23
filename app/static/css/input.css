@@ -1,33 +1,14 @@
 @import "tailwindcss";
 @source "../../templates";
 
-/* Google Fonts' served IBM Plex Mono file has a malformed/mis-shaped glyph
-   for U+20B1 (PESO SIGN) that Chrome renders with a stray horizontal line
-   smeared across the *entire* text run, not just the glyph itself -- see
-   issue #49. Confirmed via a standalone repro (isolated font-weight,
-   ligatures/kerning/text-rendering tweaks, and letter-spacing changes all
-   still showed the bug; only substituting a different font for this one
-   codepoint fixed it -- and only when done as a distinct synthetic family
-   inserted ahead of "IBM Plex Mono" in the stack, not as a second
-   same-named @font-face relying on unicode-range disambiguation between
-   two rules sharing a family name, which empirically did NOT take
-   precedence reliably). "PesoFix" has no glyphs of its own outside
-   U+20B1, so every other character in --font-mono falls straight through
-   to the real IBM Plex Mono exactly as before -- no visible font change
-   anywhere else. Falls through further to the theme's own generic
-   "monospace" if none of the local() sources are installed. */
-@font-face {
-  font-family: "PesoFix";
-  src:
-    local("Consolas"),
-    local("SF Mono"),
-    local("Menlo"),
-    local("Cascadia Mono"),
-    local("Courier New");
-  unicode-range: U+20B1;
-}
-
 @layer base {
+  /* Every amount lines up in columns. Set once at the root (form controls
+     inherit it through preflight's `font: inherit`) because amounts show up
+     both with and without the font-mono/.num classes. */
+  html {
+    font-variant-numeric: tabular-nums;
+  }
+
   input[type="number"] {
     -moz-appearance: textfield;
   }
@@ -74,22 +55,25 @@
 
 @theme {
   --color-ink: #14181f;
-  --color-ink-soft: #6b7280;
+  --color-ink-soft: #656b78;
   --color-paper: #f4f5f8;
   --color-paper-dim: #eceef2;
   --color-card: #ffffff;
   --color-line: #e3e6ec;
   --color-accent: #2f56e8;
-  --color-gold: #a5720f;
+  --color-gold: #91640d;
   --color-gold-soft: #fbf0d8;
-  --color-rust: #c53d3d;
+  --color-rust: #bf3b3b;
   --color-rust-soft: #fbe8e8;
-  /* Not a display face any more -- flat/fintech direction dropped the serif
-     look entirely, but .page-title/.brand-wordmark still use the font-serif
-     utility, so this token is repointed to the same sans stack as body text
-     rather than touching every template that references it. */
-  --font-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
-  --font-mono: "PesoFix", "IBM Plex Mono", monospace;
+  /* Text and icons on an accent or rust *fill*. The dark values live with
+     the other dark-mode tokens below and are shared by every palette. */
+  --color-on-accent: #ffffff;
+  --color-on-rust: #ffffff;
+  /* One typeface everywhere. font-serif/font-mono are kept as aliases so
+     the templates using those utilities need no changes. */
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
 /* Dark-mode token overrides -- @theme above only feeds Tailwind's utility
@@ -111,6 +95,8 @@
     --color-gold-soft: rgba(219, 166, 63, 0.16);
     --color-rust: #e57373;
     --color-rust-soft: rgba(229, 115, 115, 0.16);
+    --color-on-accent: #0b0d12;
+    --color-on-rust: #0b0d12;
   }
 }
 :root[data-theme="dark"] {
@@ -125,6 +111,8 @@
   --color-gold-soft: rgba(219, 166, 63, 0.16);
   --color-rust: #e57373;
   --color-rust-soft: rgba(229, 115, 115, 0.16);
+  --color-on-accent: #0b0d12;
+  --color-on-rust: #0b0d12;
 }
 
 /* Selectable accent/gold/rust palettes (see issue #170) -- distinct from
@@ -138,7 +126,7 @@
    and the blocks below in sync if a palette is ever added/changed. */
 :root[data-palette="slate"] {
   --color-accent: #51677d;
-  --color-gold: #8a7a5c;
+  --color-gold: #7a6c51;
   --color-gold-soft: #f3f1ee;
   --color-rust: #93564f;
   --color-rust-soft: #f4eeed;
@@ -161,8 +149,8 @@
 }
 
 :root[data-palette="forest"] {
-  --color-accent: #2f7d5a;
-  --color-gold: #8a7a2f;
+  --color-accent: #2b7353;
+  --color-gold: #7c6d2a;
   --color-gold-soft: #f3f1e9;
   --color-rust: #a34a3d;
   --color-rust-soft: #f6edeb;
@@ -185,8 +173,8 @@
 }
 
 :root[data-palette="sunset"] {
-  --color-accent: #d9683f;
-  --color-gold: #c98a2f;
+  --color-accent: #a34e2f;
+  --color-gold: #946523;
   --color-gold-soft: #f9f3e9;
   --color-rust: #b23b55;
   --color-rust-soft: #f7ebee;
@@ -274,10 +262,10 @@
     @apply text-xl;
   }
   .brand-wordmark-beta {
-    /* True superscript position/register (mono face, tracked-out caps) --
+    /* True superscript position/register (tracked-out caps) --
        deliberately not a filled pill, reads as a trademark-style tag next
        to the mark rather than a promotional badge. */
-    @apply font-mono text-[9px] font-bold uppercase tracking-wider text-ink-soft ml-1 relative -top-0.5;
+    @apply font-mono text-[7px] font-bold uppercase tracking-wider text-ink-soft ml-1 relative -top-0.5;
   }
   .tab {
     @apply flex items-center gap-2.5 text-sm font-medium text-ink-soft px-5 py-2.5 border-l-[3px] border-transparent hover:bg-paper-dim hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
@@ -497,7 +485,7 @@
     @apply flex items-start gap-3.5 bg-accent/10 border border-accent/20 rounded-lg px-4 py-3 mb-5;
   }
   .nudge-icon {
-    @apply w-6 h-6 rounded-md bg-accent text-white flex items-center justify-center shrink-0;
+    @apply w-6 h-6 rounded-md bg-accent text-on-accent flex items-center justify-center shrink-0;
   }
   .nudge-icon svg {
     @apply w-3.5 h-3.5;
@@ -547,7 +535,7 @@
     @apply inline-flex items-center p-1 rounded text-ink-soft hover:bg-rust-soft hover:text-rust cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .add-btn {
-    @apply inline-flex items-center gap-1.5 bg-accent text-white text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply inline-flex items-center gap-1.5 bg-accent text-on-accent text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .btn-secondary {
     @apply inline-flex items-center text-ink-soft text-xs font-semibold px-3 py-1.5 rounded-md border border-line hover:bg-paper-dim cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
@@ -899,7 +887,7 @@
     border-left: 3px solid var(--rail, var(--color-accent));
   }
   .canvas-node-remove {
-    @apply absolute -right-1.5 -top-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-card border border-line text-ink-soft text-[10px] leading-none cursor-pointer z-20 hover:bg-rust hover:text-white hover:border-rust;
+    @apply absolute -right-1.5 -top-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-card border border-line text-ink-soft text-[10px] leading-none cursor-pointer z-20 hover:bg-rust hover:text-on-rust hover:border-rust;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.1s ease;
@@ -985,7 +973,7 @@
     box-shadow: 0 0 0 4px var(--color-rust-soft);
   }
   .canvas-node-warn-badge {
-    @apply absolute -left-1.5 -top-1.5 w-4 h-4 items-center justify-center rounded-full bg-rust text-white z-20;
+    @apply absolute -left-1.5 -top-1.5 w-4 h-4 items-center justify-center rounded-full bg-rust text-on-rust z-20;
     display: none;
   }
   .canvas-node-warn .canvas-node-warn-badge {
