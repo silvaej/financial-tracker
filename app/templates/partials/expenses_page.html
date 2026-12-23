@@ -408,8 +408,6 @@
                 <span class="view-payout-template-{{ payout_template.id }}">
                   {% if payout_template.receiving_channel %}
                     {{ macros.channel_label(payout_template.receiving_channel) }}
-                  {% else %}
-                    &mdash;
                   {% endif %}
                 </span>
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
@@ -439,7 +437,7 @@
                           hx-delete="/payout-templates/{{ payout_template.id }}"
                           hx-target="#expenses-page"
                           hx-swap="outerHTML"
-                          hx-confirm="Delete this payout template?">{{ macros.icon_delete() }}</button>
+                          hx-confirm="Delete this recurring payout?">{{ macros.icon_delete() }}</button>
                 </div>
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center gap-1">
                   <button type="submit"
@@ -456,7 +454,7 @@
               </td>
             </tr>
           {% else %}
-            {{ macros.empty_row(4, 'payout templates') }}
+            {{ macros.empty_row(4, 'recurring payouts') }}
           {% endfor %}
           <tr class="tr-add-btn">
             <td colspan="4">
@@ -850,7 +848,7 @@
               </td>
             </tr>
           {% else %}
-            {{ macros.empty_row(8, 'expenses') }}
+            {{ macros.empty_row(8, 'recurring expenses') }}
           {% endfor %}
           {{ macros.nomatch_row(8, 'recurring expenses') }}
           <tr class="tr-add-btn">

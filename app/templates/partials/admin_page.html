@@ -200,7 +200,7 @@
               {% for table_name, count in orphan_counts %}
                 {% if count > 0 %}
                   <tr>
-                    <td data-label="Table">{{ table_name }}</td>
+                    <td data-label="Table">{{ "recurring payouts" if table_name == "payout_templates" else table_name }}</td>
                     <td class="num" data-label="Rows">{{ count }}</td>
                     <td data-label="Assign to">
                       <form class="flex items-center gap-1.5"

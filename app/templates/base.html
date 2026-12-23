@@ -663,7 +663,9 @@
         if (!evt.detail.question) return;
         evt.preventDefault();
         confirmMessage.textContent = evt.detail.question;
-        confirmOkBtn.textContent = "Delete";
+        // The button repeats the verb the question opens with.
+        const verb = evt.detail.question.split(" ")[0];
+        confirmOkBtn.textContent = ["Remove", "Revoke"].includes(verb) ? verb : "Delete";
         pendingConfirm = evt.detail.issueRequest;
         openModal(confirmModal);
       });

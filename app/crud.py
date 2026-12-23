@@ -615,7 +615,7 @@ def delete_channel(db: Session, channel_id: int, user_id: int) -> None:
     )
     if in_use is not None:
         raise ChannelInUseError(
-            "This channel is still used by a payout template, expense, "
+            "This channel is still used by a recurring payout, expense, "
             "one-time expense, transfer, goal contribution, goal, credit "
             "line, or asset, and can't be deleted until those are removed "
             "or reassigned."
@@ -656,8 +656,8 @@ def _require_unique_payout_day(
         stmt = stmt.where(models.PayoutTemplate.id != exclude_payout_template_id)
     if db.scalar(stmt) is not None:
         raise PayoutTemplateDuplicatePayoutDayError(
-            f"You already have a payout template on the {ordinal_label(payout_day)} -- "
-            "each payout template needs its own day."
+            f"You already have a recurring payout on the {ordinal_label(payout_day)} -- "
+            "each recurring payout needs its own day."
         )
 
 
@@ -741,7 +741,7 @@ def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -
         )
     if in_use is not None:
         raise PayoutTemplateInUseError(
-            "This payout still has recurring expenses, one-time expenses, transfers, "
+            "This recurring payout still has recurring expenses, one-time expenses, transfers, "
             "or goal funding on it, and can't be deleted until those are removed "
             "or moved."
         )
