@@ -1074,6 +1074,11 @@
                        aria-label="View receipt">{{ macros.icon_paperclip() }}</a>
                   {% endif %}
                 </span></span>
+                {# The phone card's second line, in place of the three cells it hides. #}
+                <span class="view-one-time-expense-{{ expense.id }} row-meta">
+                  {{ ordinal_label(expense.payout.payout_template.payout_day) }} payout &middot; {{ expense.channel.name }} &middot; {{ expense.date.strftime("%b %d") }}
+                  {{ macros.qr_button(expense.channel, extra_class="icon-btn hover:bg-accent/15 hover:text-accent") }}
+                </span>
                 <form id="one-time-expense-edit-form-{{ expense.id }}"
                       hx-patch="/one-time-expenses/{{ expense.id }}"
                       hx-target="#expenses-page"

@@ -384,7 +384,7 @@
     @apply basis-full gap-0.5 p-0.5 rounded-lg bg-paper-dim;
   }
   .segment {
-    @apply flex-auto h-11 px-1 rounded-md text-xs font-semibold text-ink cursor-pointer;
+    @apply inline-flex items-center justify-center flex-auto h-11 px-0.5 whitespace-nowrap rounded-md text-xs font-semibold text-ink cursor-pointer;
   }
   .segment[aria-pressed="true"],
   .segment-on {
@@ -1487,6 +1487,16 @@
     background: var(--color-card);
     border-bottom: 1px solid var(--color-line);
   }
+  /* The description hangs off the band rather than the icon: beside a long
+     title it would reach past the screen and scroll the page sideways. */
+  .page-head .info-wrap {
+    position: static;
+  }
+  .page-head .info-tip {
+    top: 3.25rem;
+    left: 16px;
+    max-width: min(260px, calc(100% - 32px));
+  }
   .page-head-brand {
     display: block;
     line-height: 2rem;
@@ -1773,6 +1783,15 @@
   .expenses-lists .section-title > span:first-child {
     font-size: 0;
   }
+  /* An open add row has its own Add button, and the bar would cover the end of
+     it (the channel presets, during setup). */
+  .expenses-lists:has(#add-expense-row:not(.hidden)) .add-bar[data-segment-panel="bills"],
+  .expenses-lists:has(#add-one-time-expense-row:not(.hidden)) .add-bar[data-segment-panel="one-time"],
+  .expenses-lists:has(#add-payout-template-row:not(.hidden)) .add-bar[data-segment-panel="payouts"],
+  .expenses-lists:has(#add-channel-row:not(.hidden)) .add-bar[data-segment-panel="channels"],
+  .expenses-lists:has(#add-category-row:not(.hidden)) .add-bar[data-segment-panel="categories"] {
+    display: none;
+  }
   /* The add bar takes over from the buttons under each list. */
   .expenses-lists .add-btn[id$="-trigger"],
   .expenses-lists span.add-btn {
@@ -1903,31 +1922,19 @@
     }
 
     &.row-once {
-      grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto;
-      column-gap: 0.25rem;
-
-      & td[data-label="Name"] {
-        grid-area: 1 / 1 / auto / span 3;
-      }
-      & td:is([data-label="Payout"], [data-label="Channel"], [data-label="Date"]) {
-        grid-row: 2;
+      & .row-meta:not(.hidden) {
+        display: block;
         font-size: 0.75rem;
         color: var(--color-ink-soft);
-        white-space: nowrap;
-      }
-      & td[data-label="Payout"] > span[class*="view-"]::after {
-        content: " payout \00b7";
-      }
-      & td[data-label="Date"] > span[class*="view-"]::before {
-        content: "\00b7  ";
+        overflow-wrap: anywhere;
       }
       & td[data-label="Amount"] {
-        grid-area: 1 / 4 / span 2;
+        grid-area: 1 / 2;
       }
       & td.led-actions {
-        grid-area: 1 / 5 / span 2;
+        grid-area: 1 / 3;
       }
-      & td[data-label="Category"] {
+      & td:is([data-label="Payout"], [data-label="Channel"], [data-label="Category"], [data-label="Date"]) {
         display: none;
       }
     }
@@ -2016,6 +2023,11 @@
     width: 1.25rem;
     height: 1.25rem;
   }
+}
+
+/* The one-time card's meta line repeats cells the table already shows. */
+.row-meta {
+  display: none;
 }
 
 /* Payout headers only exist for the phone's cards. */
