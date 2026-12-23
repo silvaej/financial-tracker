@@ -951,6 +951,24 @@
           const form = document.getElementById(button.getAttribute("form"));
           if (form) button.disabled = Array.from(form.elements).some((el) => el.validity && el.validity.valueMissing);
         });
+        // Pause and Resume replace the page, which would drop unsaved edits.
+        document.querySelectorAll("[data-needs-saved]").forEach((button) => {
+          const changed = hasUnsavedChanges(button.closest("form"));
+          button.disabled = changed;
+          document.getElementById(button.getAttribute("aria-describedby")).hidden = !changed;
+        });
+      }
+
+      function hasUnsavedChanges(form) {
+        return Array.from(form.elements).some((el) => {
+          if (el.type === "file") return el.files.length > 0;
+          if (el.tagName === "SELECT") {
+            // With no option marked selected, the first is the original.
+            const original = Array.from(el.options).findIndex((option) => option.defaultSelected);
+            return el.selectedIndex !== Math.max(0, original);
+          }
+          return el.tagName === "INPUT" && el.value !== el.defaultValue;
+        });
       }
 
       function syncFileLink(input) {
@@ -988,7 +1006,8 @@
       formatDates();
 
       // Whether this add or edit row is shown as a bottom sheet (#276).
-      const ROW_SHEET = ".expenses-lists .led tr.row-editing:not(.hidden, [data-inline])";
+      const ROW_SHEET =
+        ".expenses-lists [data-segment-panel]:not(.segment-off) .led tr.row-editing:not(.hidden, [data-inline])";
       const phoneLayout = window.matchMedia("(max-width: 767px)");
       function isRowSheet(row) {
         return phoneLayout.matches && row.matches(ROW_SHEET);
@@ -1132,6 +1151,9 @@
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
         closeAllPresetPopovers();
+        // The tile just used is gone; not the name field, which would raise a
+        // phone's keyboard.
+        row.querySelector(".preset-trigger").focus({ preventScroll: true });
         syncRowSubmits();
       }
 

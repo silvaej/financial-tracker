@@ -102,7 +102,9 @@
     // Only when out of place: moving a row drops the focus inside it.
     if (sorted.some((row, i) => row !== rows[i])) {
       const end = list.querySelector(".list-nomatch");
+      const focused = document.activeElement;
       sorted.forEach((row) => end.before(row));
+      if (focused !== document.body && list.contains(focused)) focused.focus({ preventScroll: true });
     }
     return sorted;
   }

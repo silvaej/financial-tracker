@@ -1,8 +1,8 @@
 // Phone add and edit sheets (#276). input.css shows the open table row as a
 // bottom sheet; this adds what CSS can't: closing from the backdrop or Escape,
 // focus, and keeping the sheet above the on-screen keyboard. Loaded after
-// base.html's inline script, whose ROW_SHEET, phoneLayout, closeOpenRows and
-// trapModalTab it uses.
+// base.html's inline script, whose ROW_SHEET, phoneLayout, closeOpenRows,
+// focusableIn and trapModalTab it uses.
 (function () {
   const ATTRIBUTES = ["role", "aria-modal", "aria-label", "tabindex"];
   let current = null;
@@ -52,6 +52,21 @@
     if (evt.target.closest("[data-sheet-backdrop]")) closeOpenRows();
   });
 
+  // trapModalTab only wraps from the first or last control. The sheet itself
+  // holds focus when it opens, so Tab from there needs sending in too.
+  function keepTabInside(evt) {
+    if (evt.key !== "Tab") return;
+    const focused = document.activeElement;
+    if (focused !== current && current.contains(focused)) {
+      trapModalTab(evt, current);
+      return;
+    }
+    const focusable = focusableIn(current);
+    if (!focusable.length) return;
+    evt.preventDefault();
+    focusable[evt.shiftKey ? focusable.length - 1 : 0].focus();
+  }
+
   // Capture, to see what is open before the dialogs' own handlers close it.
   document.addEventListener(
     "keydown",
@@ -61,7 +76,7 @@
       if (evt.key === "Escape") {
         if (!current.querySelector(".preset-popover:not(.hidden)")) closeOpenRows();
       } else {
-        trapModalTab(evt, current);
+        keepTabInside(evt);
       }
     },
     true,

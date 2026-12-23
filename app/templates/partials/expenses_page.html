@@ -707,10 +707,13 @@
                          value="{{ expense.name }}">
                   <button type="button"
                           class="ed-link sheet-only"
+                          data-needs-saved
+                          aria-describedby="save-first-{{ expense.id }}"
                           hx-patch="/expenses/{{ expense.id }}/active"
                           hx-vals='{"active": "{{ "false" if expense.active else "true" }}"}'
                           hx-target="#expenses-page"
                           hx-swap="outerHTML">{{ "Pause" if expense.active else "Resume" }}</button>
+                  <span class="sheet-only sheet-hint" id="save-first-{{ expense.id }}" hidden>Save your changes to {{ "pause" if expense.active else "resume" }}.</span>
                 </form>
               </td>
               <td class="led-inline led-inline-2" data-label="Channel">

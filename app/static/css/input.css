@@ -2069,13 +2069,16 @@
 @media (max-width: 767px) {
   .page:has(
     .expenses-lists
+      [data-segment-panel]:not(.segment-off)
       .led
       tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
   ) {
     overflow: hidden;
   }
   .expenses-lists:has(
-      .led tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
+      [data-segment-panel]:not(.segment-off)
+        .led
+        tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
     )
     > .row-sheet-backdrop {
     display: block;
@@ -2205,7 +2208,7 @@
     & td.num > div > input.field {
       flex: 1;
     }
-    & .sheet-only {
+    & .sheet-only:not([hidden]) {
       display: inline-flex;
     }
     & .ed-link {
@@ -2215,6 +2218,19 @@
       font-size: 0.8125rem;
       border: 1px dashed var(--color-line);
       border-radius: 6px;
+    }
+    & .ed-link:disabled {
+      opacity: 0.45;
+      cursor: default;
+      text-decoration: none;
+    }
+    & .sheet-hint {
+      order: 32;
+      flex: 1 1 100%;
+      justify-content: center;
+      margin-top: -0.5rem;
+      font-size: 0.75rem;
+      color: var(--color-ink-soft);
     }
     & .preset-trigger {
       border-style: solid;
