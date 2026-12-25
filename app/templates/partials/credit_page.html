@@ -1,4 +1,4 @@
-﻿{% import "macros.html" as macros with context %}
+{% import "macros.html" as macros with context %}
 {% set channel_options = [] %}
 {% for channel in credit_lines|map(attribute="line.channel")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
   {% set _ = channel_options.append((channel.id, channel.name)) %}
