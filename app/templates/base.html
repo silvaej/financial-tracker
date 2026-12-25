@@ -890,6 +890,16 @@
 
       document.body.addEventListener("showAlert", (evt) => showAlert(evt.detail.value));
 
+      // Picking a day only swaps the panel under the grid; on a phone, where
+      // the grid shows just dots, the outline has to say which day that is.
+      document.body.addEventListener("htmx:afterSettle", () => {
+        const detail = document.getElementById("calendar-day-detail");
+        if (!detail || !phoneLayout.matches) return;
+        document.querySelectorAll("#calendar-page .cal-day[data-date]").forEach((day) => {
+          day.classList.toggle("cal-day-selected", day.dataset.date === detail.dataset.date);
+        });
+      });
+
       // Delegated (rather than bound per-button) so this keeps working after
       // admin_page.html re-renders via htmx's outerHTML swap on every
       // mutating /admin/* route -- see CLAUDE.md's "Fragment contract" note.

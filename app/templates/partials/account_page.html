@@ -10,8 +10,8 @@
     <div class="card">
       <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
       <p class="text-xs text-ink-soft mb-4">Your name and photo.</p>
-      <div class="flex flex-col sm:flex-row items-start gap-4">
-        <div class="shrink-0 text-center">
+      <div class="flex flex-col sm:flex-row items-start gap-4 account-id">
+        <div class="shrink-0 text-center account-photo">
           {{ macros.user_avatar(current_user, size='xl') }}
           <div class="flex gap-2 mt-2 justify-center">
             <form id="avatar-form"
@@ -20,7 +20,7 @@
                   hx-swap="outerHTML"
                   hx-encoding="multipart/form-data">
               <label class="btn-secondary cursor-pointer">
-                Change
+                Change<span class="md:hidden">&nbsp;photo</span>
                 <input type="file"
                        name="avatar"
                        accept="image/png,image/jpeg,image/webp,image/gif"
@@ -52,62 +52,64 @@
         </div>
       </div>
     </div>
-    <div class="card">
-      <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
-      <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
-      <form id="profile-form"
-            method="post"
-            action="/account/profile"
-            class="flex flex-col gap-3.5"
-            autocomplete="off">
-        <input type="hidden"
-               name="csrf_token"
-               value="{{ request.session.csrf_token }}">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <div>
-            <label for="currency_code"
-                   class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5 block">Currency</label>
-            <select class="field" id="currency_code" name="currency_code">
-              {% for code, label in currency_options %}
-                <option value="{{ code }}"
-                        {{ "selected" if current_user.currency_code == code else "" }}>{{ label }}
-                </option>
-              {% endfor %}
-            </select>
+    <div class="card account-prefs">
+      <div class="account-prefs-main">
+        <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
+        <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
+        <form id="profile-form"
+              method="post"
+              action="/account/profile"
+              class="flex flex-col gap-3.5"
+              autocomplete="off">
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ request.session.csrf_token }}">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="currency_code"
+                     class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5 block">Currency</label>
+              <select class="field" id="currency_code" name="currency_code">
+                {% for code, label in currency_options %}
+                  <option value="{{ code }}"
+                          {{ "selected" if current_user.currency_code == code else "" }}>{{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label for="timezone"
+                     class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5 block">Timezone</label>
+              <select class="field" id="timezone" name="timezone">
+                <option value="">No timezone set</option>
+                {% for tz in timezone_options %}
+                  <option value="{{ tz }}"
+                          {{ "selected" if current_user.timezone == tz else "" }}>{{ tz }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
           </div>
-          <div>
-            <label for="timezone"
-                   class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5 block">Timezone</label>
-            <select class="field" id="timezone" name="timezone">
-              <option value="">No timezone set</option>
-              {% for tz in timezone_options %}
-                <option value="{{ tz }}"
-                        {{ "selected" if current_user.timezone == tz else "" }}>{{ tz }}
-                </option>
-              {% endfor %}
-            </select>
-          </div>
-        </div>
-        <label class="flex items-start gap-2.5 pt-3.5 border-t border-line cursor-not-allowed">
-          <input type="checkbox"
-                 name="notify_cash_flow_warnings"
-                 class="mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed"
-                 disabled
-                 {{ "checked" if current_user.notify_cash_flow_warnings else "" }}>
-          <span class="text-sm">
-            <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
-              Email me when a channel is projected to go negative
-              <span class="pill">Coming soon</span>
+          <label class="flex items-start gap-2.5 pt-3.5 border-t border-line cursor-not-allowed">
+            <input type="checkbox"
+                   name="notify_cash_flow_warnings"
+                   class="mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                   disabled
+                   {{ "checked" if current_user.notify_cash_flow_warnings else "" }}>
+            <span class="text-sm">
+              <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
+                Email me when a channel is projected to go negative
+                <span class="pill">Coming soon</span>
+              </span>
+              <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
+                <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
+                Not active yet — we'll turn this on once email delivery ships
+              </span>
             </span>
-            <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
-              <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
-              Not active yet — we'll turn this on once email delivery ships
-            </span>
-          </span>
-        </label>
-        <button type="submit" class="add-btn mt-1">Save profile</button>
-      </form>
-      <div class="pt-3.5 mt-3.5 border-t border-line">
+          </label>
+          <button type="submit" class="add-btn mt-1">Save profile</button>
+        </form>
+      </div>
+      <div class="pt-3.5 mt-3.5 border-t border-line account-palette">
         <p class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
         <p class="text-xs text-ink-soft mb-3">
           Choose an accent palette for the app. Saved to your account, so it follows you across devices.

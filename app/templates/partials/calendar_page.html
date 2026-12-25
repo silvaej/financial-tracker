@@ -80,6 +80,19 @@
                   hx-swap="outerHTML">
             <span class="cal-day-num">{{ cell.date.day }}</span>
             {% if cell.entry_count %}
+              {# Phones show dots; the day's detail below names them (#276). #}
+              {% set dots = [] %}
+              {% for payout in cell.payouts %}
+                {% set _ = dots.append("payout") %}
+              {% endfor %}
+              {% for bill in cell.bills %}
+                {% set _ = dots.append("overdue" if bill.overdue else "bill") %}
+              {% endfor %}
+              <span class="cal-dots phone-only">
+                {% for kind in dots[:3] %}<span class="cal-dot cal-dot-{{ kind }}" aria-hidden="true"></span>{% endfor %}
+                {% if dots|length > 3 %}<span class="cal-dot-more" aria-hidden="true">+{{ dots|length - 3 }}</span>{% endif %}
+                <span class="sr-only">, {{ dots|length }} item{{ "s" if dots|length != 1 }}</span>
+              </span>
               <span class="cal-chip-list">
                 {% for payout in cell.visible_payouts %}{{ payout_chip(payout) }}{% endfor %}
                 {% for bill in cell.visible_bills %}{{ bill_chip(bill) }}{% endfor %}

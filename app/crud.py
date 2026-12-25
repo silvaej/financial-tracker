@@ -1559,13 +1559,13 @@ def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, li
     )
 
 
-def overview_warnings(db: Session, user_id: int) -> list[dict]:
+def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int]:
     """Cash flow warnings per board of one month: the current one, else the
     latest earlier month that has boards, else the earliest later one. Never
-    creates boards."""
+    creates boards. Also returns how many boards that month has."""
     ledger = _board_ledger(db, user_id)
     if not ledger.payouts:
-        return []
+        return [], 0
     today = date.today()
     months = sorted({(p.date.year, p.date.month) for p in ledger.payouts})
     earlier = [m for m in months if m <= (today.year, today.month)]
@@ -1574,9 +1574,8 @@ def overview_warnings(db: Session, user_id: int) -> list[dict]:
     goals = list_goals(db, user_id)
     payout_template_count = len(list_payout_templates(db, user_id))
     entries = []
-    for payout in ledger.payouts:
-        if (payout.date.year, payout.date.month) != month:
-            continue
+    boards = [p for p in ledger.payouts if (p.date.year, p.date.month) == month]
+    for payout in boards:
         warnings = _cashflow_warnings_from_balances(
             ledger.balances.get(payout.id, []),
             goals,
@@ -1585,7 +1584,43 @@ def overview_warnings(db: Session, user_id: int) -> list[dict]:
         )
         if warnings["unfunded_channels"] or warnings["underfunded_goals"]:
             entries.append({"payout_template": payout.payout_template, "warnings": warnings})
-    return entries
+    return entries, len(boards)
+
+
+def phone_warnings(entries: list[dict], board_count: int) -> list[dict]:
+    """Overview's warnings for a phone (#276): for channels, then goals, one
+    block for what is wrong on every payout of the month and one for the rest,
+    with the days it happens on."""
+    blocks = []
+    for kind, red, noun, one, many in (
+        ("unfunded_channels", True, "accounts", "goes negative", "go negative"),
+        ("underfunded_goals", False, "goals", "isn't fully funded", "aren't fully funded"),
+    ):
+        days: dict[str, list[str]] = {}
+        for entry in entries:
+            day = ordinal_label(entry["payout_template"].payout_day)
+            for name in entry["warnings"][kind]:
+                found = days.setdefault(name, [])
+                if day not in found:
+                    found.append(day)
+        # With a single payout there is no "every", just its day.
+        always = [name for name, found in days.items() if len(found) == board_count > 1]
+        for every, names in ((True, always), (False, [n for n in days if n not in always])):
+            if not names:
+                continue
+            single = len(names) == 1
+            # Days they all share go in the heading, not after each name.
+            shared = not every and all(days[name] == days[names[0]] for name in names)
+            subject = names[0] if single else f"{len(names)} {noun}"
+            title = f"{subject} {one if single else many}"
+            if every or shared:
+                when = "every payout" if every else f"the {' and '.join(days[names[0]])}"
+                title += f" on {when}"
+                detail = "" if single else ", ".join(names)
+            else:
+                detail = ", ".join(f"{name} ({', '.join(days[name])})" for name in names)
+            blocks.append({"red": red, "title": title, "detail": detail})
+    return blocks
 
 
 # --- Assets ---------------------------------------------------------------
@@ -1942,6 +1977,7 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
 
 
 def overview_page_data(db: Session, user_id: int) -> dict:
+    warnings, board_count = overview_warnings(db, user_id)
     assets = list_assets(db, user_id)
     credit_lines = list_credit_lines(db, user_id)
     total_assets = sum(float(a.amount) for a in assets)
@@ -1973,7 +2009,8 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "next_payout_template": payout_template,
         "upcoming_expenses": upcoming_expenses,
         "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
-        "payout_template_warnings": overview_warnings(db, user_id),
+        "payout_template_warnings": warnings,
+        "phone_warnings": phone_warnings(warnings, board_count),
         "expense_breakdown": expense_category_breakdown(db, user_id),
     }
 
