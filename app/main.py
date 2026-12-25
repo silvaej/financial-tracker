@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import models
+from app import crud, models
 from app.auth import SESSION_COOKIE_MAX_AGE_SECONDS, NotAuthenticated, get_current_user
 from app.config import settings
 from app.csrf import csrf_protect
@@ -171,6 +171,11 @@ def schema_validation_error_handler(request: Request, exc: ValidationError) -> R
     # strings) -- assigning an array there would render as "[object Object]".
     message = "; ".join(f"{err['loc'][-1]}: {err['msg']}" for err in exc.errors())
     return JSONResponse(status_code=422, content=jsonable_encoder({"detail": message}))
+
+
+@app.exception_handler(crud.AmountTooLargeError)
+def amount_too_large_handler(request: Request, exc: crud.AmountTooLargeError) -> Response:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 app.include_router(auth.router)
