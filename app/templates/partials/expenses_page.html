@@ -50,7 +50,7 @@
   {% if onboarding_step %}
     {# On phones the banner is the step's header and the open row below it the
        form; input.css hides the rest of the page. #}
-    <div class="onboard-banner">
+    <div class="onboard-banner" data-step="{{ onboarding_step }}">
       <div class="onboard-brand phone-only">{{ macros.brand_wordmark("lg") }}</div>
       <div class="onboard-progress">
         <div class="onboard-progress-seg{{ ' done' if onboarding_step >= 1 else '' }}"></div>

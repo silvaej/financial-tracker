@@ -3377,8 +3377,10 @@
     height: 100dvh;
   }
   #page-content.page:has(.onboard-banner) {
-    padding: 0 20px calc(140px + env(safe-area-inset-bottom));
-    scroll-padding: 1rem 0 calc(140px + env(safe-area-inset-bottom));
+    /* The footer rides up on an on-screen keyboard (--keyboard), so the room
+       under the fields has to grow with it. */
+    padding: 0 20px calc(140px + var(--keyboard, 0px) + env(safe-area-inset-bottom));
+    scroll-padding: 1rem 0 calc(140px + var(--keyboard, 0px) + env(safe-area-inset-bottom));
     background: var(--color-card);
   }
 
@@ -3584,7 +3586,9 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.5rem;
-        position: static;
+        /* placePresetPopover's inline styles, left from a wider window, would
+           otherwise win. */
+        position: static !important;
         width: 100%;
         max-height: none !important;
         padding: 0;

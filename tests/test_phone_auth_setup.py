@@ -83,3 +83,11 @@ def test_setup_steps_post_to_the_usual_routes(client: TestClient) -> None:
 
     assert "onboard-title" not in done
     assert 'data-sheet-text="Add bill"' not in done
+
+
+def test_setup_steps_are_numbered_so_a_new_one_opens_at_the_top(client: TestClient) -> None:
+    _start_setup()
+
+    assert 'data-step="1"' in client.get("/expenses").text
+    second = client.post("/channels", data={"name": "Bank", "color": "#123456"}).text
+    assert 'data-step="2"' in second
