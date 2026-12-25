@@ -17,14 +17,26 @@
   </head>
   <body class="font-sans text-ink bg-paper">
     {% import "macros.html" as macros %}
-    <div class="min-h-dvh flex justify-center p-4 sm:p-10">
-      <div class="max-w-2xl w-full flex flex-col gap-6 py-6">
+    <div class="terms-page min-h-dvh flex justify-center p-4 sm:p-10">
+      <div class="terms-column max-w-2xl w-full flex flex-col gap-6 py-6">
         {{ macros.brand_wordmark("lg") }}
-        <div>
+        <header class="terms-head">
+          <a class="terms-back md:hidden text-accent font-semibold" href="/signup">
+            <svg aria-hidden="true"
+                 width="18"
+                 height="18"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+            Back to sign up
+          </a>
           <div class="page-title">Terms of Service</div>
           <div class="page-sub">Last updated August 2026</div>
-        </div>
-        <div class="card flex flex-col gap-4 text-sm text-ink-soft leading-relaxed">
+        </header>
+        <div class="terms-body card flex flex-col gap-4 text-sm text-ink-soft leading-relaxed">
           <p>
             This is placeholder Terms of Service copy for Vantage, a personal budgeting tool.
             It is not legal advice and should be reviewed by a lawyer before this app has any
@@ -82,7 +94,7 @@
             </p>
           </div>
         </div>
-        <div class="auth-footer-line">
+        <div class="auth-footer-line max-md:hidden">
           <a class="text-accent font-semibold" href="/signup">Back to sign up</a>
         </div>
       </div>

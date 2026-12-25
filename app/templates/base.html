@@ -1165,11 +1165,26 @@
         row.querySelector('[name="color"]').value = color;
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
+        clearPickedPreset(itemEl);
+        itemEl.setAttribute("aria-pressed", "true");
         closeAllPresetPopovers();
         // The tile just used is gone; not the name field, which would raise a
         // phone's keyboard.
         row.querySelector(".preset-trigger").focus({ preventScroll: true });
         syncRowSubmits();
+      }
+
+      function clearPickedPreset(el) {
+        el.closest("tr").querySelectorAll(".preset-tile[aria-pressed]").forEach((tile) => {
+          tile.removeAttribute("aria-pressed");
+        });
+      }
+
+      // Setup's preset grid on phones (#276).
+      function toggleAllPresets(button) {
+        const all = button.closest(".preset-popover-wrap").classList.toggle("presets-all");
+        button.setAttribute("aria-expanded", all);
+        button.textContent = all ? "Show fewer" : button.dataset.more;
       }
 
       function prefillTransferAmount(selectEl) {
