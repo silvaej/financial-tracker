@@ -2624,6 +2624,541 @@
   }
 }
 
+/* Overview, Calendar, Account and Admin on a phone (#276). */
+.pie-total,
+.legend-bar,
+.row-upcoming .row-meta,
+.row-key .row-meta {
+  display: none;
+}
+@media (max-width: 767px) {
+  /* One card for the three totals: net worth, then assets and liabilities. */
+  .worth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.875rem 1rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+
+    & .card {
+      min-width: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .card-label {
+      margin-bottom: 0.25rem;
+    }
+    & .card-value {
+      /* Shrinks on narrow phones so a ten-figure total stays on one line. */
+      font-size: min(0.875rem, 3.7vw);
+      font-weight: 500;
+    }
+    & .worth-net {
+      order: -1;
+      grid-column: 1 / -1;
+      margin-bottom: 0.625rem;
+      padding-bottom: 0.625rem;
+      border-bottom: 1px solid var(--color-line);
+      border-radius: 0;
+    }
+    & .worth-net .card-value {
+      font-size: min(1.75rem, 7.8vw);
+      font-weight: 600;
+      line-height: 2.25rem;
+    }
+    & .skel-bar {
+      height: 1.25rem;
+    }
+    & .worth-net .skel-bar {
+      height: 2.25rem;
+    }
+  }
+  a.cf-warn {
+    min-height: 2.75rem;
+  }
+  .cf-chevron {
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--color-ink);
+  }
+
+  /* Upcoming: badge, name over "channel, due day", amount. */
+  .led tbody tr.row-card.row-upcoming:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.625rem;
+
+    & td[data-label="Channel"] {
+      grid-area: 1 / 1;
+      font-size: 0;
+    }
+    & td[data-label="Channel"] .badge {
+      width: 1.75rem;
+      height: 1.75rem;
+      font-size: 0.625rem;
+    }
+    & td[data-label="Channel"] span:not(.badge) {
+      display: none;
+    }
+    & td[data-label="Expense"] {
+      grid-area: 1 / 2;
+      overflow-wrap: anywhere;
+    }
+    & td[data-label="Due"] {
+      display: none;
+    }
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+    }
+  }
+  .row-upcoming .row-meta,
+  .row-key .row-meta {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-ink-soft);
+    overflow-wrap: anywhere;
+  }
+  .led tbody tr.row-card:is(.row-upcoming):not(.list-row-hidden) ~ tr.row-card {
+    border-top: 1px solid var(--color-line);
+  }
+  [data-skel-route="/"] .row-upcoming td[data-label="Channel"] .skel-bar {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 999px;
+  }
+  [data-skel-route="/"] .row-upcoming td[data-label="Amount"] .skel-bar {
+    width: 4.5rem;
+  }
+  /* The "nothing due" row is part of the card, not a card of its own. */
+  :is(#overview-page, [data-skel-route="/"]) .led tbody tr:not(.row-card) {
+    display: block;
+    margin: 0;
+    padding: 0.5rem 0;
+    background: none;
+    border: 0;
+  }
+  :is(#overview-page, [data-skel-route="/"]) .led tfoot td {
+    padding-inline: 0;
+  }
+
+  /* The breakdown is bars rather than a pie. */
+  .pie-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    margin: -0.5rem 0 0.75rem;
+    color: var(--color-ink-soft);
+  }
+  .pie-total > span:last-child {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .pie-row > .pie-chart {
+    display: none;
+  }
+  .pie-row > .legend {
+    min-width: 0;
+    gap: 0.75rem;
+  }
+  .legend-row {
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .legend-row > .swatch {
+    display: none;
+  }
+  .legend-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .legend-pct {
+    order: 1;
+    width: auto;
+  }
+  .legend-bar {
+    display: block;
+    order: 2;
+    flex: 0 0 100%;
+    height: 0.375rem;
+    margin: 0.375rem 0;
+  }
+  .legend-amount {
+    order: 3;
+    font-size: 0.6875rem;
+    color: var(--color-ink-soft);
+  }
+
+  /* Goals and Credit: a list in the section's card, not cards inside it. */
+  :is(#overview-page, [data-skel-route="/"]) {
+    & .item-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.875rem;
+    }
+    & .item-card {
+      padding: 0;
+      background: none;
+      border: 0;
+      overflow-wrap: anywhere;
+    }
+    & .item-card-head {
+      margin-bottom: 0.375rem;
+    }
+    & .item-card-title {
+      flex: 1;
+      min-width: 0;
+      font-weight: 400;
+    }
+    /* A long name wraps; the percentage beside it doesn't. */
+    & .item-card-head > :last-child {
+      flex: none;
+      white-space: nowrap;
+    }
+    & .item-card .font-mono {
+      flex-wrap: wrap;
+      column-gap: 0.5rem;
+    }
+  }
+
+  /* Calendar: dots in a short grid, and the picked day listed under it. */
+  :is(#calendar-page, [data-skel-route="/calendar"]) {
+    & .month-nav {
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .month-nav .icon-btn {
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      border: 1px solid var(--color-line);
+      background: var(--color-card);
+    }
+    /* One line each for the month and the legend at 320px. */
+    & .month-nav-controls {
+      gap: 0.125rem;
+    }
+    & .month-nav-label {
+      min-width: 0;
+    }
+    & .cal-legend {
+      gap: 0.25rem 0.625rem;
+    }
+    & .cal-grid {
+      margin-bottom: 0.75rem;
+    }
+    & .cal-day,
+    & .skel-cal-day {
+      height: 3.25rem;
+    }
+    & .skel-cal-day {
+      padding: 0.375rem;
+    }
+    & .cal-day-select {
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.25rem 0.125rem;
+    }
+    & .cal-day-num {
+      font-size: 0.75rem;
+    }
+    & .cal-chip-list,
+    & .cal-more {
+      display: none;
+    }
+    & .cal-dots {
+      display: flex;
+      align-items: center;
+      gap: 0.125rem;
+      height: 0.625rem;
+    }
+    & .cal-dot {
+      width: 0.375rem;
+      height: 0.375rem;
+      border-radius: 999px;
+      background: var(--color-rust);
+    }
+    & .cal-dot-payout {
+      background: var(--color-accent);
+    }
+    & .cal-dot-overdue {
+      background: transparent;
+      outline: 1px dashed var(--color-rust);
+    }
+    & .cal-dot-more {
+      font-size: 0.5625rem;
+      font-weight: 700;
+      line-height: 0.625rem;
+      color: var(--color-ink-soft);
+    }
+    & .cal-detail-row {
+      flex-wrap: wrap;
+      min-height: 3rem;
+    }
+    & .cal-detail-left {
+      flex: 1 1 10rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    & .cal-detail-left > span:last-child {
+      min-width: 0;
+    }
+    & .cal-detail-amt {
+      margin-left: auto;
+    }
+  }
+
+  /* Account: one column, the palette on a card of its own. */
+  :is(#account-page, [data-skel-route="/account"]) {
+    & .account-fill {
+      gap: 0.75rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .account-id {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.75rem;
+    }
+    & .account-photo {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    & .account-photo > :is(.badge, .badge-xl) {
+      width: 3.5rem;
+      height: 3.5rem;
+      font-size: 1.125rem;
+    }
+    & .account-photo > div {
+      margin-top: 0;
+    }
+    & .account-prefs {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .account-prefs > div {
+      margin: 0;
+      padding: 0.875rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+    }
+    & .account-prefs .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .field {
+      height: 2.75rem;
+      font-size: 16px; /* Smaller makes iOS zoom in on focus. */
+    }
+    & .skel-bar.h-8 {
+      height: 2.75rem;
+    }
+    & .palette-grid > .skel-bar {
+      height: 4.5rem;
+    }
+    & .account-prefs .pill {
+      flex: none;
+      white-space: nowrap;
+    }
+    & :is(input[type="checkbox"], .account-prefs .items-start > .skel-bar) {
+      flex: none;
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+    & :is(.account-photo .btn-secondary, .card > .add-btn, form .add-btn, .account-prefs-main > div > .add-btn) {
+      justify-content: center;
+      min-height: 2.75rem;
+      font-size: 0.875rem;
+    }
+    & :is(.card > .add-btn, form .add-btn, .account-prefs-main > div > .add-btn) {
+      width: 100%;
+    }
+    & .palette-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+    & .palette-swatch {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* Admin: two by two totals, then one list at a time as cards. */
+  :is(#admin-page, [data-skel-route="/admin"]) {
+    & .admin-stats {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    & .admin-stats .card {
+      min-width: 0;
+    }
+    & .segments {
+      margin-bottom: 0.75rem;
+    }
+    & .admin-lower {
+      display: block;
+    }
+    & .section {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    /* The segment already names the list; the count pill stays. */
+    & .section-title {
+      font-size: 0;
+    }
+    & .admin-key-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.75rem 0.5rem;
+      margin-bottom: 0.75rem;
+      padding: 0.875rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+
+      & > div {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      & .field,
+      & .skel-bar {
+        width: 100%;
+        height: 2.75rem;
+      }
+      & .field {
+        font-size: 16px;
+        text-align: left;
+      }
+      & > .add-btn {
+        grid-column: 1 / -1;
+        justify-content: center;
+        height: 2.75rem;
+        font-size: 0.875rem;
+      }
+    }
+    /* "No rows" messages sit on a card too. */
+    & [data-segment-panel] > div:not(.section-title, .table-wrap) {
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+    }
+    & .led tbody tr:not(.row-card) {
+      overflow-wrap: anywhere;
+    }
+    & .led tbody tr.row-card {
+      margin-bottom: 0.5rem;
+      padding: 0.625rem 0.25rem 0.625rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+      overflow-wrap: anywhere;
+    }
+    & .led tbody tr.row-user {
+      grid-template-columns: 1.3fr 1fr 1fr 1fr;
+      align-content: start;
+      gap: 0.5rem 0.25rem;
+
+      & td {
+        font-size: 0.75rem;
+      }
+      /* Sized so "Providers" fits its column at 320px. */
+      & td[data-label]::before {
+        content: attr(data-label);
+        font-size: min(0.625rem, 2.7vw);
+        letter-spacing: 0;
+      }
+      & td[data-label="Email"] {
+        grid-area: 1 / 1 / auto / span 3;
+        align-self: center;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      & td[data-label="Email"] > div {
+        font-weight: 400;
+      }
+      & td[data-label="Email"]::before {
+        content: none;
+      }
+      & td.led-actions {
+        grid-area: 1 / 4;
+        justify-content: flex-end;
+        min-height: 2.75rem;
+      }
+      & td:is([data-label="Signed up"]) {
+        grid-area: 2 / 1;
+      }
+      & td:is([data-label="Providers"]) {
+        grid-area: 2 / 2;
+      }
+      & td:is([data-label="Channels"]) {
+        grid-area: 2 / 3;
+      }
+      & td:is([data-label="Expenses"]) {
+        grid-area: 2 / 4;
+      }
+    }
+    & .led tbody tr.row-key {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+
+      & td:is([data-label="Uses"], [data-label="Expires"]) {
+        display: none;
+      }
+      & td[data-label="Key"] {
+        grid-area: 1 / 1;
+        font-size: 0.8125rem;
+      }
+      & td[data-label="Status"] {
+        grid-area: 1 / 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3;
+        justify-content: flex-end;
+      }
+    }
+    & .led td[data-label="Assign to"] form {
+      flex-wrap: wrap;
+    }
+    & .led td[data-label="Assign to"] .field {
+      flex: 1 1 10rem;
+      width: auto;
+      height: 2.75rem;
+      font-size: 16px;
+    }
+    & .led td[data-label="Assign to"] .btn-secondary {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/* Likewise an upcoming bill's name, so its amount drops underneath. */
+@media (max-width: 359px) {
+  .led tbody tr.row-card.row-upcoming:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    & td[data-label="Amount"] {
+      grid-area: 2 / 2;
+    }
+  }
+}
+
 /* A long amount would squeeze an asset's name to a few letters a line. */
 @media (max-width: 359px) {
   .led tbody tr.row-card.row-asset:not(:has(.led-actions > .hidden[class*="view-"])) {

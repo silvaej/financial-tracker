@@ -78,6 +78,10 @@
                   {{ bar("h-1.5 w-full rounded-full") }}
                 {% else %}
                   {{ bar("inline-block h-3 w-3/4 max-w-32") }}
+                  {# The second line a phone's card has under the first cell. #}
+                  {% if loop.first and row_class in ("row-upcoming", "row-key") %}
+                    <span class="row-meta">{{ bar("inline-block align-middle h-2.5 w-24") }}</span>
+                  {% endif %}
                 {% endif %}
               </td>
             {% endfor %}
@@ -241,9 +245,9 @@
 {# djlint:on #}
 <div class="skel-route" data-skel-route="/">
   {{ head("overview") }}
-  <div class="flex flex-wrap gap-4 mb-5">
+  <div class="flex flex-wrap gap-4 mb-5 worth">
     {% for label in ["Total assets", "Total liabilities", "Net worth"] %}
-      {{ stat_card(label, "flex-1 min-w-[10rem]") }}
+      {{ stat_card(label, "flex-1 min-w-[10rem]" ~ (" worth-net" if loop.last else "") ) }}
     {% endfor %}
   </div>
   <div class="section">
@@ -251,16 +255,25 @@
       <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
       {{ bar("h-4 w-14 rounded-full") }}
     </div>
-    {{ table(upcoming_columns) }}
+    {{ table(upcoming_columns, row_class="row-upcoming") }}
   </div>
   <div class="section">
     <div class="section-title">
       Expense breakdown<span class="pill">by category</span>
     </div>
+    <div class="pie-total phone-only">
+      <span>Monthly</span>
+      {{ bar("h-3 w-20") }}
+    </div>
     <div class="pie-row">
       <div class="skel-bar pie-chart rounded-full"></div>
       <div class="legend">
-        {% for _ in range(4) %}<div class="legend-row">{{ bar("h-3 w-full") }}</div>{% endfor %}
+        {% for _ in range(4) %}
+          <div class="legend-row">
+            {{ bar("h-3 w-full") }}
+            {{ bar("legend-bar h-1.5 w-full rounded-full") }}
+          </div>
+        {% endfor %}
       </div>
     </div>
   </div>
@@ -344,16 +357,10 @@
       <div class="section-title">
         <span>{{ bar("inline-block align-middle h-4 w-10 mr-1") }}cash flow</span>
       </div>
-      <div class="toolbox">
-        {% for _ in range(4) %}
-          {{ bar("h-7 w-24 rounded-full") }}
-        {% endfor %}
-      </div>
+      <div class="toolbox">{% for _ in range(4) %}{{ bar("h-7 w-24 rounded-full") }}{% endfor %}</div>
       <div class="skel-canvas">
         <div class="flex flex-wrap content-start gap-4 p-6">
-          {% for _ in range(3) %}
-            {{ bar("h-20 w-40 rounded-lg") }}
-          {% endfor %}
+          {% for _ in range(3) %}{{ bar("h-20 w-40 rounded-lg") }}{% endfor %}
         </div>
         <span class="canvas-recenter-btn">
           <svg viewBox="0 0 20 20"
@@ -458,10 +465,10 @@
     <div class="card">
       <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
       <p class="text-xs text-ink-soft mb-4">Your name and photo.</p>
-      <div class="flex flex-col sm:flex-row items-start gap-4">
-        <div class="shrink-0 flex flex-col items-center gap-2">
+      <div class="flex flex-col sm:flex-row items-start gap-4 account-id">
+        <div class="shrink-0 flex flex-col items-center gap-2 account-photo">
           {{ bar("badge-xl rounded-full") }}
-          <span class="btn-secondary">Change</span>
+          <span class="btn-secondary">Change<span class="md:hidden">&nbsp;photo</span></span>
         </div>
         <div class="flex-1 min-w-0 w-full">
           {{ field_label("Display name") }}
@@ -469,34 +476,36 @@
         </div>
       </div>
     </div>
-    <div class="card">
-      <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
-      <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
-      <div class="flex flex-col gap-3.5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          {% for label in ["Currency", "Timezone"] %}
-            <div>
-              {{ field_label(label) }}
-              {{ bar("h-8 w-full") }}
-            </div>
-          {% endfor %}
-        </div>
-        <div class="flex items-start gap-2.5 pt-3.5 border-t border-line">
-          {{ bar("h-3.5 w-3.5 mt-0.5 shrink-0") }}
-          <span class="text-sm">
-            <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
-              Email me when a channel is projected to go negative
-              <span class="pill">Coming soon</span>
+    <div class="card account-prefs">
+      <div class="account-prefs-main">
+        <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
+        <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
+        <div class="flex flex-col gap-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {% for label in ["Currency", "Timezone"] %}
+              <div>
+                {{ field_label(label) }}
+                {{ bar("h-8 w-full") }}
+              </div>
+            {% endfor %}
+          </div>
+          <div class="flex items-start gap-2.5 pt-3.5 border-t border-line">
+            {{ bar("h-3.5 w-3.5 mt-0.5 shrink-0") }}
+            <span class="text-sm">
+              <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
+                Email me when a channel is projected to go negative
+                <span class="pill">Coming soon</span>
+              </span>
+              <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
+                <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
+                Not active yet — we'll turn this on once email delivery ships
+              </span>
             </span>
-            <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
-              <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
-              Not active yet — we'll turn this on once email delivery ships
-            </span>
-          </span>
+          </div>
+          <span class="add-btn justify-center mt-1">Save profile</span>
         </div>
-        <span class="add-btn justify-center mt-1">Save profile</span>
       </div>
-      <div class="pt-3.5 mt-3.5 border-t border-line">
+      <div class="pt-3.5 mt-3.5 border-t border-line account-palette">
         <p class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
         <p class="text-xs text-ink-soft mb-3">
           Choose an accent palette for the app. Saved to your account, so it follows you across devices.
@@ -516,19 +525,22 @@
 {% if is_admin %}
   <div class="skel-route" data-skel-route="/admin">
     {{ head("admin") }}
-    <div class="flex flex-wrap gap-4 mb-5">
+    <div class="flex flex-wrap gap-4 mb-5 admin-stats">
       {% for label in ["Total users", "Signups this week", "Active signup keys", "Orphaned rows"] %}
         {{ stat_card(label, "flex-1 min-w-[10rem]") }}
       {% endfor %}
     </div>
-    <div class="section">
-      {{ section_title("Users") }}
-      {{ table(users_columns) }}
+    <div class="segments">
+      {% for text in ["Users", "Signup keys", "Orphaned data"] %}<span class="segment{{ ' segment-on' if loop.first }}">{{ text }}</span>{% endfor %}
     </div>
-    <div class="flex flex-wrap gap-5">
-      <div class="section flex-1 min-w-[20rem]">
+    <div class="section section-cards">
+      {{ section_title("Users") }}
+      {{ table(users_columns, row_class="row-user") }}
+    </div>
+    <div class="flex flex-wrap gap-5 admin-lower">
+      <div class="section section-cards flex-1 min-w-[20rem] max-md:hidden">
         {{ section_title("Signup keys") }}
-        <div class="flex items-end gap-2 mb-4 flex-wrap">
+        <div class="flex items-end gap-2 mb-4 flex-wrap admin-key-form">
           <div>
             {{ field_label("Max uses") }}
             {{ bar("h-8 w-20") }}
@@ -539,9 +551,9 @@
           </div>
           <span class="add-btn mt-0">Create key</span>
         </div>
-        {{ table(signup_keys_columns) }}
+        {{ table(signup_keys_columns, row_class="row-key") }}
       </div>
-      <div class="section flex-1 min-w-[20rem]">
+      <div class="section section-cards flex-1 min-w-[20rem] max-md:hidden">
         {{ section_title("Orphaned data") }}
         {% for _ in range(3) %}{{ bar("h-3 w-full mb-3") }}{% endfor %}
       </div>

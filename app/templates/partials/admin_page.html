@@ -3,7 +3,7 @@
   <div class="page-head">
     <div>{{ macros.page_title("admin") }}</div>
   </div>
-  <div class="flex flex-wrap gap-4 mb-5">
+  <div class="flex flex-wrap gap-4 mb-5 admin-stats">
     <div class="card flex-1 min-w-[10rem]">
       <div class="card-label">Total users</div>
       <div class="card-value">{{ stats.total_users }}</div>
@@ -21,7 +21,11 @@
       <div class="card-value {{ 'card-value-neg' if stats.orphan_total else '' }}">{{ stats.orphan_total }}</div>
     </div>
   </div>
-  <div class="section">
+  {% set admin_segments = [('users', 'Users'), ('keys', 'Signup keys'), ('orphans', 'Orphaned data')] %}
+  {{ macros.segmented_control("admin", admin_segments) }}
+  <div class="section section-cards"
+       data-segment-group="admin"
+       data-segment-panel="users">
     <div class="section-title">Users<span class="pill">{{ users|length }} total</span></div>
     <div class="table-wrap">
       <table class="led">
@@ -46,7 +50,7 @@
         <tbody>
           {% for row in users %}
             {% set user = row.user %}
-            <tr>
+            <tr class="row-card row-user">
               <td data-label="Email">
                 {{ user.display_name or row.masked_email }}
                 {% if user.display_name %}<div class="text-[11px] text-ink-soft">{{ row.masked_email }}</div>{% endif %}
@@ -85,11 +89,13 @@
       </table>
     </div>
   </div>
-  <div class="flex flex-wrap gap-5">
-    <div class="section flex-1 min-w-[20rem]">
+  <div class="flex flex-wrap gap-5 admin-lower">
+    <div class="section section-cards flex-1 min-w-[20rem]"
+         data-segment-group="admin"
+         data-segment-panel="keys">
       <div class="section-title">Signup keys<span class="pill">{{ signup_keys|length }} total</span></div>
       <form id="add-signup-key-form"
-            class="flex items-end gap-2 mb-4 flex-wrap"
+            class="flex items-end gap-2 mb-4 flex-wrap admin-key-form"
             autocomplete="off"
             hx-post="/admin/signup-keys"
             hx-target="#admin-page"
@@ -137,8 +143,12 @@
           </thead>
           <tbody>
             {% for key, status in signup_keys %}
-              <tr>
-                <td class="font-mono text-[12px]" data-label="Key">{{ key.key }}</td>
+              <tr class="row-card row-key">
+                <td class="font-mono text-[12px]" data-label="Key">
+                  {{ key.key }}
+                  <span class="row-meta">{{ key.use_count }}/{{ key.max_uses }} uses &middot;
+                  {{ "expires " ~ key.expires_at.strftime("%Y-%m-%d") if key.expires_at else "never expires" }}</span>
+                </td>
                 <td class="num" data-label="Uses">{{ key.use_count }}/{{ key.max_uses }}</td>
                 <td data-label="Expires">{{ key.expires_at.strftime("%Y-%m-%d") if key.expires_at else 'Never' }}</td>
                 <td data-label="Status">
@@ -177,7 +187,9 @@
         </table>
       </div>
     </div>
-    <div class="section flex-1 min-w-[20rem]">
+    <div class="section section-cards flex-1 min-w-[20rem]"
+         data-segment-group="admin"
+         data-segment-panel="orphans">
       <div class="section-title">Orphaned data<span class="pill">{{ stats.orphan_total }} total</span></div>
       {% if stats.orphan_total == 0 %}
         {{ macros.empty_state("orphaned rows") }}

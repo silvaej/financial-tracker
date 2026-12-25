@@ -1,5 +1,7 @@
 {% import "macros.html" as macros with context %}
-<div id="calendar-day-detail" class="section">
+<div id="calendar-day-detail"
+     class="section"
+     data-date="{{ selected.date.isoformat() }}">
   <div class="section-title">{{ selected.label }}</div>
   {% if not selected.bills and not selected.payouts %}
     {{ macros.empty_state("bills or payouts for this day") }}

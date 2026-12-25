@@ -1015,6 +1015,19 @@
         return phoneLayout.matches && row.matches(ROW_SHEET);
       }
 
+      // Picking a day only swaps the panel under the grid; on a phone, where
+      // the grid shows just dots, the outline has to say which day that is.
+      // Also on narrowing, for a day picked while the window was wide.
+      function outlinePickedDay() {
+        const detail = document.getElementById("calendar-day-detail");
+        if (!detail || !phoneLayout.matches) return;
+        document.querySelectorAll("#calendar-page .cal-day[data-date]").forEach((day) => {
+          day.classList.toggle("cal-day-selected", day.dataset.date === detail.dataset.date);
+        });
+      }
+      document.body.addEventListener("htmx:afterSettle", outlinePickedDay);
+      phoneLayout.addEventListener("change", outlinePickedDay);
+
       function toggleEditMode(id) {
         // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);
