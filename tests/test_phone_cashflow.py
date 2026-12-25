@@ -74,59 +74,93 @@ def _placed(board: int) -> tuple[dict[int, tuple[float, float]], set[int]]:
         )
 
 
-def _desktop_save(client: TestClient, board: int) -> None:
-    """Saves the board untouched, sending what static/js/cashflow.js would
-    build from the rendered canvas: only edges it drew, between nodes on it."""
+def _canvas(client: TestClient, board: int) -> str:
     page = client.get("/cashflow", headers=FRAGMENT).text
     canvas = page.split(f'<div class="canvas" data-payout-id="{board}">', 1)[1]
-    canvas = canvas.split('class="canvas-save-bar"', 1)[0]
-    nodes: dict[str, bool] = {}
+    return canvas.split('class="canvas-save-bar"', 1)[0]
+
+
+def _nodes(canvas: str) -> dict[str, tuple[float, float, bool]]:
+    """Each drawn node's x, y and whether it is auto-attached to a channel."""
+    nodes: dict[str, tuple[float, float, bool]] = {}
     for tag in re.findall(r'<div class="canvas-node [^>]*>', canvas):
         node = re.search(r'data-node-id="([\w-]+)"', tag)
-        assert node is not None
-        nodes[node[1]] = "data-auto-attached" in tag
+        x = re.search(r'data-x="([\d.]+)"', tag)
+        y = re.search(r'data-y="([\d.]+)"', tag)
+        assert node and x and y
+        assert node[1] not in nodes, f"{node[1]} drawn twice"
+        nodes[node[1]] = (float(x[1]), float(y[1]), "data-auto-attached" in tag)
+    return nodes
 
-    with TestingSessionLocal() as db:
-        amounts = {
-            f"transfer-{t.id}": float(t.amount)
-            for t in crud.list_transfers(db, board, TEST_USER_ID)
-        }
-        amounts |= {
-            f"goal-contribution-{c.id}": float(c.amount)
-            for c in crud.list_goal_contributions(db, board, TEST_USER_ID)
-        }
 
+def _desktop_save(client: TestClient, board: int) -> None:
+    """Loads the board and saves it untouched, sending what buildCanvasPayload
+    in static/js/cashflow.js would: a placement per node that isn't derived,
+    and a row per drawn edge, with the amount in that edge's label."""
+    canvas = _canvas(client, board)
+    nodes = _nodes(canvas)
+    amounts = dict(
+        re.findall(
+            r'<div class="canvas-edge-label"\s+data-edge-id="([\w-]+)".*?value="([\d.]+)"',
+            canvas,
+            re.S,
+        )
+    )
     payload: dict[str, list[dict[str, float]]] = {
         "channel_placements": [],
         "goal_placements": [],
         "transfers": [],
         "goal_contributions": [],
     }
-    for node_id, auto_attached in nodes.items():
+    for node_id, (x, y, auto_attached) in nodes.items():
         kind, number = node_id.split("-")
         if kind != "expense" and not auto_attached:
-            payload[f"{kind}_placements"].append({f"{kind}_id": int(number), "x": 0, "y": 0})
+            payload[f"{kind}_placements"].append({f"{kind}_id": int(number), "x": x, "y": y})
     edges = re.findall(r'data-edge-id="([\w-]+)" data-from="([\w-]+)" data-to="([\w-]+)"', canvas)
     for edge, source, target in edges:
-        if source not in nodes or target not in nodes:
+        if edge.startswith("expense-"):
             continue
+        # An edge to a node that isn't there would be invisible on the canvas.
+        assert source in nodes and target in nodes, (edge, source, target)
         kind, number = target.split("-")
         source_id = int(source.split("-")[1])
+        amount = float(amounts[edge])
         if kind == "goal":
             payload["goal_contributions"].append(
-                {"channel_id": source_id, "goal_id": int(number), "amount": amounts[edge]}
+                {"channel_id": source_id, "goal_id": int(number), "amount": amount}
             )
         else:
             payload["transfers"].append(
-                {
-                    "from_channel_id": source_id,
-                    "to_channel_id": int(number),
-                    "amount": amounts[edge],
-                }
+                {"from_channel_id": source_id, "to_channel_id": int(number), "amount": amount}
             )
 
     response = client.post(f"/cashflow/{board}/save", json=payload)
     assert response.status_code == 200, response.text
+
+
+def _remove_transfer(client: TestClient, board: int, source: int, destination: int) -> None:
+    with TestingSessionLocal() as db:
+        (found,) = [
+            t.id
+            for t in crud.list_transfers(db, board, TEST_USER_ID)
+            if (t.from_channel_id, t.to_channel_id) == (source, destination)
+        ]
+    assert client.delete(f"/transfers/{found}").status_code == 200
+
+
+def _stored_transfer(board: int, source: int, destination: int) -> None:
+    """A transfer with no placements, as data from before this change has."""
+    with TestingSessionLocal() as db:
+        db.add(
+            models.Transfer(
+                payout_id=board,
+                from_channel_id=source,
+                to_channel_id=destination,
+                amount=100,
+                user_id=TEST_USER_ID,
+            )
+        )
+        db.commit()
 
 
 def test_desktop_save_keeps_a_transfer_added_off_the_canvas(client: TestClient) -> None:
@@ -134,10 +168,10 @@ def test_desktop_save_keeps_a_transfer_added_off_the_canvas(client: TestClient) 
     board = _board(client)
     _add(client, board, a, f"channel-{b}")
 
-    assert set(_placed(board)[0]) == {a, b}
     _desktop_save(client, board)
 
     assert _saved(board)[0] == {(a, b, 100.0)}
+    assert set(_placed(board)[0]) == {a, b}
 
 
 @pytest.mark.parametrize("goal_channel", [None, "source", "other"])
@@ -150,11 +184,83 @@ def test_desktop_save_keeps_goal_funding_added_off_the_canvas(
     board = _board(client)
     _add(client, board, a, f"goal-{goal}")
 
-    channels, goals = _placed(board)
+    _desktop_save(client, board)
+
+    assert _saved(board)[1] == {(a, goal, 100.0)}
     # The goal's own channel is never put on the board with nothing to connect
     # it, which would block the canvas from saving.
-    assert set(channels) == {a}
-    assert goals == (set() if goal_channel == "source" else {goal})
+    assert set(_placed(board)[0]) == {a}
+
+
+def test_save_keeps_funding_after_the_goals_channel_loses_its_transfer(
+    client: TestClient,
+) -> None:
+    bpi, long, gcash = (_channel(client, name) for name in ("BPI", "Long", "GCash"))
+    goal = _goal(client, "Emergency Fund", long)
+    board = _board(client)
+    _add(client, board, bpi, f"channel-{long}")
+    _add(client, board, gcash, f"goal-{goal}")
+    _add(client, board, gcash, f"channel-{bpi}")
+    _remove_transfer(client, board, bpi, long)
+
+    _desktop_save(client, board)
+
+    assert _saved(board) == ({(gcash, bpi, 100.0)}, {(gcash, goal, 100.0)})
+
+
+def test_save_keeps_other_funding_after_removing_a_goals_funding(client: TestClient) -> None:
+    b, c = _channel(client, "B"), _channel(client, "C")
+    first, second = _goal(client, "First"), _goal(client, "Second", b)
+    board = _board(client)
+    _add(client, board, b, f"goal-{first}")
+    _add(client, board, c, f"goal-{second}")
+    with TestingSessionLocal() as db:
+        (found,) = [
+            row.id
+            for row in crud.list_goal_contributions(db, board, TEST_USER_ID)
+            if row.goal_id == first
+        ]
+    client.delete(f"/goal-contributions/{found}")
+
+    _desktop_save(client, board)
+
+    assert _saved(board)[1] == {(c, second, 100.0)}
+
+
+def test_save_keeps_transfers_that_had_no_placements(client: TestClient) -> None:
+    a, b, c = (_channel(client, name) for name in "ABC")
+    board = _board(client)
+    _stored_transfer(board, a, b)
+    _stored_transfer(board, b, c)
+    _add(client, board, a, f"channel-{c}")
+
+    _desktop_save(client, board)
+
+    assert _saved(board)[0] == {(a, b, 100.0), (b, c, 100.0), (a, c, 100.0)}
+
+
+@pytest.mark.parametrize("moved_to", ["other", "none"])
+def test_save_keeps_funding_after_the_goal_changes_channel(
+    client: TestClient, moved_to: str
+) -> None:
+    a, b = _channel(client, "A"), _channel(client, "B")
+    goal = _goal(client, "Trip", a)
+    board = _board(client)
+    # Funded and saved on the canvas, the goal under its own channel.
+    _add(client, board, a, f"goal-{goal}")
+    _desktop_save(client, board)
+    updated = client.patch(
+        f"/goals/{goal}",
+        data={
+            "name": "Trip",
+            "target": "1000",
+            "months": "1",
+            "allocated": "100",
+            "channel_id": str(b) if moved_to == "other" else "",
+        },
+    )
+    assert updated.status_code == 200
+
     _desktop_save(client, board)
 
     assert _saved(board)[1] == {(a, goal, 100.0)}
@@ -164,48 +270,57 @@ def test_goal_with_an_off_board_channel_draws_once(client: TestClient) -> None:
     a, b = _channel(client, "A"), _channel(client, "B")
     goal = _goal(client, "Trip", b)
     board = _board(client)
-    page = _add(client, board, a, f"goal-{goal}")
-    assert page.count(f'data-node-id="goal-{goal}"') == 1
+    _add(client, board, a, f"goal-{goal}")
+    assert _nodes(_canvas(client, board))[f"goal-{goal}"][2] is False
 
     # Once its channel joins the board, it sits under that channel instead.
-    page = _add(client, board, a, f"channel-{b}")
-    assert page.count(f'data-node-id="goal-{goal}"\n') == 1
-    assert 'data-auto-attached="true"' in page
+    _add(client, board, a, f"channel-{b}")
+    assert _nodes(_canvas(client, board))[f"goal-{goal}"][2] is True
     _desktop_save(client, board)
 
     assert _saved(board) == ({(a, b, 100.0)}, {(a, goal, 100.0)})
 
 
-def test_adding_leaves_placed_nodes_where_they_are(client: TestClient) -> None:
+def test_unplaced_nodes_are_drawn_clear_of_placed_ones(client: TestClient) -> None:
     a, b, c = (_channel(client, name) for name in "ABC")
     board = _board(client)
-    client.patch(f"/channels/{a}/placement", data={"payout_id": str(board), "x": "36", "y": "36"})
+    placed = client.patch(f"/channels/{a}/placement", json={"payout_id": board, "x": 356, "y": 36})
+    assert placed.status_code == 204
     _add(client, board, a, f"channel-{b}")
     _add(client, board, a, f"channel-{c}")
 
-    channels = _placed(board)[0]
-    assert channels[a] == (36, 36)
-    assert len(set(channels.values())) == 3
+    nodes = _nodes(_canvas(client, board))
+
+    positions = [(x, y) for x, y, _ in nodes.values()]
+    assert nodes[f"channel-{a}"][:2] == (356, 36)
+    assert len(set(positions)) == 3
+    # Drawing them stores nothing.
+    assert set(_placed(board)[0]) == {a}
 
 
-def test_removing_also_takes_off_nodes_left_unconnected(client: TestClient) -> None:
-    a, b = _channel(client, "A"), _channel(client, "B")
-    goal = _goal(client, "Trip")
+def test_removing_on_the_phone_leaves_the_saved_layout_alone(client: TestClient) -> None:
+    a, b, c = (_channel(client, name) for name in "ABC")
     board = _board(client)
     _add(client, board, a, f"channel-{b}")
-    _add(client, board, a, f"goal-{goal}")
-    with TestingSessionLocal() as db:
-        transfer = crud.list_transfers(db, board, TEST_USER_ID)[0].id
-        contribution = crud.list_goal_contributions(db, board, TEST_USER_ID)[0].id
-
-    client.delete(f"/transfers/{transfer}")
-    assert set(_placed(board)[0]) == {a}
     _desktop_save(client, board)
+    layout = _placed(board)
 
-    with TestingSessionLocal() as db:
-        contribution = crud.list_goal_contributions(db, board, TEST_USER_ID)[0].id
-    client.delete(f"/goal-contributions/{contribution}")
-    assert _placed(board) == ({}, set())
+    _remove_transfer(client, board, a, b)
+    assert _placed(board) == layout
+    # A node that was only ever drawn for its transfer goes with it.
+    _add(client, board, a, f"channel-{c}")
+    _remove_transfer(client, board, a, c)
+    assert f"channel-{c}" not in _nodes(_canvas(client, board))
+
+
+def test_edit_sheet_shows_two_decimals(client: TestClient) -> None:
+    a, b = _channel(client, "A"), _channel(client, "B")
+    board = _board(client)
+
+    page = _add(client, board, a, f"channel-{b}", "250")
+
+    assert 'value="250.00"' in page
+    assert f'data-return-focus="#add-move-{board}-trigger"' in page
 
 
 def test_edits_stay_on_the_boards_month(client: TestClient) -> None:

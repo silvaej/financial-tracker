@@ -1063,8 +1063,6 @@ def create_transfer(db: Session, data: schemas.TransferCreate, user_id: int) -> 
         user_id=user_id,
     )
     db.add(transfer)
-    db.flush()
-    _ensure_placements(db, data.payout_id, user_id, [data.from_channel_id, data.to_channel_id])
     db.commit()
     db.refresh(transfer)
     return transfer
@@ -1076,9 +1074,6 @@ def update_transfer(
     transfer = _owned(db, models.Transfer, transfer_id, user_id)
     if transfer is not None:
         transfer.amount = data.amount
-        _ensure_placements(
-            db, transfer.payout_id, user_id, [transfer.from_channel_id, transfer.to_channel_id]
-        )
         db.commit()
         db.refresh(transfer)
     return transfer
@@ -1090,115 +1085,8 @@ def delete_transfer(db: Session, transfer_id: int, user_id: int) -> int | None:
     if transfer is None:
         return None
     payout_id: int = transfer.payout_id
-    channel_ids = [transfer.from_channel_id, transfer.to_channel_id]
-    db.delete(transfer)
-    db.flush()
-    _drop_unconnected_placements(db, payout_id, user_id, channel_ids)
-    db.commit()
+    _delete_owned(db, models.Transfer, transfer_id, user_id)
     return payout_id
-
-
-# --- Placements for edits made off the canvas ---------------------------------
-#
-# save_canvas rebuilds a board from the edges the canvas could draw, and it only
-# draws an edge between two nodes that are on it. So a transfer or goal funding
-# added elsewhere (the phone layout) has to put its nodes there, or the next
-# desktop save would delete it.
-
-
-def _free_position(
-    wanted: tuple[float, float], taken: list[tuple[float, float]]
-) -> tuple[float, float]:
-    """`wanted`, moved down a row at a time until it covers no other node."""
-    x, y = wanted
-    while any(
-        abs(x - other_x) < _LAYOUT_COLUMN_WIDTH / 2 and abs(y - other_y) < _LAYOUT_ROW_HEIGHT / 2
-        for other_x, other_y in taken
-    ):
-        y += _LAYOUT_ROW_HEIGHT
-    return x, y
-
-
-def _ensure_placements(
-    db: Session,
-    payout_id: int,
-    user_id: int,
-    channel_ids: list[int],
-    goal_ids: list[int] | None = None,
-) -> None:
-    """Puts the given nodes on a board, leaving the ones already there where
-    they are. Flushes, doesn't commit."""
-    channels = {p.channel_id: p for p in _channel_placements_for_payout(db, payout_id, user_id)}
-    goals = {p.goal_id: p for p in _goal_placements_for_payout(db, payout_id, user_id)}
-    new_channels = [i for i in dict.fromkeys(channel_ids) if i not in channels]
-    new_goals = [i for i in dict.fromkeys(goal_ids or []) if i not in goals]
-    if not new_channels and not new_goals:
-        return
-
-    channel_positions, goal_positions = _layered_canvas_positions(
-        sorted({*channels, *new_channels}),
-        sorted({*goals, *new_goals}),
-        _transfers_for_payout(db, payout_id, user_id),
-        _goal_contributions_for_payout(db, payout_id, user_id),
-    )
-    taken = [(c.x, c.y) for c in channels.values()] + [(g.x, g.y) for g in goals.values()]
-    for channel_id in new_channels:
-        x, y = _free_position(channel_positions[channel_id], taken)
-        taken.append((x, y))
-        db.add(
-            models.ChannelPlacement(
-                payout_id=payout_id, channel_id=channel_id, x=x, y=y, user_id=user_id
-            )
-        )
-    for goal_id in new_goals:
-        x, y = _free_position(goal_positions[goal_id], taken)
-        taken.append((x, y))
-        db.add(
-            models.GoalPlacement(payout_id=payout_id, goal_id=goal_id, x=x, y=y, user_id=user_id)
-        )
-    db.flush()
-
-
-def _drop_unconnected_placements(
-    db: Session,
-    payout_id: int,
-    user_id: int,
-    channel_ids: list[int],
-    goal_ids: list[int] | None = None,
-) -> None:
-    """Takes the given nodes off a board once nothing connects them, since the
-    canvas won't save with a node like that on it. Flushes, doesn't commit."""
-    transfers = _transfers_for_payout(db, payout_id, user_id)
-    contributions = _goal_contributions_for_payout(db, payout_id, user_id)
-    connected_channels = (
-        {t.from_channel_id for t in transfers}
-        | {t.to_channel_id for t in transfers}
-        | {c.channel_id for c in contributions}
-    )
-    connected_goals = {c.goal_id for c in contributions}
-    for channel_placement in _channel_placements_for_payout(db, payout_id, user_id):
-        channel_id = channel_placement.channel_id
-        if channel_id in channel_ids and channel_id not in connected_channels:
-            db.delete(channel_placement)
-    for goal_placement in _goal_placements_for_payout(db, payout_id, user_id):
-        goal_id = goal_placement.goal_id
-        if goal_id in (goal_ids or []) and goal_id not in connected_goals:
-            db.delete(goal_placement)
-    db.flush()
-
-
-def _ensure_contribution_placements(
-    db: Session, contribution: models.GoalContribution, user_id: int
-) -> None:
-    """The funding channel, plus the goal's node. A goal with a channel of its
-    own is drawn under that channel when it is on the board, and needs its own
-    place only when it isn't."""
-    payout_id = contribution.payout_id
-    _ensure_placements(db, payout_id, user_id, [contribution.channel_id])
-    goal = _owned(db, models.Goal, contribution.goal_id, user_id)
-    placed = {p.channel_id for p in _channel_placements_for_payout(db, payout_id, user_id)}
-    if goal is not None and goal.channel_id not in placed:
-        _ensure_placements(db, payout_id, user_id, [], [goal.id])
 
 
 # --- Goal contributions -------------------------------------------------------
@@ -1250,8 +1138,6 @@ def create_goal_contribution(
     _require_owned(db, models.Payout, data.payout_id, user_id, "Payout")
     contribution = models.GoalContribution(**data.model_dump(), user_id=user_id)
     db.add(contribution)
-    db.flush()
-    _ensure_contribution_placements(db, contribution, user_id)
     db.commit()
     db.refresh(contribution)
     _recompute_goal_allocated(db, data.goal_id, user_id)
@@ -1264,7 +1150,6 @@ def update_goal_contribution(
     contribution = _owned(db, models.GoalContribution, contribution_id, user_id)
     if contribution is not None:
         contribution.amount = data.amount
-        _ensure_contribution_placements(db, contribution, user_id)
         db.commit()
         db.refresh(contribution)
         _recompute_goal_allocated(db, contribution.goal_id, user_id)
@@ -1277,11 +1162,8 @@ def delete_goal_contribution(db: Session, contribution_id: int, user_id: int) ->
     if contribution is None:
         return None
     goal_id = contribution.goal_id
-    channel_id = contribution.channel_id
     payout_id: int = contribution.payout_id
     db.delete(contribution)
-    db.flush()
-    _drop_unconnected_placements(db, payout_id, user_id, [channel_id], [goal_id])
     db.commit()
     _recompute_goal_allocated(db, goal_id, user_id)
     return payout_id
@@ -2453,6 +2335,56 @@ def cashflow_page_data(
     }
 
 
+def _free_position(
+    wanted: tuple[float, float], taken: list[tuple[float, float]]
+) -> tuple[float, float]:
+    """`wanted`, moved down a row at a time until it covers no other node."""
+    x, y = wanted
+    while any(
+        abs(x - other_x) < _LAYOUT_COLUMN_WIDTH / 2 and abs(y - other_y) < _LAYOUT_ROW_HEIGHT / 2
+        for other_x, other_y in taken
+    ):
+        y += _LAYOUT_ROW_HEIGHT
+    return x, y
+
+
+def _position_every_node(
+    position_by_channel: dict[int, tuple[float, float]],
+    position_by_goal: dict[int, tuple[float, float]],
+    goals: list[models.Goal],
+    transfers: list[models.Transfer],
+    goal_contributions: list[models.GoalContribution],
+) -> None:
+    """Adds a position, in place, for every node a transfer or goal funding
+    needs and the board has no placement for. Saving the canvas rebuilds the
+    board from the edges it drew, so one it couldn't draw would be deleted:
+    this must hold however the row got there (the phone layout, a goal moved
+    to another channel, older data). Nothing is stored until a save."""
+    endpoints = {i for t in transfers for i in (t.from_channel_id, t.to_channel_id)}
+    endpoints |= {c.channel_id for c in goal_contributions}
+    on_board = set(position_by_channel) | endpoints
+    channel_of_goal = {g.id: g.channel_id for g in goals}
+    # A goal is drawn under its own channel when that is on the board, and
+    # needs a node of its own otherwise.
+    own_node = {
+        c.goal_id for c in goal_contributions if channel_of_goal.get(c.goal_id) not in on_board
+    }
+
+    channel_positions, goal_positions = _layered_canvas_positions(
+        sorted(on_board),
+        sorted(set(position_by_goal) | own_node),
+        transfers,
+        goal_contributions,
+    )
+    taken = [*position_by_channel.values(), *position_by_goal.values()]
+    for channel_id in sorted(on_board - set(position_by_channel)):
+        position_by_channel[channel_id] = _free_position(channel_positions[channel_id], taken)
+        taken.append(position_by_channel[channel_id])
+    for goal_id in sorted(own_node - set(position_by_goal)):
+        position_by_goal[goal_id] = _free_position(goal_positions[goal_id], taken)
+        taken.append(position_by_goal[goal_id])
+
+
 def _board_view(
     db: Session,
     user_id: int,
@@ -2478,6 +2410,9 @@ def _board_view(
     position_by_goal = {
         p.goal_id: (p.x, p.y) for p in _goal_placements_for_payout(db, payout.id, user_id)
     }
+    _position_every_node(
+        position_by_channel, position_by_goal, goals, transfers, goal_contributions
+    )
     placed_channel_ids = set(position_by_channel)
     placed_goal_ids = set(position_by_goal)
 
@@ -2499,7 +2434,7 @@ def _board_view(
         g.id for g in goals if g.channel_id is not None and g.channel_id in placed_channel_ids
     }
     # A goal funded here while its own channel is off the board has no channel
-    # to sit under, so it gets a node of its own like an unchanneled goal.
+    # to sit under, so it is drawn as a node of its own like an unchanneled one.
     detached_goal_entries = [
         e
         for e in goal_entries

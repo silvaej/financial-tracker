@@ -7,6 +7,8 @@
   const ATTRIBUTES = ["role", "aria-modal", "aria-label", "tabindex"];
   let current = null;
   let openedBy = null;
+  // Where focus goes if saving or removing took the opener with it.
+  let fallback = null;
 
   // A selector rather than the element: saving replaces the whole page.
   function openerOf(row) {
@@ -21,6 +23,7 @@
     if (closed) ATTRIBUTES.forEach((name) => closed.removeAttribute(name));
     if (row) {
       openedBy = openerOf(row);
+      fallback = row.dataset.returnFocus;
       row.setAttribute("role", "dialog");
       row.setAttribute("aria-modal", "true");
       row.setAttribute("aria-label", row.dataset.sheetTitle);
@@ -32,7 +35,7 @@
     } else if (phoneLayout.matches) {
       const focused = document.activeElement;
       const lost = !focused || focused === document.body || closed.contains(focused);
-      const opener = document.querySelector(openedBy);
+      const opener = document.querySelector(openedBy) || (fallback && document.querySelector(fallback));
       if (lost && opener) opener.focus({ preventScroll: true });
     }
   }
