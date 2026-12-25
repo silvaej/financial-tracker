@@ -1030,7 +1030,7 @@
 
       // Setup swaps the page in place, which keeps the last step's scroll; on a
       // phone each step is its own screen (#276), so a new one opens at the top.
-      const setupStep = () => document.querySelector("#page-content .onboard-banner")?.dataset.step;
+      const setupStep = () => document.querySelector("#page-content [data-step]")?.dataset.step;
       let shownStep = setupStep();
       document.body.addEventListener("htmx:afterSettle", () => {
         const step = setupStep();
