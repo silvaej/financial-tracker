@@ -6,17 +6,18 @@
 {% if assets|selectattr("channel_id", "none")|list %}
   {% set _ = channel_options.append(("none", "No channel")) %}
 {% endif %}
-<div id="assets-page">
+<div id="assets-page" class="card-lists">
   <div class="page-head">
     <div>{{ macros.page_title("assets") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/assets/nudge/dismiss", "#assets-page", "See your real net worth", "Track what you own outside your day-to-day channels — savings, investments, property — and Overview's net worth figure follows automatically.") }}
-  <div class="card mb-5 max-w-xs"
+  <div class="card summary-card mb-5 max-w-xs"
        title="Sum of everything below — doesn't include money sitting in your channels/accounts.">
     <div class="card-label">Total assets</div>
     <div class="card-value">{{ macros.peso(total_assets) }}</div>
+    <div class="summary-note phone-only">Doesn't include money in your channels</div>
   </div>
-  <div class="section" data-list="assets">
+  <div class="section section-cards" data-list="assets">
     <div class="section-title">
       <span>Assets{{ macros.count_pill(assets|length, "items") }}</span>
       {{ macros.filter_button('assets', 'assets') }}
@@ -46,6 +47,8 @@
         <tbody>
           {% for asset in assets %}
             <tr data-row
+                class="row-card row-asset"
+                data-sheet-title="Edit asset"
                 data-key="{{ asset.id }}"
                 data-f-name="{{ asset.name }}"
                 data-f-channel="{{ asset.channel_id or 'none' }}"
@@ -132,6 +135,7 @@
           </tr>
           <tr id="add-asset-row"
               class="row-editing hidden"
+              data-sheet-title="Add asset"
               data-add-trigger="add-asset-trigger">
             <td class="led-inline led-inline-2" data-label="Name">
               <input class="field"
@@ -164,7 +168,7 @@
                        required>
               </div>
             </td>
-            {{ macros.add_actions("asset") }}
+            {{ macros.add_actions('asset', 'Add asset') }}
           </tr>
         </tbody>
       </table>
@@ -176,4 +180,6 @@
         {"key": "amount", "label": "Amount", "type": "range"}
         ]) }}
   </div>
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
+  {{ macros.add_bar('Add asset', {'data-add-row': 'add-asset-row', 'data-add-trigger': 'add-asset-trigger'}) }}
 </div>

@@ -6,12 +6,17 @@
 {% if credit_lines|selectattr("line.channel_id", "none")|list %}
   {% set _ = channel_options.append(("none", "No channel")) %}
 {% endif %}
-<div id="credit-page">
+<div id="credit-page" class="card-lists">
   <div class="page-head">
     <div>{{ macros.page_title("credit") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/credit/nudge/dismiss", "#credit-page", "Keep an eye on utilization", "Add a credit card or line here to see how close it is to its limit at a glance.") }}
-  <div class="section" data-list="credit">
+  <div class="card summary-card phone-only">
+    <div class="card-label">Used across {{ credit_lines|length }} line{{ "" if credit_lines|length == 1 else "s" }}</div>
+    <div class="card-value">{{ macros.peso(used_total) }}</div>
+    <div class="summary-note">of {{ macros.peso(limit_total) }} limit &middot; {{ used_pct|round|int }}%</div>
+  </div>
+  <div class="section section-cards" data-list="credit">
     <div class="section-title">
       <span>Credit lines{{ macros.count_pill(credit_lines|length, "total") }}</span>
       {{ macros.filter_button('credit', 'credit lines') }}
@@ -46,6 +51,8 @@
           {% for item in credit_lines %}
             {% set line = item.line %}
             <tr data-row
+                class="row-card row-credit"
+                data-sheet-title="Edit credit line"
                 data-key="{{ line.id }}"
                 data-f-name="{{ line.name }}"
                 data-f-channel="{{ line.channel_id or 'none' }}"
@@ -104,6 +111,11 @@
               </td>
               <td class="num led-inline led-inline-2" data-label="Used">
                 <span class="view-credit-{{ line.id }}">{{ macros.peso(line.used) }}</span>
+                {% if item.level == "amber" %}
+                  <span class="card-only warn-pill warn-amber">Near limit</span>
+                {% elif item.level == "red" %}
+                  <span class="card-only warn-pill warn-red">Over limit</span>
+                {% endif %}
                 <div class="edit-credit-{{ line.id }} hidden items-center justify-end gap-1">
                   <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
                   <input class="field field-mono w-24"
@@ -120,13 +132,21 @@
                 <div class="bar-track">
                   <div class="bar-fill" style="width: {{ [item.pct, 100]|min }}%"></div>
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1 flex items-center gap-1.5">
+                <div class="text-[11px] text-ink-soft mt-1 flex items-center gap-1.5 card-hide">
                   <span>{{ item.pct|round|int }}%</span>
                   {% if item.level == "amber" %}
                     <span class="warn-pill warn-amber">Near limit</span>
                   {% elif item.level == "red" %}
                     <span class="warn-pill warn-red">Over limit</span>
                   {% endif %}
+                </div>
+                <div class="card-only card-split">
+                  <span>{{ item.pct|round|int }}% used</span>
+                  <span>Limit {{ macros.peso(line.limit) }}</span>
+                </div>
+                <div class="card-only card-split card-total">
+                  <span>Available</span>
+                  <span>{{ macros.peso(item.available) }}</span>
                 </div>
               </td>
               <td class="led-actions">
@@ -161,6 +181,7 @@
           </tr>
           <tr id="add-credit-row"
               class="row-editing hidden"
+              data-sheet-title="Add credit line"
               data-add-trigger="add-credit-trigger">
             <td class="led-inline led-inline-2" data-label="Name">
               <input class="field"
@@ -208,7 +229,7 @@
               </div>
             </td>
             <td></td>
-            {{ macros.add_actions("credit") }}
+            {{ macros.add_actions('credit', 'Add credit line') }}
           </tr>
         </tbody>
       </table>
@@ -222,4 +243,6 @@
         {"key": "used", "label": "Used", "type": "range"}
         ]) }}
   </div>
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
+  {{ macros.add_bar('Add credit line', {'data-add-row': 'add-credit-row', 'data-add-trigger': 'add-credit-trigger'}) }}
 </div>

@@ -124,7 +124,8 @@ def _shape(root: Node) -> dict[str, object]:
         "filters": len(root.by_class("filter-btn")),
         "pagers": len(root.by_class("pager")),
         "add_buttons": [n.text() for n in root.by_class("add-btn") if n.text().startswith("+ Add")],
-        "cards": [n.text() for n in root.by_class("card-label")],
+        # A count inside a label ("Used across 2 lines") is data.
+        "cards": [re.sub(r"\d+ ", "", n.text()) for n in root.by_class("card-label")],
     }
 
 

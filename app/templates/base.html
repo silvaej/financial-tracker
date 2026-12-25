@@ -1006,8 +1006,10 @@
       formatDates();
 
       // Whether this add or edit row is shown as a bottom sheet (#276).
-      const ROW_SHEET =
-        ".expenses-lists [data-segment-panel]:not(.segment-off) .led tr.row-editing:not(.hidden, [data-inline])";
+      // Keep in step with the sheet selectors in input.css.
+      const ROW_SHEET = [".expenses-lists [data-segment-panel]:not(.segment-off)", ".card-lists"]
+        .map((lists) => lists + " .led tr.row-editing:not(.hidden, [data-inline])")
+        .join(", ");
       const phoneLayout = window.matchMedia("(max-width: 767px)");
       function isRowSheet(row) {
         return phoneLayout.matches && row.matches(ROW_SHEET);
