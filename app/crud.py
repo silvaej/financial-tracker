@@ -1531,14 +1531,21 @@ def _cashflow_warnings_from_balances(
     goals: list[models.Goal],
     payout_template_count: int,
     contributed: dict[int, float],
-) -> dict[str, list[str]]:
-    unfunded_channels = [c.name for c, net in balances if net < 0]
-    underfunded_goals = [
-        g.name
+) -> dict[str, list]:
+    """Names for display, and the matching ids in the same order, since two
+    channels or goals can share a name."""
+    unfunded = [c for c, net in balances if net < 0]
+    underfunded = [
+        g
         for g in goals
         if contributed.get(g.id, 0.0) < goal_payout_amount(g, payout_template_count)
     ]
-    return {"unfunded_channels": unfunded_channels, "underfunded_goals": underfunded_goals}
+    return {
+        "unfunded_channels": [c.name for c in unfunded],
+        "unfunded_channel_ids": [c.id for c in unfunded],
+        "underfunded_goals": [g.name for g in underfunded],
+        "underfunded_goal_ids": [g.id for g in underfunded],
+    }
 
 
 def _contributed_by_goal(contributions: list[models.GoalContribution]) -> dict[int, float]:
@@ -1550,7 +1557,7 @@ def _contributed_by_goal(contributions: list[models.GoalContribution]) -> dict[i
     return totals
 
 
-def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, list[str]]:
+def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, list]:
     return _cashflow_warnings_from_balances(
         channel_balances(db, payout_id, user_id),
         list_goals(db, user_id),
@@ -1559,13 +1566,14 @@ def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, li
     )
 
 
-def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int]:
+def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int, int]:
     """Cash flow warnings per board of one month: the current one, else the
     latest earlier month that has boards, else the earliest later one. Never
-    creates boards. Also returns how many boards that month has."""
+    creates boards. Also returns how many boards that month has, and how many
+    payout templates, which is more when some have no board there yet."""
     ledger = _board_ledger(db, user_id)
     if not ledger.payouts:
-        return [], 0
+        return [], 0, 0
     today = date.today()
     months = sorted({(p.date.year, p.date.month) for p in ledger.payouts})
     earlier = [m for m in months if m <= (today.year, today.month)]
@@ -1584,41 +1592,63 @@ def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int]:
         )
         if warnings["unfunded_channels"] or warnings["underfunded_goals"]:
             entries.append({"payout_template": payout.payout_template, "warnings": warnings})
-    return entries, len(boards)
+    return entries, len(boards), payout_template_count
 
 
-def phone_warnings(entries: list[dict], board_count: int) -> list[dict]:
+def phone_warnings(entries: list[dict], board_count: int, template_count: int) -> list[dict]:
     """Overview's warnings for a phone (#276): for channels, then goals, one
     block for what is wrong on every payout of the month and one for the rest,
     with the days it happens on."""
     blocks = []
-    for kind, red, noun, one, many in (
-        ("unfunded_channels", True, "accounts", "goes negative", "go negative"),
-        ("underfunded_goals", False, "goals", "isn't fully funded", "aren't fully funded"),
+    for kind, ids_key, red, noun, one, many in (
+        (
+            "unfunded_channels",
+            "unfunded_channel_ids",
+            True,
+            "accounts",
+            "goes negative",
+            "go negative",
+        ),
+        (
+            "underfunded_goals",
+            "underfunded_goal_ids",
+            False,
+            "goals",
+            "isn't fully funded",
+            "aren't fully funded",
+        ),
     ):
-        days: dict[str, list[str]] = {}
+        # By id: two channels or goals can share a name.
+        found: dict[int, tuple[str, list[str]]] = {}
         for entry in entries:
             day = ordinal_label(entry["payout_template"].payout_day)
-            for name in entry["warnings"][kind]:
-                found = days.setdefault(name, [])
-                if day not in found:
-                    found.append(day)
-        # With a single payout there is no "every", just its day.
-        always = [name for name, found in days.items() if len(found) == board_count > 1]
-        for every, names in ((True, always), (False, [n for n in days if n not in always])):
-            if not names:
+            warnings = entry["warnings"]
+            for item_id, name in zip(warnings[ids_key], warnings[kind], strict=True):
+                days = found.setdefault(item_id, (name, []))[1]
+                if day not in days:
+                    days.append(day)
+        # "Every" needs a board for each payout template, and with a single
+        # payout there is no "every", just its day.
+        always = [
+            item for item in found.values() if len(item[1]) == board_count == template_count > 1
+        ]
+        rest = [item for item in found.values() if item not in always]
+        for every, items in ((True, always), (False, rest)):
+            if not items:
                 continue
-            single = len(names) == 1
+            names = [name for name, _ in items]
+            first_days = items[0][1]
+            single = len(items) == 1
             # Days they all share go in the heading, not after each name.
-            shared = not every and all(days[name] == days[names[0]] for name in names)
+            shared = not every and all(days == first_days for _, days in items)
             subject = names[0] if single else f"{len(names)} {noun}"
             title = f"{subject} {one if single else many}"
             if every or shared:
-                when = "every payout" if every else f"the {' and '.join(days[names[0]])}"
+                when = "every payout" if every else f"the {' and '.join(first_days)}"
                 title += f" on {when}"
                 detail = "" if single else ", ".join(names)
             else:
-                detail = ", ".join(f"{name} ({', '.join(days[name])})" for name in names)
+                detail = ", ".join(f"{name} ({', '.join(days)})" for name, days in items)
             blocks.append({"red": red, "title": title, "detail": detail})
     return blocks
 
@@ -1977,7 +2007,7 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
 
 
 def overview_page_data(db: Session, user_id: int) -> dict:
-    warnings, board_count = overview_warnings(db, user_id)
+    warnings, board_count, template_count = overview_warnings(db, user_id)
     assets = list_assets(db, user_id)
     credit_lines = list_credit_lines(db, user_id)
     total_assets = sum(float(a.amount) for a in assets)
@@ -2010,7 +2040,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "upcoming_expenses": upcoming_expenses,
         "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
         "payout_template_warnings": warnings,
-        "phone_warnings": phone_warnings(warnings, board_count),
+        "phone_warnings": phone_warnings(warnings, board_count, template_count),
         "expense_breakdown": expense_category_breakdown(db, user_id),
     }
 
