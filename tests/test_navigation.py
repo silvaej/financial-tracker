@@ -1,3 +1,4 @@
+import codecs
 import re
 from pathlib import Path
 
@@ -230,6 +231,18 @@ def test_layouts_meet_at_one_breakpoint() -> None:
 
     assert "640px" not in css
     assert "641px" not in css
+
+
+def test_no_template_starts_with_a_bom() -> None:
+    """A byte-order mark in an included template renders as a blank line above
+    the page header."""
+    with_bom = [
+        str(path)
+        for path in Path("app/templates").rglob("*.html")
+        if path.read_bytes().startswith(codecs.BOM_UTF8)
+    ]
+
+    assert with_bom == []
 
 
 def test_wordmark_in_the_header_on_overview_only(client: TestClient) -> None:
