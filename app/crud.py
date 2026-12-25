@@ -97,6 +97,19 @@ class OwnershipError(Exception):
     """Raised when a referenced row doesn't belong to the acting user."""
 
 
+class AmountTooLargeError(Exception):
+    """A total that would be stored is past what a money column holds."""
+
+
+AMOUNT_TOO_LARGE = f"Amounts can't be more than {schemas.MAX_MONEY:,.2f}."
+
+
+def _require_storable(amount: float) -> None:
+    # Written so that NaN, which compares false to everything, fails too.
+    if not abs(round(amount, 2)) <= schemas.MAX_MONEY:
+        raise AmountTooLargeError(AMOUNT_TOO_LARGE)
+
+
 def _owned(db: Session, model: type[Any], id_: int, user_id: int | None) -> Any:
     return db.scalar(select(model).where(model.id == id_, model.user_id == user_id))
 
@@ -1114,7 +1127,10 @@ def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) ->
     lets a user edit allocated directly too, but it does so by re-solving
     starting_allocated for the new value rather than calling this -- so the
     two stay consistent with each other without this function needing to
-    know about that path."""
+    know about that path.
+
+    The caller flushes first and commits after, so a total too large to store
+    leaves nothing changed."""
     total = (
         db.scalar(
             select(func.sum(models.GoalContribution.amount)).where(
@@ -1126,8 +1142,9 @@ def _recompute_goal_allocated(db: Session, goal_id: int, user_id: int | None) ->
     )
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
-        goal.allocated = goal.starting_allocated + total
-        db.commit()
+        allocated = goal.starting_allocated + total
+        _require_storable(float(allocated))
+        goal.allocated = allocated
 
 
 def create_goal_contribution(
@@ -1138,9 +1155,10 @@ def create_goal_contribution(
     _require_owned(db, models.Payout, data.payout_id, user_id, "Payout")
     contribution = models.GoalContribution(**data.model_dump(), user_id=user_id)
     db.add(contribution)
+    db.flush()
+    _recompute_goal_allocated(db, data.goal_id, user_id)
     db.commit()
     db.refresh(contribution)
-    _recompute_goal_allocated(db, data.goal_id, user_id)
     return contribution
 
 
@@ -1150,9 +1168,10 @@ def update_goal_contribution(
     contribution = _owned(db, models.GoalContribution, contribution_id, user_id)
     if contribution is not None:
         contribution.amount = data.amount
+        db.flush()
+        _recompute_goal_allocated(db, contribution.goal_id, user_id)
         db.commit()
         db.refresh(contribution)
-        _recompute_goal_allocated(db, contribution.goal_id, user_id)
     return contribution
 
 
@@ -1164,8 +1183,9 @@ def delete_goal_contribution(db: Session, contribution_id: int, user_id: int) ->
     goal_id = contribution.goal_id
     payout_id: int = contribution.payout_id
     db.delete(contribution)
-    db.commit()
+    db.flush()
     _recompute_goal_allocated(db, goal_id, user_id)
+    db.commit()
     return payout_id
 
 
@@ -1270,6 +1290,15 @@ def _layered_canvas_positions(
     return channel_positions, goal_positions
 
 
+def _require_storable_edges(data: schemas.CanvasSaveIn) -> None:
+    staged: list[schemas.CanvasTransferIn | schemas.CanvasGoalContributionIn] = [
+        *data.transfers,
+        *data.goal_contributions,
+    ]
+    for edge in staged:
+        _require_storable(edge.amount)
+
+
 def save_canvas(
     db: Session, payout_id: int, data: schemas.CanvasSaveIn, user_id: int | None
 ) -> str | None:
@@ -1299,6 +1328,8 @@ def save_canvas(
 
     if (placed_channel_ids - connected_channel_ids) or (placed_goal_ids - connected_goal_ids):
         return "Every node on the canvas needs at least one connection before saving."
+
+    _require_storable_edges(data)
 
     affected_goal_ids = {
         c.goal_id for c in _goal_contributions_for_payout(db, payout_id, user_id)
@@ -1355,10 +1386,10 @@ def save_canvas(
                 user_id=user_id,
             )
         )
-    db.commit()
-
+    db.flush()
     for goal_id in affected_goal_ids:
         _recompute_goal_allocated(db, goal_id, user_id)
+    db.commit()
 
     return None
 
@@ -1370,6 +1401,7 @@ def preview_canvas(
     and contributions were this board's saved state, writing nothing. Carry-in,
     income and expenses are persisted data, unaffected by staged edits."""
     _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    _require_storable_edges(data)
     for transfer in data.transfers:
         _require_owned(db, models.Channel, transfer.from_channel_id, user_id, "From channel")
         _require_owned(db, models.Channel, transfer.to_channel_id, user_id, "To channel")
@@ -1740,7 +1772,9 @@ def update_goal(
         # field doesn't pick up floating-point drift on every save.
         if data.allocated != float(goal.allocated):
             contributions_total = float(goal.allocated) - float(goal.starting_allocated)
-            goal.starting_allocated = data.allocated - contributions_total
+            starting_allocated = data.allocated - contributions_total
+            _require_storable(starting_allocated)
+            goal.starting_allocated = starting_allocated
             goal.allocated = data.allocated
         db.commit()
         db.refresh(goal)

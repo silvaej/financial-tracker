@@ -9,6 +9,10 @@ from pydantic import BaseModel, Field, StringConstraints
 # rather than passing as a "non-empty" 3-character string. See issue #69.
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
+# The most a money column, Numeric(10, 2), can hold. Postgres rejects anything
+# larger with a 500; SQLite doesn't.
+MAX_MONEY = 99_999_999.99
+
 
 class ChannelCreate(BaseModel):
     name: NonEmptyStr
@@ -21,19 +25,19 @@ class ChannelUpdate(BaseModel):
     name: NonEmptyStr
     color: str
     channel_type: str | None = None
-    current_amount: float = 0
+    current_amount: float = Field(default=0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
 class PayoutTemplateCreate(BaseModel):
     # 0 is legitimate here -- a brand-new payout template with no income
     # configured yet.
-    income_amount: float = Field(default=0, ge=0)
+    income_amount: float = Field(default=0, ge=0, le=MAX_MONEY)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
 
 
 class PayoutTemplateUpdate(BaseModel):
-    income_amount: float = Field(ge=0)
+    income_amount: float = Field(ge=0, le=MAX_MONEY)
     receiving_channel_id: int | None = None
     payout_day: int = Field(ge=1, le=31)
 
@@ -50,7 +54,7 @@ class ExpenseCategoryUpdate(BaseModel):
 
 class ExpenseCreate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
@@ -59,7 +63,7 @@ class ExpenseCreate(BaseModel):
 
 class ExpenseUpdate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
@@ -68,7 +72,7 @@ class ExpenseUpdate(BaseModel):
 
 class OneTimeExpenseCreate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
@@ -77,7 +81,7 @@ class OneTimeExpenseCreate(BaseModel):
 
 class OneTimeExpenseUpdate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
@@ -88,28 +92,28 @@ class TransferCreate(BaseModel):
     payout_id: int
     from_channel_id: int
     to_channel_id: int
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
 
 
 class TransferUpdate(BaseModel):
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
 
 
 class AssetCreate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int | None = None
 
 
 class AssetUpdate(BaseModel):
     name: NonEmptyStr
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
     channel_id: int | None = None
 
 
 class GoalCreate(BaseModel):
     name: NonEmptyStr
-    target: float = Field(gt=0)
+    target: float = Field(gt=0, le=MAX_MONEY)
     # A starting balance for a goal that already had real-world progress
     # before being tracked here (see issue #207). Goal.allocated is
     # otherwise a running total of starting_allocated + sum(GoalContribution
@@ -117,7 +121,7 @@ class GoalCreate(BaseModel):
     # creation. It can also be edited later via GoalUpdate (#238), which
     # re-solves starting_allocated to keep the invariant intact rather than
     # letting allocated drift from it.
-    allocated: float = Field(default=0, ge=0)
+    allocated: float = Field(default=0, ge=0, le=MAX_MONEY)
     months: int = Field(default=1, gt=0)
     channel_id: int | None = None
     round_up_to_hundred: bool = False
@@ -125,14 +129,14 @@ class GoalCreate(BaseModel):
 
 class GoalUpdate(BaseModel):
     name: NonEmptyStr
-    target: float = Field(gt=0)
+    target: float = Field(gt=0, le=MAX_MONEY)
     # Freely editable (#238), unlike a plain derived field: crud.update_goal
     # re-solves starting_allocated = allocated - current_contributions_total
     # so that starting_allocated + sum(GoalContribution amounts) still
     # equals this value afterward, and any later contribution add/edit/
     # delete (crud._recompute_goal_allocated) correctly lands back on it
     # plus whatever the contribution changed.
-    allocated: float = Field(ge=0)
+    allocated: float = Field(ge=0, le=MAX_MONEY)
     months: int = Field(gt=0)
     channel_id: int | None = None
 
@@ -141,11 +145,11 @@ class GoalContributionCreate(BaseModel):
     goal_id: int
     channel_id: int
     payout_id: int
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
 
 
 class GoalContributionUpdate(BaseModel):
-    amount: float = Field(gt=0)
+    amount: float = Field(gt=0, le=MAX_MONEY)
 
 
 class PlacementUpdate(BaseModel):
@@ -194,17 +198,17 @@ class CanvasPreviewOut(BaseModel):
 
 class CreditLineCreate(BaseModel):
     name: NonEmptyStr
-    limit: float = Field(gt=0)
+    limit: float = Field(gt=0, le=MAX_MONEY)
     # 0 is legitimate here -- a brand-new credit line with nothing charged
     # to it yet.
-    used: float = Field(default=0, ge=0)
+    used: float = Field(default=0, ge=0, le=MAX_MONEY)
     channel_id: int | None = None
 
 
 class CreditLineUpdate(BaseModel):
     name: NonEmptyStr
-    limit: float = Field(gt=0)
-    used: float = Field(ge=0)
+    limit: float = Field(gt=0, le=MAX_MONEY)
+    used: float = Field(ge=0, le=MAX_MONEY)
     channel_id: int | None = None
 
 
