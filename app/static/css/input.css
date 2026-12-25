@@ -510,18 +510,6 @@
   .card-label {
     @apply text-[11px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5;
   }
-  .mobile-gate {
-    @apply hidden fixed inset-0 z-50 items-center justify-center bg-paper p-6;
-  }
-  .mobile-gate-card {
-    @apply flex flex-col items-center gap-3 text-center max-w-xs py-8;
-  }
-  .mobile-gate-title {
-    @apply font-serif text-lg text-ink;
-  }
-  .mobile-gate-copy {
-    @apply text-sm text-ink-soft;
-  }
   .card-value {
     @apply font-mono text-xl font-semibold text-ink;
   }
@@ -1426,21 +1414,7 @@
   }
 }
 
-/* Temporary gate (see issue #168): the phone layout below is still being built
-   (#276), so it's hidden behind this notice for now. data-phone-preview (set
-   in base.html's <head>) lifts it. Delete this block, that script and the
-   gate's markup once the layout is finished. */
-@media (max-width: 767px) {
-  html:not([data-phone-preview]) #mobile-gate {
-    display: flex;
-  }
-  html:not([data-phone-preview])
-    :is(#page-content, #page-shell, .rail, .tabbar, .sheet-overlay) {
-    display: none !important;
-  }
-}
-
-/* Everywhere else the two layouts meet at 767px/768px, Tailwind's `md`. */
+/* The phone and desktop layouts meet at 767px/768px, Tailwind's `md`. */
 @media (min-width: 768px) {
   /* Zero except on notched screens, which viewport-fit=cover draws under. */
   .app-shell {

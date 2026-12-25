@@ -142,17 +142,6 @@ def test_app_raised_404_is_not_swallowed_by_the_not_found_page(client: TestClien
     assert "Page not found" not in response.text
 
 
-def test_mobile_gate_markup_present_on_plain_page_load(client: TestClient) -> None:
-    """Regression test for #168: the desktop-only notice is always in the
-    DOM (a pure-CSS gate, shown/hidden by a media query, not JS), so a
-    plain full-page load must always render it alongside the normal shell
-    -- there is no server-side viewport detection to assert on instead."""
-    text = client.get("/").text
-    assert 'id="mobile-gate"' in text
-    assert "Desktop only for now" in text
-    assert 'id="rail"' in text
-
-
 def test_favicon_served_and_linked_on_every_page(client: TestClient) -> None:
     """Regression test for #132: there was previously no favicon/apple-touch-
     icon <link> anywhere, on either the authenticated app shell or the
@@ -236,18 +225,9 @@ def test_more_tab_highlighted_on_every_page_in_its_menu(
     assert "tabbar-item-active" not in _more_button_classes(client.get("/goals").text)
 
 
-def test_phone_preview_hook_set_in_head(client: TestClient) -> None:
-    head = client.get("/").text.split("</head>")[0]
-
-    assert 'localStorage.getItem("phonePreview")' in head
-    assert "data-phone-preview" in head
-
-
-def test_mobile_gate_only_lifted_by_the_preview_hook() -> None:
+def test_layouts_meet_at_one_breakpoint() -> None:
     css = Path("app/static/css/input.css").read_text(encoding="utf-8")
 
-    assert "html:not([data-phone-preview]) #mobile-gate" in css
-    # One breakpoint between the layouts.
     assert "640px" not in css
     assert "641px" not in css
 
