@@ -98,10 +98,12 @@
     {{ bar("h-7 w-24") }}
   </div>
 {% endmacro %}
-{% macro stat_card(label, classes) %}
+{# note: the line the phone's summary cards have under their number. #}
+{% macro stat_card(label, classes, note=false) %}
   <div class="card {{ classes }}">
     <div class="card-label">{{ label }}</div>
     {{ bar("h-7 w-24") }}
+    {% if note %}<div class="summary-note phone-only">{{ bar("inline-block align-middle h-3 w-40") }}</div>{% endif %}
   </div>
 {% endmacro %}
 {% macro item_cards() %}
@@ -258,9 +260,7 @@
     <div class="pie-row">
       <div class="skel-bar pie-chart rounded-full"></div>
       <div class="legend">
-        {% for _ in range(4) %}
-          <div class="legend-row">{{ bar("h-3 w-full") }}</div>
-        {% endfor %}
+        {% for _ in range(4) %}<div class="legend-row">{{ bar("h-3 w-full") }}</div>{% endfor %}
       </div>
     </div>
   </div>
@@ -381,7 +381,7 @@
 </div>
 <div class="skel-route card-lists" data-skel-route="/goals">
   {{ head("goals") }}
-  {{ stat_card('Saved so far', 'summary-card phone-only') }}
+  {{ stat_card('Saved so far', 'summary-card phone-only', note=true) }}
   <div class="section section-cards">
     {{ section_title("Goals", filtered=true) }}
     {{ table(goals_columns, table_class="led-goals", add_row=true, row_class="row-goal") }}
@@ -391,7 +391,7 @@
 </div>
 <div class="skel-route card-lists" data-skel-route="/credit">
   {{ head("credit") }}
-  {{ stat_card("Used across " ~ bar("inline-block h-3 w-4") ~ " lines", "summary-card phone-only") }}
+  {{ stat_card("Used across " ~ bar("inline-block h-3 w-4") ~ " lines", "summary-card phone-only", note=true) }}
   <div class="section section-cards">
     {{ section_title("Credit lines", filtered=true) }}
     {{ table(credit_columns, table_class="led-goals", add_row=true, row_class="row-credit") }}
@@ -401,7 +401,7 @@
 </div>
 <div class="skel-route card-lists" data-skel-route="/assets">
   {{ head("assets") }}
-  {{ stat_card('Total assets', 'summary-card mb-5 max-w-xs') }}
+  {{ stat_card('Total assets', 'summary-card mb-5 max-w-xs', note=true) }}
   <div class="section section-cards">
     {{ section_title("Assets", filtered=true) }}
     {{ table(assets_columns, table_class="led-ledger", add_row=true, row_class="row-asset") }}

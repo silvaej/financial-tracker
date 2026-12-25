@@ -52,8 +52,19 @@ def test_rows_are_titled_sheets_with_an_add_bar(client: TestClient) -> None:
     ]:
         page = client.post(path, data=data).text
 
+        # What the card and sheet CSS, and ROW_SHEET, hang off.
+        assert f'<div id="{path[1:]}-page" class="card-lists">' in page
+        assert f'class="row-card row-{slug}"' in page
         assert f'data-sheet-title="Add {noun}"' in page
         assert f'data-sheet-title="Edit {noun}"' in page
         assert "data-sheet-backdrop" in page
         assert f'data-add-row="add-{slug}-row"' in page
         assert f'data-add-trigger="add-{slug}-trigger"' in page
+
+
+def test_card_pages_rows_are_opened_as_sheets(client: TestClient) -> None:
+    page = client.get("/goals").text
+
+    match = re.search(r"const ROW_SHEET = (.*?)\.map\(", page, re.S)
+    assert match is not None
+    assert '".card-lists"' in match.group(1)
