@@ -356,6 +356,9 @@
 
   function initCashflowCanvases() {
     document.querySelectorAll(".canvas").forEach((canvas) => {
+      // Hidden by the phone layout (#276): nodes have no size to fit or draw
+      // to. The media query listener below comes back once it is shown.
+      if (!canvas.clientWidth) return;
       redrawCanvas(canvas);
       refreshCanvasValidation(canvas);
       updateUndoButton(canvas);
@@ -1074,6 +1077,7 @@
     document.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerup", onPointerUp);
     document.body.addEventListener("htmx:afterSettle", initCashflowCanvases);
+    window.matchMedia("(max-width: 767px)").addEventListener("change", initCashflowCanvases);
 
     document.addEventListener("click", (evt) => {
       const removeNodeBtn = evt.target.closest(".canvas-node-remove");
