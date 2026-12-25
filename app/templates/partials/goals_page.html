@@ -7,12 +7,19 @@
   {% set _ = channel_options.append(("none", "No channel")) %}
 {% endif %}
 {% set round_up_options = [('on', 'On'), ('off', 'Off')] %}
-<div id="goals-page">
+<div id="goals-page" class="card-lists">
   <div class="page-head">
     <div>{{ macros.page_title("goals") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/goals/nudge/dismiss", "#goals-page", "Save toward something specific", "Set a target and fund it a little each payout — Goals track progress separately from your regular channel balances.") }}
-  <div class="section" data-list="goals">
+  <div class="card summary-card phone-only">
+    <div class="card-label">Saved so far</div>
+    <div class="card-value">{{ macros.peso(saved_total) }}</div>
+    <div class="summary-note">
+      of {{ macros.peso(target_total) }} across {{ goals|length }} goal{{ "" if goals|length == 1 else "s" }}
+    </div>
+  </div>
+  <div class="section section-cards" data-list="goals">
     <div class="section-title">
       <span>Goals{{ macros.count_pill(goals|length, "total") }}</span>
       {{ macros.filter_button('goals', 'goals') }}
@@ -49,6 +56,8 @@
           {% for item in goals %}
             {% set goal = item.goal %}
             <tr data-row
+                class="row-card row-goal"
+                data-sheet-title="Edit goal"
                 data-key="{{ goal.id }}"
                 data-f-name="{{ goal.name }}"
                 data-f-channel="{{ goal.channel_id or 'none' }}"
@@ -58,6 +67,11 @@
                 data-f-months="{{ goal.months }}">
               <td data-label="Name">
                 <span class="view-goal-{{ goal.id }}">{{ goal.name }}</span>
+                <span class="card-only card-pct">{{ item.pct|round|int }}%</span>
+                <span class="card-only card-sub">
+                  {%- if goal.channel %}{{ goal.channel.name }} &middot; {% endif -%}
+                  {{ goal.months }} month{{ "" if goal.months == 1 else "s" }}
+                </span>
                 <form id="goal-edit-form-{{ goal.id }}"
                       hx-patch="/goals/{{ goal.id }}"
                       hx-target="#goals-page"
@@ -138,12 +152,17 @@
                 <div class="bar-track">
                   <div class="bar-fill" style="width: {{ item.pct }}%"></div>
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1">
+                <div class="text-[11px] text-ink-soft mt-1 card-hide">
                   {{ item.pct|round|int }}% &middot; {{ macros.peso(item.per_payout) }}/payout
+                </div>
+                <div class="card-only card-split">
+                  <span>{{ macros.peso(goal.allocated) }}</span>
+                  <span>{{ macros.peso(goal.target) }}</span>
                 </div>
               </td>
               <td class="led-actions">
                 <div class="view-goal-{{ goal.id }} flex items-center gap-1">
+                  <span class="card-only card-foot">{{ macros.peso(item.per_payout) }}/payout</span>
                   <button type="button"
                           class="icon-btn icon-btn-toggle"
                           title="Round up to nearest {{ currency_symbol }}100"
@@ -183,6 +202,7 @@
           </tr>
           <tr id="add-goal-row"
               class="row-editing hidden"
+              data-sheet-title="Add goal"
               data-add-trigger="add-goal-trigger">
             <td data-label="Name">
               <input class="field"
@@ -245,7 +265,7 @@
                 Round up to nearest {{ currency_symbol }}100
               </label>
             </td>
-            {{ macros.add_actions("goal") }}
+            {{ macros.add_actions('goal', 'Add goal') }}
           </tr>
         </tbody>
       </table>
@@ -260,4 +280,6 @@
         {"key": "months", "label": "Months", "type": "range"}
         ]) }}
   </div>
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
+  {{ macros.add_bar('Add goal', {'data-add-row': 'add-goal-row', 'data-add-trigger': 'add-goal-trigger'}) }}
 </div>

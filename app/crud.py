@@ -1768,6 +1768,8 @@ def goals_page_data(db: Session, user_id: int) -> dict:
             }
             for g in goals
         ],
+        "saved_total": sum(float(g.allocated) for g in goals),
+        "target_total": sum(float(g.target) for g in goals),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "goals", is_empty=not goals),
     }
@@ -1823,8 +1825,16 @@ def credit_utilization(credit_line: models.CreditLine) -> dict:
 
 def credit_page_data(db: Session, user_id: int) -> dict:
     lines = list_credit_lines(db, user_id)
+    used_total = sum(float(c.used) for c in lines)
+    limit_total = sum(float(c.limit) for c in lines)
     return {
-        "credit_lines": [{"line": c, **credit_utilization(c)} for c in lines],
+        "credit_lines": [
+            {"line": c, "available": float(c.limit) - float(c.used), **credit_utilization(c)}
+            for c in lines
+        ],
+        "used_total": used_total,
+        "limit_total": limit_total,
+        "used_pct": used_total / limit_total * 100 if limit_total else 0.0,
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "credit", is_empty=not lines),
     }

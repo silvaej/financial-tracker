@@ -41,6 +41,11 @@
     {% if filtered %}{{ filter() }}{% endif %}
   </div>
 {% endmacro %}
+{% macro add_bar(label) %}
+  <div class="add-bar">
+    <span class="add-bar-btn flex items-center justify-center">{{ label }}</span>
+  </div>
+{% endmacro %}
 {# columns: (col class, header, cell class). A blank header is the actions
    column. The cell classes and data-label drive the narrow card layout. #}
 {% macro table(columns, table_class="", add_row=false, row_class="") %}
@@ -93,10 +98,12 @@
     {{ bar("h-7 w-24") }}
   </div>
 {% endmacro %}
-{% macro stat_card(label, classes) %}
+{# note: the line the phone's summary cards have under their number. #}
+{% macro stat_card(label, classes, note=false) %}
   <div class="card {{ classes }}">
     <div class="card-label">{{ label }}</div>
     {{ bar("h-7 w-24") }}
+    {% if note %}<div class="summary-note phone-only">{{ bar("inline-block align-middle h-3 w-40") }}</div>{% endif %}
   </div>
 {% endmacro %}
 {% macro item_cards() %}
@@ -253,9 +260,7 @@
     <div class="pie-row">
       <div class="skel-bar pie-chart rounded-full"></div>
       <div class="legend">
-        {% for _ in range(4) %}
-          <div class="legend-row">{{ bar("h-3 w-full") }}</div>
-        {% endfor %}
+        {% for _ in range(4) %}<div class="legend-row">{{ bar("h-3 w-full") }}</div>{% endfor %}
       </div>
     </div>
   </div>
@@ -311,9 +316,7 @@
     {{ table(one_time_columns, table_class="led-expenses", add_row=true, row_class="row-once") }}
     {{ pager() }}
   </div>
-  <div class="add-bar">
-    <span class="add-bar-btn flex items-center justify-center">+ Add expense</span>
-  </div>
+  {{ add_bar("+ Add expense") }}
 </div>
 <div class="skel-route" data-skel-route="/cashflow">
   {{ head("cashflow") }}
@@ -376,30 +379,35 @@
     </div>
   {% endfor %}
 </div>
-<div class="skel-route" data-skel-route="/goals">
+<div class="skel-route card-lists" data-skel-route="/goals">
   {{ head("goals") }}
-  <div class="section">
+  {{ stat_card('Saved so far', 'summary-card phone-only', note=true) }}
+  <div class="section section-cards">
     {{ section_title("Goals", filtered=true) }}
-    {{ table(goals_columns, table_class="led-goals", add_row=true) }}
+    {{ table(goals_columns, table_class="led-goals", add_row=true, row_class="row-goal") }}
     {{ pager() }}
   </div>
+  {{ add_bar("+ Add goal") }}
 </div>
-<div class="skel-route" data-skel-route="/credit">
+<div class="skel-route card-lists" data-skel-route="/credit">
   {{ head("credit") }}
-  <div class="section">
+  {{ stat_card("Used across " ~ bar("inline-block h-3 w-4") ~ " lines", "summary-card phone-only", note=true) }}
+  <div class="section section-cards">
     {{ section_title("Credit lines", filtered=true) }}
-    {{ table(credit_columns, table_class="led-goals", add_row=true) }}
+    {{ table(credit_columns, table_class="led-goals", add_row=true, row_class="row-credit") }}
     {{ pager() }}
   </div>
+  {{ add_bar("+ Add credit line") }}
 </div>
-<div class="skel-route" data-skel-route="/assets">
+<div class="skel-route card-lists" data-skel-route="/assets">
   {{ head("assets") }}
-  {{ stat_card('Total assets', 'mb-5 max-w-xs') }}
-  <div class="section">
+  {{ stat_card('Total assets', 'summary-card mb-5 max-w-xs', note=true) }}
+  <div class="section section-cards">
     {{ section_title("Assets", filtered=true) }}
-    {{ table(assets_columns, table_class="led-ledger", add_row=true) }}
+    {{ table(assets_columns, table_class="led-ledger", add_row=true, row_class="row-asset") }}
     {{ pager() }}
   </div>
+  {{ add_bar("+ Add asset") }}
 </div>
 <div class="skel-route" data-skel-route="/calendar">
   {{ head("calendar") }}
