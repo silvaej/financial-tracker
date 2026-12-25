@@ -27,7 +27,9 @@
             <div class="page-sub">Access is invite-only. Ask whoever runs this ledger for a key.</div>
           </div>
           {% if error %}<p class="text-sm text-rust">{{ error }}</p>{% endif %}
-          <form method="get" class="auth-signup-form flex flex-col gap-5">
+          <form method="get"
+                class="auth-signup-form flex flex-col gap-5"
+                data-key-valid="{{ 'true' if key_valid else 'false' }}">
             <input type="hidden" name="intent" value="signup">
             {% include "partials/signup_key_section.html" %}
             <label class="checkbox-row">
@@ -40,10 +42,11 @@
             </label>
           </form>
           <div class="auth-footer-line">
-            Already have an account? <a class="text-accent font-semibold" href="/login">Log in</a>
+            Already have an account? <a class="auth-footer-link text-accent font-semibold" href="/login">Log in</a>
           </div>
         </div>
       </div>
     </div>
+    <script src="{{ url_for('static', path='js/signup.js') }}"></script>
   </body>
 </html>

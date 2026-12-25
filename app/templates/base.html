@@ -1028,6 +1028,16 @@
       document.body.addEventListener("htmx:afterSettle", outlinePickedDay);
       phoneLayout.addEventListener("change", outlinePickedDay);
 
+      // Setup swaps the page in place, which keeps the last step's scroll; on a
+      // phone each step is its own screen (#276), so a new one opens at the top.
+      const setupStep = () => document.querySelector("#page-content [data-step]")?.dataset.step;
+      let shownStep = setupStep();
+      document.body.addEventListener("htmx:afterSettle", () => {
+        const step = setupStep();
+        if (step !== shownStep && phoneLayout.matches) document.getElementById("page-content").scrollTop = 0;
+        shownStep = step;
+      });
+
       function toggleEditMode(id) {
         // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);
@@ -1165,11 +1175,26 @@
         row.querySelector('[name="color"]').value = color;
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
+        clearPickedPreset(itemEl);
+        itemEl.setAttribute("aria-pressed", "true");
         closeAllPresetPopovers();
         // The tile just used is gone; not the name field, which would raise a
         // phone's keyboard.
         row.querySelector(".preset-trigger").focus({ preventScroll: true });
         syncRowSubmits();
+      }
+
+      function clearPickedPreset(el) {
+        el.closest("tr").querySelectorAll(".preset-tile[aria-pressed]").forEach((tile) => {
+          tile.removeAttribute("aria-pressed");
+        });
+      }
+
+      // Setup's preset grid on phones (#276).
+      function toggleAllPresets(button) {
+        const all = button.closest(".preset-popover-wrap").classList.toggle("presets-all");
+        button.setAttribute("aria-expanded", all);
+        button.textContent = all ? "Show fewer" : button.dataset.more;
       }
 
       function prefillTransferAmount(selectEl) {

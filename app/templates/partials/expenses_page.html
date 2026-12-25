@@ -38,6 +38,8 @@
 {% set payment_options = [('paid', 'Paid'), ('unpaid', 'Unpaid')] %}
 {# Phone layout (#276): one list per segment. Setup opens on the one its step is about. #}
 {% set expense_segments = [('bills', 'Bills'), ('one-time', 'One-time'), ('payouts', 'Payouts'), ('channels', 'Channels'), ('categories', 'Categories')] %}
+{# The eight presets setup shows on a phone before "Show all". #}
+{% set featured_presets = ["BPI", "BDO", "Metrobank", "UnionBank", "GCash", "Maya", "SeaBank", "GrabPay"] %}
 {% set onboarding_segment = {1: "channels", 2: "payouts", 3: "bills"}.get(onboarding_step) %}
 <div id="expenses-page" class="expenses-lists">
   <div class="page-head">
@@ -46,7 +48,10 @@
   </div>
   {{ macros.nudge_banner(show_payout_notice, "/expenses/notice/dismiss", "#expenses-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
   {% if onboarding_step %}
-    <div class="onboard-banner">
+    {# On phones the banner is the step's header and the open row below it the
+       form; input.css hides the rest of the page. #}
+    <div class="onboard-banner" data-step="{{ onboarding_step }}">
+      <div class="onboard-brand phone-only">{{ macros.brand_wordmark("lg") }}</div>
       <div class="onboard-progress">
         <div class="onboard-progress-seg{{ ' done' if onboarding_step >= 1 else '' }}"></div>
         <div class="onboard-progress-seg{{ ' done' if onboarding_step >= 2 else '' }}"></div>
@@ -55,14 +60,20 @@
       <div class="onboard-banner-text">
         {% if onboarding_step == 1 %}
           <div class="onboard-step-label">Step 1 of 3</div>
+          <h1 class="onboard-title phone-only">Add a channel</h1>
+          <p class="onboard-sub phone-only">Any account money moves through, like a bank or e-wallet.</p>
           <div class="onboard-step-copy">Add a channel — any account money moves through, like a bank or e-wallet.</div>
         {% elif onboarding_step == 2 %}
           <div class="onboard-step-label">Step 2 of 3</div>
+          <h1 class="onboard-title phone-only">Set up a payout</h1>
+          <p class="onboard-sub phone-only">When income arrives and how much lands in {{ onboarding_latest_channel.name }}.</p>
           <div class="onboard-step-copy">
             Set up when income arrives and how much lands in {{ onboarding_latest_channel.name }}.
           </div>
         {% else %}
           <div class="onboard-step-label">Step 3 of 3 &middot; optional</div>
+          <h1 class="onboard-title phone-only">Add a recurring bill</h1>
+          <p class="onboard-sub phone-only">Something paid from {{ onboarding_latest_channel.name }}, like rent or a subscription.</p>
           <div class="onboard-step-copy">
             Add a recurring bill against {{ onboarding_latest_channel.name }}, like rent or a subscription.
           </div>
@@ -238,7 +249,7 @@
                        form="add-channel-form"
                        placeholder="Channel name"
                        aria-label="Channel name"
-                       oninput="this.form.elements.badge_label.value = ''"
+                       oninput="this.form.elements.badge_label.value = ''; clearPickedPreset(this)"
                        required>
                 <div class="ed-extras">
                   <input class="ed-color"
@@ -266,7 +277,7 @@
                         <div class="preset-grid">
                           {% for preset in presets %}
                             <button type="button"
-                                    class="preset-tile"
+                                    class="preset-tile{{ ' preset-tile-featured' if preset.name in featured_presets }}"
                                     onclick="applyChannelPreset('{{ preset.name }}', '{{ preset.color }}', '{{ preset.type }}', '{{ preset.short }}', this)">
                               <span class="badge badge-lg {{ 'text-white' if badge_text_is_white(preset.color) else 'text-black' }}"
                                     style="background: {{ preset.color }}">{{ preset.short }}</span>
@@ -276,6 +287,14 @@
                         </div>
                       {% endfor %}
                     </div>
+                    {% if onboarding_step == 1 %}
+                      {% set preset_count = channel_preset_groups.values()|map("length")|sum %}
+                      <button type="button"
+                              class="preset-more phone-only"
+                              data-more="Show all {{ preset_count }} presets"
+                              aria-expanded="false"
+                              onclick="toggleAllPresets(this)">Show all {{ preset_count }} presets</button>
+                    {% endif %}
                   </div>
                   {{ macros.file_link("logo", "Logo", form="add-channel-form", title="Optional custom logo image (overrides the preset badge)") }}
                   {{ macros.file_link("qr", "QR code", form="add-channel-form", title="Optional QR code for paying into this channel") }}
@@ -939,7 +958,7 @@
                        required>
               </div>
             </td>
-            {{ macros.add_actions('expense', 'Add recurring expense') }}
+            {{ macros.add_actions('expense', 'Add bill' if onboarding_step == 3 else 'Add recurring expense') }}
           </tr>
         </tbody>
       </table>
