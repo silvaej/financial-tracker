@@ -2176,7 +2176,7 @@
   /* A line between rows, none under the last (bill cards draw their own). */
   .led
     tbody
-    tr.row-card:is(.row-once, .row-channel, .row-category, .row-asset):not(.list-row-hidden)
+    tr.row-card:is(.row-once, .row-channel, .row-category, .row-asset, .row-move):not(.list-row-hidden)
     ~ tr.row-card:not(.list-row-hidden) {
     border-top: 1px solid var(--color-line);
   }
@@ -2488,6 +2488,138 @@
     }
     & td:is([data-label="Progress"], [data-label="Utilization"]) {
       display: none;
+    }
+  }
+}
+
+/* Cash Flow's phone list (#276): warnings, balances after the payout, then
+   transfers. The canvas sections are hidden with max-md:hidden. */
+@media (max-width: 767px) {
+  .cf-warn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.84375rem;
+    overflow-wrap: anywhere;
+  }
+  .cf-warn > div {
+    min-width: 0;
+    color: var(--color-ink);
+  }
+  .cf-warn strong {
+    font-weight: 600;
+  }
+  .cf-dot {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: currentColor;
+  }
+  .cf-title {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .cf-balance {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .cf-balance:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .cf-balance-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .cf-balance-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+  .cf-net {
+    margin-left: auto;
+    font-weight: 600;
+  }
+  .cf-flow {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-empty {
+    padding: 0.625rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-add {
+    margin-top: 0.75rem;
+  }
+
+  /* Each transfer is one button that opens its sheet. */
+  .led tbody tr.row-card.row-move:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 3.25rem;
+
+    & td:is([data-label="Amount"], .led-actions) {
+      display: none;
+    }
+  }
+  .led-moves tbody tr:not(.row-card, .row-editing) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  /* :not(.hidden) so toggleEditMode can still take it out of its sheet. */
+  .cf-move:not(.hidden) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* A long name wraps beside the amount; a huge amount drops under it. */
+  .cf-move-names {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cf-move-names > span {
+    display: block;
+  }
+  .cf-move-from {
+    font-size: 0.75rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-move > .num {
+    margin-left: auto;
+  }
+
+  /* The sheets: what moves where, then the amount. */
+  .card-lists .led tbody tr.row-editing.row-move:not(.hidden) {
+    & td[data-label="Name"]::before {
+      content: none;
+    }
+    & :is(.cf-route, td[data-label="From"], td[data-label="To"]) {
+      order: 1;
+      flex: 0 0 100%;
+    }
+    & td[data-label="Amount"] {
+      flex-basis: 100%;
     }
   }
 }

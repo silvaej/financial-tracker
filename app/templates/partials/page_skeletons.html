@@ -318,11 +318,29 @@
   </div>
   {{ add_bar("+ Add expense") }}
 </div>
-<div class="skel-route" data-skel-route="/cashflow">
-  {{ head("cashflow") }}
+<div class="skel-route card-lists" data-skel-route="/cashflow">
+  {{ head("cashflow", [bar("h-3 w-9") , bar("h-3 w-9")]) }}
   {{ month_nav() }}
-  {% for _ in range(2) %}
+  <div class="phone-only">
     <div class="section">
+      <h2 class="cf-title">After this payout</h2>
+      {% for _ in range(4) %}
+        <div class="cf-balance">
+          {{ bar("h-5 w-5 rounded-full") }}
+          <div class="cf-balance-body">
+            <div class="cf-balance-head">{{ bar("h-3 w-28") }}{{ bar("h-3 w-20") }}</div>
+            {{ bar("h-2.5 w-32 mt-2") }}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    <div class="section">
+      <h2 class="cf-title">Transfers</h2>
+      {{ table([("", "Name", "") , ("", "Amount", "num"), ("", "", "led-actions")], table_class="led-moves", row_class="row-move") }}
+    </div>
+  </div>
+  {% for _ in range(2) %}
+    <div class="section max-md:hidden">
       <div class="section-title">
         <span>{{ bar("inline-block align-middle h-4 w-10 mr-1") }}cash flow</span>
       </div>
@@ -536,8 +554,6 @@
   </div>
   <div class="section">
     <div class="section-title">{{ bar("h-4 w-24") }}</div>
-    {% for _ in range(3) %}
-      {{ bar("h-3 w-full mb-3") }}
-    {% endfor %}
+    {% for _ in range(3) %}{{ bar("h-3 w-full mb-3") }}{% endfor %}
   </div>
 </div>

@@ -56,7 +56,9 @@ def test_page_description_sits_behind_info_icon(
 
     assert 'class="page-sub"' not in content
     assert f'aria-label="About {title}"' in content
-    tip = re.search(r'role="tooltip" id="about-[\w-]+">([^<]*)</span>', content)
+    tip = re.search(
+        r'role="tooltip" id="about-[\w-]+">(?:<span class="max-md:hidden">)?([^<]*)</span>', content
+    )
     assert tip is not None
     assert tip.group(1).startswith(description)
     assert not tip.group(1).endswith(".")
