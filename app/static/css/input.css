@@ -1328,6 +1328,9 @@
   .canvas-zoom-btn {
     @apply flex items-center justify-center w-7 h-7 text-ink-soft hover:bg-paper-dim hover:text-ink cursor-pointer;
   }
+  .canvas-zoom-btn:disabled {
+    @apply opacity-40 cursor-not-allowed hover:bg-transparent hover:text-ink-soft;
+  }
   /* .canvas-zoom-control clips its children, so these rings go inside. */
   .canvas-zoom-btn:focus-visible,
   .canvas-zoom-level:focus-visible {
