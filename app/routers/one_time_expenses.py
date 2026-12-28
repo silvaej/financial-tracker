@@ -16,10 +16,17 @@ router = APIRouter(prefix="/one-time-expenses", tags=["one-time-expenses"])
 MAX_RECEIPT_BYTES = 5 * 1024 * 1024
 
 
-def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
-    return templates.TemplateResponse(
-        request, "partials/expenses_page.html", crud.expenses_page_data(db, user_id)
-    )
+def _render_page(
+    request: Request, db: Session, user_id: int, saved: models.OneTimeExpense | None = None
+) -> HTMLResponse:
+    context = crud.expenses_page_data(db, user_id)
+    # An entry saved into a past month isn't listed, so the page says so.
+    if saved is not None and crud.is_before_this_month(saved.date, context["today"]):
+        context["past_dated_expense"] = saved
+        context["this_month_label"] = crud.month_label(
+            context["today"].year, context["today"].month
+        )
+    return templates.TemplateResponse(request, "partials/expenses_page.html", context)
 
 
 async def _read_receipt(receipt: UploadFile | None) -> tuple[bytes, str] | None:
@@ -59,7 +66,7 @@ async def create_one_time_expense(
         crud.set_one_time_expense_receipt(
             db, expense.id, receipt_payload[0], receipt_payload[1], current_user.id
         )
-    return _render_page(request, db, current_user.id)
+    return _render_page(request, db, current_user.id, saved=expense)
 
 
 @router.patch("/{expense_id}")
@@ -78,7 +85,7 @@ async def update_one_time_expense(
 ) -> HTMLResponse:
     receipt_payload = await _read_receipt(receipt)
     try:
-        crud.update_one_time_expense(
+        expense = crud.update_one_time_expense(
             db,
             expense_id,
             schemas.OneTimeExpenseUpdate(
@@ -97,7 +104,7 @@ async def update_one_time_expense(
         crud.set_one_time_expense_receipt(
             db, expense_id, receipt_payload[0], receipt_payload[1], current_user.id
         )
-    return _render_page(request, db, current_user.id)
+    return _render_page(request, db, current_user.id, saved=expense)
 
 
 @router.delete("/{expense_id}")
@@ -108,16 +115,6 @@ def delete_one_time_expense(
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     crud.delete_one_time_expense(db, expense_id, current_user.id)
-    return _render_page(request, db, current_user.id)
-
-
-@router.post("/clear")
-def clear_one_time_expenses(
-    request: Request,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> HTMLResponse:
-    crud.clear_one_time_expenses(db, current_user.id)
     return _render_page(request, db, current_user.id)
 
 

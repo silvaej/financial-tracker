@@ -260,8 +260,8 @@ class OneTimeExpense(Base):
     Channel, subtracted from its channel balance the same way) but with a
     real calendar `date` recording when it happened instead of due_day/paid/
     active, since a one-off has no "next cycle" for those to reset against.
-    The Expenses page's "Clear all" wipes every row a user has via
-    crud.clear_one_time_expenses, rather than a per-row paid marker.
+    Rows are never removed by a month changing: the Expenses page just stops
+    listing those dated before the current month.
 
     Anchored to a Payout (#271): the chosen payout template's latest
     occurrence on or before `date`, so the board can sit in the month before

@@ -2,8 +2,8 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
-from collections.abc import Generator
-from datetime import UTC, datetime
+from collections.abc import Callable, Generator
+from datetime import UTC, date, datetime
 from typing import Any
 
 import httpx
@@ -217,3 +217,24 @@ def oauth_login(
         follow_redirects=False,
     )
     return client.get(f"/auth/{provider}/callback", follow_redirects=False)
+
+
+@pytest.fixture
+def freeze_today(monkeypatch: pytest.MonkeyPatch) -> Callable[[date], None]:
+    """Pins `date.today()` in crud. One-time expenses are listed by month, so
+    tests with fixed dates have to say what month it is."""
+
+    def freeze(today: date) -> None:
+        class FrozenDate(date):
+            @classmethod
+            def today(cls) -> "FrozenDate":
+                return cls(today.year, today.month, today.day)
+
+        monkeypatch.setattr(crud, "date", FrozenDate)
+
+    return freeze
+
+
+@pytest.fixture
+def september_2026(freeze_today: Callable[[date], None]) -> None:
+    freeze_today(date(2026, 9, 20))
