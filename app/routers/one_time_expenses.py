@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import parse_optional_id
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.image_uploads import read_receipt_upload
 from app.templating import templates
 
@@ -30,7 +30,7 @@ async def _read_receipt(receipt: UploadFile | None) -> tuple[bytes, str] | None:
 async def create_one_time_expense(
     request: Request,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: int = Form(...),
     payout_template_id: int = Form(...),
     category_id: str = Form(""),
@@ -67,7 +67,7 @@ async def update_one_time_expense(
     request: Request,
     expense_id: int,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: int = Form(...),
     payout_template_id: int = Form(...),
     category_id: str = Form(""),

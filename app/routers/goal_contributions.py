@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/goal-contributions", tags=["goal-contributions"])
@@ -28,7 +29,7 @@ def create_goal_contribution(
     goal_id: int = Form(...),
     channel_id: int = Form(...),
     payout_id: int = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -52,7 +53,7 @@ def create_goal_contribution(
 def update_goal_contribution(
     request: Request,
     contribution_id: int,
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:

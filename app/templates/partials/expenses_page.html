@@ -195,14 +195,7 @@
               <td class="num" data-label="Actual balance">
                 <span class="view-channel-{{ channel.id }}">{{ macros.peso(channel.current_amount) }}</span>
                 <div class="edit-channel-{{ channel.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="current_amount"
-                         form="channel-edit-form-{{ channel.id }}"
-                         aria-label="Actual balance"
-                         value="{{ channel.current_amount }}">
+                  {{ macros.money_input(name="current_amount", value=channel.current_amount, form="channel-edit-form-" ~ channel.id, label="Actual balance", negative=true) }}
                 </div>
               </td>
               <td class="led-actions">
@@ -321,7 +314,7 @@
     {{ macros.filter_dialog("channels", "channels", [
         {"key": "name", "label": "Name contains", "type": "text"},
         {"key": "type", "label": "Type", "type": "chips", "options": channel_type_options},
-        {"key": "balance", "label": "Actual balance", "type": "range"}
+        {"key": "balance", "label": "Actual balance", "type": "range", "money": true}
         ]) }}
   </div>
   <div class="section section-cards{{ ' section-onboarding-active' if onboarding_step == 2 else '' }}"
@@ -400,14 +393,7 @@
               <td class="num" data-label="Income">
                 <span class="view-payout-template-{{ payout_template.id }}">{{ macros.peso(payout_template.income_amount) }}</span>
                 <div class="edit-payout-template-{{ payout_template.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="income_amount"
-                         form="edit-payout-template-form-{{ payout_template.id }}"
-                         aria-label="Income"
-                         value="{{ payout_template.income_amount }}">
+                  {{ macros.money_input(name="income_amount", value=payout_template.income_amount, form="edit-payout-template-form-" ~ payout_template.id, label="Income") }}
                 </div>
               </td>
               <td data-label="Receiving channel">
@@ -482,14 +468,7 @@
             </td>
             <td class="num" data-label="Income">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="income_amount"
-                       form="add-payout-template-form"
-                       placeholder="Income"
-                       aria-label="Income">
+                {{ macros.money_input(name="income_amount", form="add-payout-template-form", label="Income", placeholder="Income") }}
               </div>
             </td>
             <td data-label="Receiving channel">
@@ -829,15 +808,7 @@
               <td class="num led-inline led-inline-2" data-label="Amount">
                 <span class="view-expense-{{ expense.id }}">{{ macros.peso(expense.amount) }}</span>
                 <div class="edit-expense-{{ expense.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="amount"
-                         form="expense-edit-form-{{ expense.id }}"
-                         aria-label="Amount"
-                         required
-                         value="{{ expense.amount }}">
+                  {{ macros.money_input(name="amount", value=expense.amount, form="expense-edit-form-" ~ expense.id, label="Amount", required=true) }}
                 </div>
               </td>
               <td class="led-actions">
@@ -947,15 +918,7 @@
             </td>
             <td class="num led-inline led-inline-2" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="amount"
-                       form="add-expense-form"
-                       placeholder="Amount"
-                       aria-label="Amount"
-                       required>
+                {{ macros.money_input(name="amount", form="add-expense-form", label="Amount", placeholder="Amount", required=true) }}
               </div>
             </td>
             {{ macros.add_actions('expense', 'Add bill' if onboarding_step == 3 else 'Add recurring expense') }}
@@ -972,7 +935,7 @@
         {"key": "status", "label": "Status", "type": "chips", "options": status_options},
         {"key": "payment", "label": "Payment", "type": "chips", "options": payment_options},
         {"key": "due-day", "label": "Due day", "type": "range"},
-        {"key": "amount", "label": "Amount", "type": "range"}
+        {"key": "amount", "label": "Amount", "type": "range", "money": true}
         ]) }}
   </div>
   <div class="section"
@@ -1156,15 +1119,7 @@
               <td class="num led-inline led-inline-2" data-label="Amount">
                 <span class="view-one-time-expense-{{ expense.id }}">{{ macros.peso(expense.amount) }}</span>
                 <div class="edit-one-time-expense-{{ expense.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="amount"
-                         form="one-time-expense-edit-form-{{ expense.id }}"
-                         aria-label="Amount"
-                         required
-                         value="{{ expense.amount }}">
+                  {{ macros.money_input(name="amount", value=expense.amount, form="one-time-expense-edit-form-" ~ expense.id, label="Amount", required=true) }}
                 </div>
               </td>
               <td class="led-actions">
@@ -1257,15 +1212,7 @@
             </td>
             <td class="num led-inline led-inline-2" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="amount"
-                       form="add-one-time-expense-form"
-                       placeholder="Amount"
-                       aria-label="Amount"
-                       required>
+                {{ macros.money_input(name="amount", form="add-one-time-expense-form", label="Amount", placeholder="Amount", required=true) }}
               </div>
             </td>
             {{ macros.add_actions('one-time-expense', 'Add one-time expense') }}
@@ -1280,7 +1227,7 @@
         {"key": "payout", "label": "Payout", "type": "chips", "options": payout_options},
         {"key": "category", "label": "Category", "type": "chips", "options": one_time_category_options},
         {"key": "month", "label": "Month", "type": "chips", "options": one_time_month_options},
-        {"key": "amount", "label": "Amount", "type": "range"}
+        {"key": "amount", "label": "Amount", "type": "range", "money": true}
         ]) }}
   </div>
   {# Behind an add or edit row shown as a phone sheet (static/js/sheets.js). #}

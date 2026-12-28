@@ -44,10 +44,12 @@
       // A row with no value (e.g. no due day) can't fall inside a range.
       if (actual === "") return false;
       const number = Number(actual);
-      return (
-        (filter.min === "" || number >= Number(filter.min)) &&
-        (filter.max === "" || number <= Number(filter.max))
-      );
+      // Money bounds are typed with commas; a lone "-" or "." bounds nothing.
+      const bound = (text, open) => {
+        const value = parseFloat(text.replace(/,/g, ""));
+        return Number.isNaN(value) ? open : value;
+      };
+      return number >= bound(filter.min, -Infinity) && number <= bound(filter.max, Infinity);
     });
   }
 

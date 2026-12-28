@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/payout-templates", tags=["payout-templates"])
@@ -23,7 +24,7 @@ def _parse_channel_id(raw: str) -> int | None:
 @router.post("")
 def create_payout_template(
     request: Request,
-    income_amount: float = Form(0),
+    income_amount: MoneyForm = 0,
     receiving_channel_id: str = Form(""),
     payout_day: int = Form(...),
     db: Session = Depends(get_db),
@@ -63,7 +64,7 @@ def update_payouts_per_month(
 def update_payout_template(
     request: Request,
     payout_template_id: int,
-    income_amount: float = Form(...),
+    income_amount: MoneyForm = REQUIRED,
     receiving_channel_id: str = Form(""),
     payout_day: int = Form(...),
     db: Session = Depends(get_db),

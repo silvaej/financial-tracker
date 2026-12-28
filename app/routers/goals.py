@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/goals", tags=["goals"])
@@ -18,10 +19,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
 
 def _parse_channel_id(raw: str) -> int | None:
     return int(raw) if raw else None
-
-
-def _parse_allocated(raw: str) -> float:
-    return float(raw) if raw else 0.0
 
 
 @router.get("")
@@ -38,10 +35,10 @@ def index(
 def create_goal(
     request: Request,
     name: str = Form(...),
-    target: float = Form(...),
+    target: MoneyForm = REQUIRED,
     months: int = Form(1),
     channel_id: str = Form(""),
-    allocated: str = Form(""),
+    allocated: MoneyForm = 0,
     round_up_to_hundred: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -54,7 +51,7 @@ def create_goal(
                 target=target,
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
-                allocated=_parse_allocated(allocated),
+                allocated=allocated,
                 round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,
@@ -69,10 +66,10 @@ def update_goal(
     request: Request,
     goal_id: int,
     name: str = Form(...),
-    target: float = Form(...),
+    target: MoneyForm = REQUIRED,
     months: int = Form(...),
     channel_id: str = Form(""),
-    allocated: str = Form(""),
+    allocated: MoneyForm = 0,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -85,7 +82,7 @@ def update_goal(
                 target=target,
                 months=months,
                 channel_id=_parse_channel_id(channel_id),
-                allocated=_parse_allocated(allocated),
+                allocated=allocated,
             ),
             current_user.id,
         )

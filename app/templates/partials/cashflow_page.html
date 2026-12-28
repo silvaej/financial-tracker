@@ -160,16 +160,7 @@
                   </td>
                   <td class="num" data-label="Amount">
                     <div class="edit-{{ move.key }} hidden items-center gap-1">
-                      <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                      <input class="field field-mono"
-                             type="number"
-                             step="0.01"
-                             min="0.01"
-                             name="amount"
-                             form="{{ move.key }}-form"
-                             aria-label="Amount"
-                             required
-                             value="{{ '%.2f'|format(move.amount) }}">
+                      {{ macros.money_input(name="amount", value=move.amount, form=move.key ~ "-form", label="Amount", required=true, width="w-full") }}
                     </div>
                   </td>
                   <td class="led-actions">
@@ -224,15 +215,7 @@
                 </td>
                 <td class="num" data-label="Amount">
                   <div class="flex items-center gap-1">
-                    <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                    <input class="field field-mono"
-                           type="number"
-                           step="0.01"
-                           min="0.01"
-                           name="amount"
-                           form="add-move-{{ data.payout_id }}-form"
-                           aria-label="Amount"
-                           required>
+                    {{ macros.money_input(name="amount", form="add-move-" ~ data.payout_id ~ "-form", label="Amount", required=true, width="w-full") }}
                   </div>
                 </td>
                 {{ macros.add_actions('move-' ~ data.payout_id, 'Add transfer') }}
@@ -431,12 +414,7 @@
                 <span class="view-transfer-{{ transfer.id }}"
                       onclick="toggleEditMode('transfer-{{ transfer.id }}')">{{ macros.peso(transfer.amount) }}</span>
                 <span class="edit-transfer-{{ transfer.id }} hidden">
-                  <input class="field field-mono w-20"
-                         type="number"
-                         step="0.01"
-                         value="{{ transfer.amount }}"
-                         data-role="edge-amount"
-                         aria-label="Transfer amount">
+                  {{ macros.money_input(value=transfer.amount, label="Transfer amount", width="w-20", attrs={"data-role": "edge-amount"}) }}
                 </span>
                 <button type="button"
                         class="icon-btn icon-btn-danger"
@@ -452,12 +430,7 @@
                 <span class="view-gc-{{ gc.id }}"
                       onclick="toggleEditMode('gc-{{ gc.id }}')">{{ macros.peso(gc.amount) }}</span>
                 <span class="edit-gc-{{ gc.id }} hidden">
-                  <input class="field field-mono w-20"
-                         type="number"
-                         step="0.01"
-                         value="{{ gc.amount }}"
-                         data-role="edge-amount"
-                         aria-label="Goal contribution amount">
+                  {{ macros.money_input(value=gc.amount, label="Goal contribution amount", width="w-20", attrs={"data-role": "edge-amount"}) }}
                 </span>
                 <button type="button"
                         class="icon-btn icon-btn-danger"

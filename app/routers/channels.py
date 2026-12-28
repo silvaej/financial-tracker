@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import MoneyForm
 from app.image_uploads import read_image_upload
 from app.templating import templates
 
@@ -71,7 +72,7 @@ async def update_channel(
     name: str = Form(...),
     color: str = Form(...),
     channel_type: str = Form(""),
-    current_amount: float = Form(0),
+    current_amount: MoneyForm = 0,
     logo: UploadFile | None = File(None),
     qr: UploadFile | None = File(None),
     db: Session = Depends(get_db),

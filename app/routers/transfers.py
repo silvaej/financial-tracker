@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/transfers", tags=["transfers"])
@@ -30,7 +31,7 @@ def create_transfer(
     to_channel_id: int | None = Form(None),
     # The phone's one "To" list: "channel-<id>" or "goal-<id>".
     destination: str = Form(""),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -75,7 +76,7 @@ def create_transfer(
 def update_transfer(
     request: Request,
     transfer_id: int,
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:

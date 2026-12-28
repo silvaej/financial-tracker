@@ -474,6 +474,10 @@
     return null;
   }
 
+  function parseAmount(text) {
+    return parseFloat(text.replace(/,/g, "")) || 0;
+  }
+
   function formatPeso(amount) {
     const sign = amount < 0 ? "-" : "";
     return (
@@ -761,13 +765,24 @@
 
     const editWrap = document.createElement("span");
     editWrap.className = "edit-" + toggleKey + " hidden";
+    // Same markup as macros.money_input.
+    const money = document.createElement("span");
+    money.className = "money font-mono w-20";
+    const symbol = document.createElement("span");
+    symbol.className = "money-symbol";
+    symbol.setAttribute("aria-hidden", "true");
+    symbol.textContent = window.CURRENCY_SYMBOL;
     const input = document.createElement("input");
-    input.className = "field field-mono w-20";
-    input.type = "number";
-    input.step = "0.01";
-    input.value = "0";
+    input.className = "field field-mono";
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.setAttribute("data-money", "");
+    input.setAttribute("aria-label", "Amount");
+    input.defaultValue = "0.00";
     input.dataset.role = "edge-amount";
-    editWrap.appendChild(input);
+    money.append(symbol, input);
+    editWrap.appendChild(money);
     label.appendChild(editWrap);
 
     const del = document.createElement("button");
@@ -814,7 +829,7 @@
         '.canvas-edge-label[data-edge-id="' + line.dataset.edgeId + '"]'
       );
       const input = label ? label.querySelector('[data-role="edge-amount"]') : null;
-      const amount = input ? parseFloat(input.value) || 0 : 0;
+      const amount = input ? parseAmount(input.value) : 0;
       if (toParts[0] === "goal") {
         goalContributions.push({ channel_id: fromId, goal_id: toId, amount });
       } else {
@@ -1188,7 +1203,10 @@
       // a second undo step, detected by the edit box already being closed.
       if (editWrap && editWrap.classList.contains("hidden")) return;
       pushUndo(canvas);
-      const amount = parseFloat(input.value) || 0;
+      // The snapshot above keeps the old amount for Undo; this keeps the new
+      // one in the next snapshot.
+      input.defaultValue = input.value;
+      const amount = parseAmount(input.value);
       const view = label.querySelector(".view-" + key);
       if (view) view.textContent = formatPeso(amount);
       if (editWrap) toggleEditMode(key);
@@ -1196,8 +1214,10 @@
       schedulePreview(canvas);
     }
 
-    document.addEventListener("change", (evt) => {
+    // Not "change": browsers skip it once money.js has rewritten the value.
+    document.addEventListener("focusout", (evt) => {
       if (!evt.target.matches('[data-role="edge-amount"]')) return;
+      if (evt.target.value === evt.target.defaultValue) return;
       commitEdgeAmount(evt.target);
     });
 

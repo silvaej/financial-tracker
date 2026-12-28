@@ -79,6 +79,27 @@
 {% macro peso(amount) -%}
   {{- '-' if amount < 0 else '' }}{{ currency_symbol }}{{ "{:,.2f}".format(amount|abs) }}
 {%- endmacro %}
+{# Every money field (#284): the user's currency symbol inside the box, and
+   commas added while typing (static/js/money.js). A text input, since number
+   inputs refuse commas; schemas.Money strips them again on the server. #}
+{% macro money_input(name=None, value=None, form=None, label=None, placeholder=None, required=False, negative=False, width="w-24", attrs={}) %}
+  <span class="money font-mono {{ width }}">
+    <span class="money-symbol" aria-hidden="true">{{ currency_symbol }}</span>
+    <input class="field field-mono"
+           type="text"
+           inputmode="decimal"
+           autocomplete="off"
+           data-money
+           {% if negative %}data-negative{% endif %}
+           {% if name %}name="{{ name }}"{% endif %}
+           {% if value is not none %}value="{{ '{:,.2f}'.format(value) }}"{% endif %}
+           {% if form %}form="{{ form }}"{% endif %}
+           {% if label %}aria-label="{{ label }}"{% endif %}
+           {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+           {% if required %}required{% endif %}
+           {{- attrs|xmlattr }}>
+  </span>
+{% endmacro %}
 {# A date saved from a date input. base.html rewrites the text the way this
    browser's own date field writes it (#285); this is the no-JS fallback. #}
 {% macro saved_date(value) -%}
@@ -411,6 +432,12 @@
                         data-filter-value="{{ value }}">{{ text }}</button>
               {% else %}
                 <span class="text-xs text-ink-soft">Nothing to choose from yet</span>
+              {% endfor %}
+            </div>
+          {% elif field.money %}
+            <div class="filter-range">
+              {% for role, bound in [("min", "Minimum"), ("max", "Maximum")] %}
+                {{ money_input(label=field.label ~ ", " ~ bound|lower, placeholder=bound, negative=true, width="w-full", attrs={"data-filter-input": role}) }}
               {% endfor %}
             </div>
           {% else %}

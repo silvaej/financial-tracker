@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -34,7 +35,7 @@ def index(
 def create_asset(
     request: Request,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -55,7 +56,7 @@ def update_asset(
     request: Request,
     asset_id: int,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
