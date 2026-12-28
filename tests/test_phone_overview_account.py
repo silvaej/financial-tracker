@@ -146,7 +146,7 @@ def test_calendar_cells_count_their_items_as_dots(client: TestClient) -> None:
     cell = page.split('data-date="2031-03-10"')[1].split('data-date="2031-03-11"')[0]
     day = client.get("/calendar/day?year=2031&month=3&date=2031-03-10").text
 
-    assert cell.count('class="cal-dot cal-dot-bill"') == 3
+    assert cell.count('class="cal-dot cal-dot-due"') == 3
     assert ">+1</span>" in cell
     assert ", 4 items" in cell
     assert 'data-date="2031-03-10"' in day

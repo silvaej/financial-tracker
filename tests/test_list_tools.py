@@ -43,7 +43,7 @@ def _row(html: str, name: str) -> str:
         ("/goals", "Goals", "Savings targets and the pace to hit them"),
         ("/credit", "Credit", "Credit lines and how close they are to their limit"),
         ("/assets", "Assets", "What you own, at a glance"),
-        ("/calendar", "Calendar", "Bill due dates and expected payouts"),
+        ("/calendar", "Calendar", "Bills, one-time expenses and expected payouts"),
         ("/account", "Account", "Manage your profile and preferences"),
         ("/nope", "Page not found", "The page you"),
     ],
