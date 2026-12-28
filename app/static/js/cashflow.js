@@ -344,10 +344,15 @@
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(buildCanvasPayload(canvas)),
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((preview) => {
-        if (!preview || previewRequestIds.get(canvas) !== requestId) return;
-        applyPreview(canvas, preview);
+      .then(async (res) => {
+        const body = await res.json();
+        if (previewRequestIds.get(canvas) !== requestId) return;
+        if (res.ok) {
+          applyPreview(canvas, body);
+        } else if (body.detail && window.showAlert) {
+          // A rejected amount: say why the balances are no longer moving.
+          window.showAlert(body.detail + " Balances weren't updated.");
+        }
       })
       .catch(() => {
         /* preview is best-effort -- leave whatever numbers are already shown */

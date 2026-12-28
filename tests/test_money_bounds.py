@@ -211,24 +211,3 @@ def test_contribution_rejects_an_oversized_goal_total(
     assert response.status_code == 422
     assert response.json()["detail"] == crud.AMOUNT_TOO_LARGE
     assert _stored() == before
-
-
-def test_goal_edit_rejects_an_oversized_starting_amount(
-    client: TestClient, ids: dict[str, str]
-) -> None:
-    goal = f"/goals/{ids['goal']}"
-    contribution = f"/goal-contributions/{ids['contribution']}"
-    form = {"name": "g", "target": "10", "months": "1", "allocated": "0"}
-    assert client.patch(contribution, data={"amount": "60000000"}).status_code == 200
-    # Leaves a negative starting amount, which makes room for more funding.
-    assert client.patch(goal, data=form).status_code == 200
-    assert client.patch(contribution, data={"amount": "99000000"}).status_code == 200
-    more = {k: v.format(**ids) for k, v in CONTRIBUTION.items()} | {"amount": "50000000"}
-    assert client.post("/goal-contributions", data=more).status_code == 200
-    before = _stored()
-
-    response = client.patch(goal, data=form)
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == crud.AMOUNT_TOO_LARGE
-    assert _stored() == before

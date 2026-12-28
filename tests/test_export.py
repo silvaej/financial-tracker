@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime
+from datetime import date
 
 from fastapi.testclient import TestClient
 
@@ -128,7 +128,7 @@ def test_export_transfers_csv(client: TestClient) -> None:
     # therefore the Transfer anchored to #240 phase 5a's single current
     # CashFlowMonth) lands this exact month, so the expected "Month" label
     # is deterministic regardless of which day this test actually runs.
-    today = datetime.now(UTC).date()
+    today = date.today()
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
     _create_payout_template(client, today.day, "1000", from_id)

@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, date, datetime
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -586,7 +586,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     Payout lands today too, i.e. the same CashFlowMonth) -- #240 phase 5a's
     "Upcoming" widget only shows one-time expenses anchored to the single
     most recent CashFlowMonth."""
-    today = datetime.now(UTC).date()
+    today = date.today()
     channel_id = _create_channel(client, "Payroll")
     _create_payout_template(client, today.day, "32000", channel_id)
 
@@ -623,7 +623,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     # The one-time expense's date must fall in the same CashFlowMonth as
     # the payout template's own Payout (#240 phase 5a only shows the single
     # most recent one) -- day 1 of the current month is always <= today.
-    today = datetime.now(UTC).date()
+    today = date.today()
     channel_id = _create_channel(client, "Payroll")
     _create_payout_template(client, today.day, "32000", channel_id)
 

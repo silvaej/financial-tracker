@@ -13,6 +13,10 @@ NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 # larger with a 500; SQLite doesn't.
 MAX_MONEY = 99_999_999.99
 
+# 100 years. A goal's months is a Postgres integer, so an unbounded value is a
+# 500 there; SQLite doesn't care.
+MAX_GOAL_MONTHS = 1200
+
 
 class ChannelCreate(BaseModel):
     name: NonEmptyStr
@@ -123,7 +127,7 @@ class GoalCreate(BaseModel):
     # re-solves starting_allocated to keep the invariant intact rather than
     # letting allocated drift from it.
     allocated: float = Field(default=0, ge=0, le=MAX_MONEY)
-    months: int = Field(default=1, gt=0)
+    months: int = Field(default=1, gt=0, le=MAX_GOAL_MONTHS)
     channel_id: int | None = None
     round_up_to_hundred: bool = False
 
@@ -137,8 +141,12 @@ class GoalUpdate(BaseModel):
     # equals this value afterward, and any later contribution add/edit/
     # delete (crud._recompute_goal_allocated) correctly lands back on it
     # plus whatever the contribution changed.
-    allocated: float = Field(ge=0, le=MAX_MONEY)
-    months: int = Field(gt=0)
+    # crud.update_goal refuses a change that would go negative, but accepts an
+    # already-negative value resubmitted by an edit of another field.
+    allocated: float = Field(ge=-MAX_MONEY, le=MAX_MONEY)
+    # The column's limit; crud.update_goal holds a changed value to
+    # MAX_GOAL_MONTHS.
+    months: int = Field(gt=0, le=2**31 - 1)
     channel_id: int | None = None
 
 

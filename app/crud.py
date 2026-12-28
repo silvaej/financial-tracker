@@ -98,8 +98,20 @@ class OwnershipError(Exception):
     """Raised when a referenced row doesn't belong to the acting user."""
 
 
-class AmountTooLargeError(Exception):
+class AmountError(Exception):
+    """An amount that must not be stored."""
+
+
+class AmountTooLargeError(AmountError):
     """A total that would be stored is past what a money column holds."""
+
+
+class GoalEditError(Exception):
+    """A goal change that would leave the goal in an invalid state."""
+
+
+class NameTakenError(Exception):
+    """A name that is unique per user is already in use."""
 
 
 AMOUNT_TOO_LARGE = f"Amounts can't be more than {schemas.MAX_MONEY:,.2f}."
@@ -109,6 +121,17 @@ def _require_storable(amount: float) -> None:
     # Written so that NaN, which compares false to everything, fails too.
     if not abs(round(amount, 2)) <= schemas.MAX_MONEY:
         raise AmountTooLargeError(AMOUNT_TOO_LARGE)
+
+
+def _commit_unique_name(db: Session, label: str, name: str) -> None:
+    """Commit a row whose only constraint a user can break is (user_id, name)."""
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise NameTakenError(
+            f'You already have a {label} named "{name}". Choose a different name.'
+        ) from exc
 
 
 def _owned(db: Session, model: type[Any], id_: int, user_id: int | None) -> Any:
@@ -481,7 +504,7 @@ def create_channel(db: Session, data: schemas.ChannelCreate, user_id: int | None
         user_id=user_id,
     )
     db.add(channel)
-    db.commit()
+    _commit_unique_name(db, "channel", data.name)
     db.refresh(channel)
     return channel
 
@@ -495,7 +518,7 @@ def update_channel(
         channel.color = data.color
         channel.channel_type = data.channel_type
         channel.current_amount = data.current_amount
-        db.commit()
+        _commit_unique_name(db, "channel", data.name)
         db.refresh(channel)
     return channel
 
@@ -714,7 +737,7 @@ def create_payout_template(
     db.refresh(payout_template)
     # A new template gets its first board straight away, dated at its most
     # recent occurrence.
-    occurrence = _most_recent_monthly_occurrence(data.payout_day, datetime.now(UTC).date())
+    occurrence = _most_recent_monthly_occurrence(data.payout_day, date.today())
     _create_payout(db, payout_template, occurrence)
     db.commit()
     return payout_template
@@ -811,7 +834,7 @@ def create_expense_category(
 ) -> models.ExpenseCategory:
     category = models.ExpenseCategory(name=data.name, color=data.color, user_id=user_id)
     db.add(category)
-    db.commit()
+    _commit_unique_name(db, "category", data.name)
     db.refresh(category)
     return category
 
@@ -823,7 +846,7 @@ def update_expense_category(
     if category is not None:
         category.name = data.name
         category.color = data.color
-        db.commit()
+        _commit_unique_name(db, "category", data.name)
         db.refresh(category)
     return category
 
@@ -1321,6 +1344,9 @@ def _require_storable_edges(data: schemas.CanvasSaveIn) -> None:
         *data.goal_contributions,
     ]
     for edge in staged:
+        # Zero is a connection whose amount hasn't been typed yet.
+        if round(edge.amount, 2) < 0:
+            raise AmountError("Transfer and goal funding amounts can't be negative.")
         _require_storable(edge.amount)
 
 
@@ -1785,6 +1811,10 @@ def update_goal(
     _require_owned(db, models.Channel, data.channel_id, user_id, "Channel")
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
+        # An unchanged value is never re-checked, so a goal stored before
+        # these limits existed can still be edited.
+        if data.months > schemas.MAX_GOAL_MONTHS and data.months != goal.months:
+            raise GoalEditError(f"Months can't be more than {schemas.MAX_GOAL_MONTHS:,}.")
         goal.name = data.name
         goal.target = data.target
         goal.months = data.months
@@ -1797,7 +1827,22 @@ def update_goal(
         # field doesn't pick up floating-point drift on every save.
         if data.allocated != float(goal.allocated):
             contributions_total = float(goal.allocated) - float(goal.starting_allocated)
-            starting_allocated = data.allocated - contributions_total
+            previous = float(goal.starting_allocated)
+            # Neither value may newly go negative; one that already is may
+            # move toward zero, never further from it.
+            floor = round(
+                max(contributions_total + min(0.0, previous), min(0.0, float(goal.allocated))), 2
+            )
+            if round(data.allocated, 2) < floor:
+                if previous >= 0 and contributions_total > 0:
+                    raise GoalEditError(
+                        f"{contributions_total:,.2f} has already been added to this goal from "
+                        "Cash Flow, so the saved amount can't be less than that."
+                    )
+                if floor == 0:
+                    raise GoalEditError("The saved amount can't be negative.")
+                raise GoalEditError(f"The saved amount can't be less than {floor:,.2f}.")
+            starting_allocated = round(data.allocated - contributions_total, 2)
             _require_storable(starting_allocated)
             goal.starting_allocated = starting_allocated
             goal.allocated = data.allocated
@@ -1878,7 +1923,8 @@ def delete_goal(db: Session, goal_id: int, user_id: int) -> None:
 
 def goal_progress(goal: models.Goal) -> dict:
     remaining = max(float(goal.target) - float(goal.allocated), 0.0)
-    pct = min(float(goal.allocated) / float(goal.target), 1.0) * 100 if goal.target else 0.0
+    ratio = float(goal.allocated) / float(goal.target) if goal.target else 0.0
+    pct = max(0.0, min(ratio, 1.0)) * 100
     monthly_needed = float(goal.target) / goal.months if goal.months else 0.0
     return {"pct": pct, "monthly_needed": monthly_needed, "remaining": remaining}
 
