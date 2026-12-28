@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exception_handlers import http_exception_handler as default_http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -155,14 +156,19 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     return templates.TemplateResponse(request, "not_found.html", {}, status_code=404)
 
 
+@app.exception_handler(RequestValidationError)
 @app.exception_handler(ValidationError)
-def schema_validation_error_handler(request: Request, exc: ValidationError) -> Response:
+def schema_validation_error_handler(
+    request: Request, exc: ValidationError | RequestValidationError
+) -> Response:
     # Routers build app/schemas.py models by hand from individually-parsed
     # Form(...) fields (see CLAUDE.md's "Optional FK form fields" note) rather
     # than declaring the schema itself as a FastAPI request-body dependency,
     # so FastAPI's own automatic RequestValidationError -> 422 handling never
     # kicks in for a gt=0/min_length violation raised inside a route body --
     # without this handler it would surface as an unhandled 500 instead.
+    # FastAPI's own RequestValidationError gets the same shape: its default
+    # list would show as "[object Object]".
     #
     # `detail` must be a plain string, not FastAPI's default list-of-dicts
     # shape: base.html's global `htmx:responseError` listener does

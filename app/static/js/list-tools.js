@@ -44,9 +44,10 @@
       // A row with no value (e.g. no due day) can't fall inside a range.
       if (actual === "") return false;
       const number = Number(actual);
-      // Money bounds are typed with commas; a lone "-" or "." bounds nothing.
+      // Money bounds are typed with commas; text that isn't a number bounds
+      // nothing.
       const bound = (text, open) => {
-        const value = parseFloat(text.replace(/,/g, ""));
+        const value = text === "" ? NaN : Number(window.bareMoney(text));
         return Number.isNaN(value) ? open : value;
       };
       return number >= bound(filter.min, -Infinity) && number <= bound(filter.max, Infinity);

@@ -3,8 +3,11 @@ from typing import Annotated, Any
 
 from fastapi import Form
 from pydantic import BeforeValidator
+from pydantic_core import PydanticCustomError
 
-_GROUPED = re.compile(r"\s*-?\d{1,3}(,\d{3})+(\.\d*)?\s*")
+# Plain digits, or commas grouping thousands, with up to two decimals. Matches
+# static/js/money.js.
+_AMOUNT = re.compile(r"\s*-?((\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d{0,2})?|\.\d{1,2})\s*")
 
 
 def parse_optional_id(raw: str) -> int | None:
@@ -15,11 +18,13 @@ def parse_optional_id(raw: str) -> int | None:
 
 
 def _strip_commas(value: object) -> object:
-    # Only commas that group thousands: "1,5" is left to fail rather than be
-    # stored as 15.
-    if isinstance(value, str) and _GROUPED.fullmatch(value):
-        return value.replace(",", "")
-    return value
+    # Anything else is refused: "1,5" must not be stored as 15, nor "1e5" as
+    # 100000.
+    if not isinstance(value, str):
+        return value
+    if not _AMOUNT.fullmatch(value):
+        raise PydanticCustomError("amount", "Enter an amount like 1,234.50")
+    return value.replace(",", "")
 
 
 # A form's money value, which money fields submit with commas (#284). Use as

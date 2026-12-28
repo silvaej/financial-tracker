@@ -475,7 +475,7 @@
   }
 
   function parseAmount(text) {
-    return parseFloat(text.replace(/,/g, "")) || 0;
+    return Number(window.bareMoney(text)) || 0;
   }
 
   function formatPeso(amount) {
@@ -1202,6 +1202,14 @@
       // both fire for one commit -- the second call is a no-op rather than
       // a second undo step, detected by the edit box already being closed.
       if (editWrap && editWrap.classList.contains("hidden")) return;
+      // The canvas sends numbers, so bad text is turned away here rather than
+      // by the server.
+      if (input.value.trim() && !window.isMoneyAmount(input.value)) {
+        input.value = input.defaultValue;
+        if (editWrap) toggleEditMode(key);
+        window.showAlert("Enter an amount like 1,234.50.");
+        return;
+      }
       pushUndo(canvas);
       // The snapshot above keeps the old amount for Undo; this keeps the new
       // one in the next snapshot.
