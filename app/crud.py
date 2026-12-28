@@ -476,6 +476,7 @@ def create_channel(db: Session, data: schemas.ChannelCreate, user_id: int | None
         color=data.color,
         channel_type=data.channel_type,
         badge_label=data.badge_label,
+        current_amount=data.current_amount,
         user_id=user_id,
     )
     db.add(channel)

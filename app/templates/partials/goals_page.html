@@ -98,11 +98,7 @@
                           form="goal-edit-form-{{ goal.id }}"
                           aria-label="Channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if goal.channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, goal.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -203,7 +199,7 @@
                       form="add-goal-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}<option value="{{ channel.id }}">{{ channel.name }}</option>{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
               </select>
             </td>
             <td class="num led-inline led-inline-3" data-label="Target">

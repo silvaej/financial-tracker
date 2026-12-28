@@ -19,6 +19,7 @@ class ChannelCreate(BaseModel):
     color: str = "#8a8a8a"
     channel_type: str | None = None
     badge_label: str | None = None
+    current_amount: float = Field(default=0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
 class ChannelUpdate(BaseModel):

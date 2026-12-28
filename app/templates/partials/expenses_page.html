@@ -137,18 +137,18 @@
                       hx-encoding="multipart/form-data"
                       autocomplete="off"
                       class="edit-channel-{{ channel.id }} hidden flex-col gap-1">
-                  <input class="field"
-                         type="text"
-                         name="name"
-                         aria-label="Name"
-                         required
-                         value="{{ channel.name }}">
+                  <span class="name-badge"
+                        data-badge-label="{{ channel.badge_label or '' }}"
+                        {% if channel.logo_data %}data-badge-logo="/channels/{{ channel.id }}/logo"{% endif %}>
+                    <input class="field"
+                           type="text"
+                           name="name"
+                           aria-label="Name"
+                           required
+                           value="{{ channel.name }}">
+                  </span>
                   <div class="ed-extras">
-                    <input class="ed-color"
-                           type="color"
-                           name="color"
-                           aria-label="Color"
-                           value="{{ channel.color }}">
+                    {{ macros.color_field(channel.color) }}
                     {{ macros.file_link('logo', 'Logo') }}
                     {% if channel.logo_data %}
                       <button type="button"
@@ -236,21 +236,18 @@
               {% if onboarding_step == 1 %}data-inline{% endif %}>
             <td class="led-inline led-inline-2" data-label="Name">
               <div class="flex flex-col gap-1">
-                <input class="field"
-                       type="text"
-                       name="name"
-                       form="add-channel-form"
-                       placeholder="Channel name"
-                       aria-label="Channel name"
-                       oninput="this.form.elements.badge_label.value = ''; clearPickedPreset(this)"
-                       required>
-                <div class="ed-extras">
-                  <input class="ed-color"
-                         type="color"
-                         name="color"
+                <span class="name-badge">
+                  <input class="field"
+                         type="text"
+                         name="name"
                          form="add-channel-form"
-                         value="#8a8a8a"
-                         aria-label="Color">
+                         placeholder="Channel name"
+                         aria-label="Channel name"
+                         oninput="this.form.elements.badge_label.value = ''; clearPickedPreset(this)"
+                         required>
+                </span>
+                <div class="ed-extras">
+                  {{ macros.color_field(form="add-channel-form") }}
                   <div class="preset-popover-wrap">
                     <button type="button"
                             class="preset-trigger ed-link"
@@ -304,7 +301,11 @@
                 {% for ct in channel_types %}<option value="{{ ct }}">{{ ct }}</option>{% endfor %}
               </select>
             </td>
-            <td class="num" data-label="Actual balance"></td>
+            <td class="num" data-label="Actual balance">
+              <div class="flex items-center justify-end gap-1">
+                {{ macros.money_input(name="current_amount", form="add-channel-form", label="Actual balance", placeholder="0.00", negative=true) }}
+              </div>
+            </td>
             {{ macros.add_actions('channel', 'Add channel') }}
           </tr>
         </tbody>
@@ -408,11 +409,7 @@
                           form="edit-payout-template-form-{{ payout_template.id }}"
                           aria-label="Receiving channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if payout_template.receiving_channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, payout_template.receiving_channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -477,12 +474,7 @@
                       form="add-payout-template-form"
                       aria-label="Receiving channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}
-                  <option value="{{ channel.id }}"
-                          {{ "selected" if onboarding_step == 2 and onboarding_latest_channel and channel.id == onboarding_latest_channel.id else "" }}>
-                    {{ channel.name }}
-                  </option>
-                {% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel, onboarding_step == 2 and onboarding_latest_channel and channel.id == onboarding_latest_channel.id) }}{% endfor %}
               </select>
             </td>
             {{ macros.add_actions('payout-template', 'Add payout') }}
@@ -536,17 +528,15 @@
                       hx-swap="outerHTML"
                       autocomplete="off"
                       class="edit-category-{{ category.id }} hidden items-center gap-2">
-                  <input class="field"
-                         type="text"
-                         name="name"
-                         aria-label="Name"
-                         required
-                         value="{{ category.name }}">
-                  <input class="ed-color"
-                         type="color"
-                         name="color"
-                         aria-label="Color"
-                         value="{{ category.color }}">
+                  <span class="name-badge">
+                    <input class="field"
+                           type="text"
+                           name="name"
+                           aria-label="Name"
+                           required
+                           value="{{ category.name }}">
+                  </span>
+                  {{ macros.color_field(category.color) }}
                 </form>
               </td>
               <td class="led-actions">
@@ -585,19 +575,16 @@
               data-sheet-title="Add category">
             <td data-label="Name">
               <div class="flex items-center gap-2">
-                <input class="field"
-                       type="text"
-                       name="name"
-                       form="add-category-form"
-                       placeholder="Category name"
-                       aria-label="Category name"
-                       required>
-                <input class="ed-color"
-                       type="color"
-                       name="color"
-                       form="add-category-form"
-                       value="#8a8a8a"
-                       aria-label="Color">
+                <span class="name-badge">
+                  <input class="field"
+                         type="text"
+                         name="name"
+                         form="add-category-form"
+                         placeholder="Category name"
+                         aria-label="Category name"
+                         required>
+                </span>
+                {{ macros.color_field(form="add-category-form") }}
               </div>
             </td>
             {{ macros.add_actions('category', 'Add category') }}
@@ -725,11 +712,7 @@
                           form="expense-edit-form-{{ expense.id }}"
                           aria-label="Channel"
                           required>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if channel.id == expense.channel_id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, channel.id == expense.channel_id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -771,11 +754,7 @@
                           form="expense-edit-form-{{ expense.id }}"
                           aria-label="Category">
                     <option value="">No category</option>
-                    {% for category in expense_categories %}
-                      <option value="{{ category.id }}"
-                              {{ "selected" if category.id == expense.category_id else "" }}>{{ category.name }}
-                      </option>
-                    {% endfor %}
+                    {% for category in expense_categories %}{{ macros.category_option(category, category.id == expense.category_id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -870,12 +849,7 @@
                       form="add-expense-form"
                       aria-label="Channel"
                       required>
-                {% for channel in channels %}
-                  <option value="{{ channel.id }}"
-                          {{ "selected" if onboarding_step == 3 and channel.id == onboarding_default_expense_channel_id else "" }}>
-                    {{ channel.name }}
-                  </option>
-                {% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel, onboarding_step == 3 and channel.id == onboarding_default_expense_channel_id) }}{% endfor %}
               </select>
             </td>
             <td class="led-inline led-inline-2" data-label="Payout">
@@ -898,7 +872,7 @@
                       form="add-expense-form"
                       aria-label="Category">
                 <option value="">No category</option>
-                {% for category in expense_categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+                {% for category in expense_categories %}{{ macros.category_option(category) }}{% endfor %}
               </select>
             </td>
             <td class="led-inline led-inline-2" data-label="Due">
@@ -1057,11 +1031,7 @@
                           form="one-time-expense-edit-form-{{ expense.id }}"
                           aria-label="Channel"
                           required>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if channel.id == expense.channel_id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, channel.id == expense.channel_id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -1096,11 +1066,7 @@
                           form="one-time-expense-edit-form-{{ expense.id }}"
                           aria-label="Category">
                     <option value="">No category</option>
-                    {% for category in expense_categories %}
-                      <option value="{{ category.id }}"
-                              {{ "selected" if category.id == expense.category_id else "" }}>{{ category.name }}
-                      </option>
-                    {% endfor %}
+                    {% for category in expense_categories %}{{ macros.category_option(category, category.id == expense.category_id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -1177,9 +1143,7 @@
                       name="channel_id"
                       form="add-one-time-expense-form"
                       aria-label="Channel"
-                      required>
-                {% for channel in channels %}<option value="{{ channel.id }}">{{ channel.name }}</option>{% endfor %}
-              </select>
+                      required>{% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}</select>
             </td>
             <td class="led-inline led-inline-2" data-label="Payout">
               <select class="field"
@@ -1198,7 +1162,7 @@
                       form="add-one-time-expense-form"
                       aria-label="Category">
                 <option value="">No category</option>
-                {% for category in expense_categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+                {% for category in expense_categories %}{{ macros.category_option(category) }}{% endfor %}
               </select>
             </td>
             <td class="led-inline led-inline-2" data-label="Date">

@@ -189,11 +189,7 @@
                           form="add-move-{{ data.payout_id }}-form"
                           aria-label="From"
                           required>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if channel.id == data.receiving_channel_id }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, channel.id == data.receiving_channel_id) }}{% endfor %}
                   </select>
                 </td>
                 <td data-label="To">
@@ -204,7 +200,7 @@
                           required>
                     <option value="">Choose a channel or goal</option>
                     <optgroup label="Channels">
-                      {% for channel in channels %}<option value="channel-{{ channel.id }}">{{ channel.name }}</option>{% endfor %}
+                      {% for channel in channels %}{{ macros.channel_option(channel, value="channel-" ~ channel.id) }}{% endfor %}
                     </optgroup>
                     {% if goals %}
                       <optgroup label="Goals">

@@ -87,11 +87,7 @@
                           form="credit-edit-form-{{ line.id }}"
                           aria-label="Channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if line.channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, line.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -182,9 +178,7 @@
                       form="add-credit-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}
-                  <option value="{{ channel.id }}">{{ channel.name }}</option>
-                {% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
               </select>
             </td>
             <td class="num led-inline led-inline-2" data-label="Limit">

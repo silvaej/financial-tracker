@@ -81,11 +81,7 @@
                           form="asset-edit-form-{{ asset.id }}"
                           aria-label="Channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if asset.channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, asset.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
@@ -144,7 +140,7 @@
                       form="add-asset-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}<option value="{{ channel.id }}">{{ channel.name }}</option>{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
               </select>
             </td>
             <td class="num" data-label="Amount">
