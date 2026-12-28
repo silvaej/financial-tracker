@@ -55,6 +55,32 @@
     if (evt.target.closest("[data-sheet-backdrop]")) closeOpenRows();
   });
 
+  // Setup on phones reorders its fields in CSS, so Tab has to follow what's on
+  // screen: the header, then the fields top to bottom, then the pinned footer.
+  document.addEventListener("keydown", (evt) => {
+    if (evt.key !== "Tab" || !phoneLayout.matches || evt.defaultPrevented) return;
+    const page = document.querySelector(".expenses-lists:has(> .onboard-banner)");
+    if (!page) return;
+    const place = (el) => {
+      const rect = el.getBoundingClientRect();
+      const part = el.closest(".led-actions, .onboard-skip") ? 2 : el.closest(".onboard-banner") ? 0 : 1;
+      // The footer is the submit button above Skip.
+      const top = part === 2 ? Number(el.matches(".onboard-skip")) : rect.top + rect.height / 2;
+      return { el, part, top, left: rect.left };
+    };
+    const order = focusableIn(page)
+      .concat(Array.from(page.querySelectorAll(".led-actions button, .onboard-skip")).filter((el) => !el.disabled && el.checkVisibility()))
+      .filter((el, i, all) => all.indexOf(el) === i && el.checkVisibility() && el.type !== "hidden")
+      .map(place)
+      .sort((a, b) => a.part - b.part || (Math.abs(a.top - b.top) > 8 ? a.top - b.top : a.left - b.left))
+      .map((item) => item.el);
+    if (!order.length) return;
+    const at = order.indexOf(document.activeElement);
+    const next = at === -1 ? (evt.shiftKey ? order.length - 1 : 0) : (at + (evt.shiftKey ? -1 : 1) + order.length) % order.length;
+    evt.preventDefault();
+    order[next].focus();
+  });
+
   // trapModalTab only wraps from the first or last control. The sheet itself
   // holds focus when it opens, so Tab from there needs sending in too.
   function keepTabInside(evt) {

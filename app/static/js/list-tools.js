@@ -27,10 +27,17 @@
   const rowsOf = (list) => Array.from(list.querySelectorAll("tr[data-row]"));
   const fieldsOf = (list) => Array.from(list.querySelectorAll("[data-filter-field]"));
 
+  // A range bound as a number, or null when blank or unreadable. Money bounds
+  // are typed with commas.
+  function bound(text) {
+    const bare = window.bareMoney(text).trim();
+    return bare === "" || Number.isNaN(Number(bare)) ? null : Number(bare);
+  }
+
   function isActive(filter) {
     if (filter.type === "text") return filter.value.trim() !== "";
     if (filter.type === "chips") return filter.values.length > 0;
-    return filter.min !== "" || filter.max !== "";
+    return bound(filter.min) !== null || bound(filter.max) !== null;
   }
 
   function matches(row, filters) {
@@ -44,13 +51,7 @@
       // A row with no value (e.g. no due day) can't fall inside a range.
       if (actual === "") return false;
       const number = Number(actual);
-      // Money bounds are typed with commas; text that isn't a number bounds
-      // nothing.
-      const bound = (text, open) => {
-        const value = text === "" ? NaN : Number(window.bareMoney(text));
-        return Number.isNaN(value) ? open : value;
-      };
-      return number >= bound(filter.min, -Infinity) && number <= bound(filter.max, Infinity);
+      return number >= (bound(filter.min) ?? -Infinity) && number <= (bound(filter.max) ?? Infinity);
     });
   }
 

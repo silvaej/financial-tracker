@@ -1114,7 +1114,22 @@
       if (removeEdgeBtn) {
         const label = removeEdgeBtn.closest(".canvas-edge-label");
         const canvas = removeEdgeBtn.closest(".canvas");
-        if (label && canvas) removeEdge(canvas, label.dataset.edgeId);
+        if (label && canvas) {
+          // Close an open amount box first, so removing it doesn't commit it. A
+          // usable new amount is kept for Undo; empty or bad text is dropped.
+          const input = label.querySelector('[data-role="edge-amount"]');
+          const key = toggleKeyForEdge(label.dataset.edgeId);
+          const editWrap = label.querySelector(".edit-" + key);
+          if (input && editWrap && !editWrap.classList.contains("hidden")) {
+            if (input.value !== input.defaultValue && window.isMoneyAmount(input.value)) {
+              commitEdgeAmount(input);
+            } else {
+              input.value = input.defaultValue;
+              toggleEditMode(key);
+            }
+          }
+          removeEdge(canvas, label.dataset.edgeId);
+        }
         return;
       }
 
@@ -1198,6 +1213,12 @@
       },
       { passive: false }
     );
+
+    // Leaving the amount box would commit it and shift the label, so the delete
+    // button would move out from under this very click.
+    document.addEventListener("mousedown", (evt) => {
+      if (evt.target.closest('[data-role="edge-remove"]')) evt.preventDefault();
+    });
 
     function commitEdgeAmount(input) {
       const label = input.closest(".canvas-edge-label");

@@ -507,6 +507,15 @@
         <div class="palette-grid">{% for _ in range(4) %}{{ bar("h-16 w-full rounded-lg") }}{% endfor %}</div>
       </div>
     </div>
+    <div class="card account-export">
+      <p class="text-sm font-bold text-ink mb-0.5">Export</p>
+      <p class="text-xs text-ink-soft mb-4">Download your data as CSV files.</p>
+      <div class="flex flex-wrap gap-2">
+        {% for label in ["Channels", "Payouts", "Recurring expenses", "One-time expenses", "Transfers"] %}
+          <span class="btn-secondary inline-flex items-center max-md:h-11">{{ label }}</span>
+        {% endfor %}
+      </div>
+    </div>
     <div class="card border-rust/40">
       <p class="text-sm font-bold text-rust mb-0.5">Danger zone</p>
       <p class="text-xs text-ink-soft mb-4">

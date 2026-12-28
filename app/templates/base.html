@@ -539,6 +539,19 @@
         if (evt.key === "Escape") closeMoreSheet();
       });
 
+      // The calendar's day popover also closes on a click outside it or Escape.
+      const openDayPopover = () => document.querySelector("details.cal-more[open]");
+      document.addEventListener("click", (evt) => {
+        const popover = openDayPopover();
+        if (popover && !popover.contains(evt.target)) popover.open = false;
+      });
+      document.addEventListener("keydown", (evt) => {
+        const popover = openDayPopover();
+        if (evt.key !== "Escape" || !popover) return;
+        popover.open = false;
+        popover.querySelector("summary").focus();
+      });
+
       // Nav-bar navigation skeleton (#247) -- see partials/page_skeletons.html
       // for the per-route markup this shows/hides. The overlay is a sibling
       // of #page-content (see #page-shell in base.html above), never swapped
@@ -1248,9 +1261,9 @@
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
     <script src="{{ url_for('static', path='js/badges.js') }}"></script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=27"></script>
-    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=5"></script>
-    <script src="{{ url_for('static', path='js/sheets.js') }}"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=29"></script>
+    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
+    <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>
