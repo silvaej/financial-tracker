@@ -948,6 +948,13 @@ def list_one_time_expenses(db: Session, user_id: int) -> list[models.OneTimeExpe
     return list(db.scalars(stmt))
 
 
+def is_before_this_month(on: date, today: date) -> bool:
+    """A one-time expense dated before this month is kept (balances and the
+    CSV export still use it) but no longer listed or counted as current
+    spending."""
+    return on < today.replace(day=1)
+
+
 def _require_payout_template(
     db: Session, payout_template_id: int, user_id: int | None
 ) -> models.PayoutTemplate:
@@ -999,16 +1006,6 @@ def update_one_time_expense(
 
 def delete_one_time_expense(db: Session, expense_id: int, user_id: int) -> None:
     _delete_owned(db, models.OneTimeExpense, expense_id, user_id)
-
-
-def clear_one_time_expenses(db: Session, user_id: int) -> None:
-    """Wipes every one-time expense the user has -- the Expenses page's
-    "Clear all" action. Deliberately unconditional (no per-row selection):
-    the expected flow is log-as-you-go, then clear once they're all
-    accounted for elsewhere, same explicit/all-or-nothing shape as the rest
-    of this app's mutations."""
-    db.query(models.OneTimeExpense).filter_by(user_id=user_id).delete()
-    db.commit()
 
 
 def get_one_time_expense_receipt(
@@ -1983,18 +1980,21 @@ class ExpenseCategoryBreakdownEntry(NamedTuple):
 
 
 def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | None:
-    """Sums every active recurring expense plus every one-time expense
+    """Sums every active recurring expense plus this month's one-time expenses
     grouped by category, for Overview's pie chart (see issue #165). Scope is
     all active expenses regardless of payout template -- matches the app's
     template-not-instance philosophy, not scoped to a single payout template
     (one-time expenses have no such scoping concept to match either way).
-    Returns None when there's nothing to chart (no expenses at all)."""
+    Returns None when there's nothing to chart."""
     totals: dict[int | None, float] = {}
     for expense in list_expenses(db, user_id):
         if not expense.active:
             continue
         totals[expense.category_id] = totals.get(expense.category_id, 0.0) + float(expense.amount)
+    today = date.today()
     for one_time_expense in list_one_time_expenses(db, user_id):
+        if (one_time_expense.date.year, one_time_expense.date.month) != (today.year, today.month):
+            continue
         totals[one_time_expense.category_id] = totals.get(
             one_time_expense.category_id, 0.0
         ) + float(one_time_expense.amount)
@@ -2285,10 +2285,13 @@ def expenses_page_data(
             or (onboarding_latest_channel.id if onboarding_latest_channel else None)
         )
     expense_categories = list_expense_categories(db, user_id)
-    one_time_expenses = list_one_time_expenses(db, user_id)
+    today = date.today()
+    # This month's and any dated later, so a new month starts empty.
+    one_time_expenses = [
+        e for e in list_one_time_expenses(db, user_id) if not is_before_this_month(e.date, today)
+    ]
     # Already newest first, so this keeps that order.
     one_time_months = dict.fromkeys((e.date.year, e.date.month) for e in one_time_expenses)
-    today = date.today()
     expenses, bill_groups = _group_bills(list_expenses(db, user_id))
     return {
         "channels": channels,

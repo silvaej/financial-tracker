@@ -318,13 +318,7 @@
   <div class="section segment-off">
     <div class="section-title">
       <span>One-time expenses{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
-      <div class="flex items-center gap-2 flex-wrap">
-        {{ filter() }}
-        <span class="btn-secondary gap-1.5 text-rust border-rust/40">
-          {{ macros.icon_delete() }}
-          Clear all
-        </span>
-      </div>
+      {{ filter() }}
     </div>
     {{ table(one_time_columns, table_class="led-expenses", add_row=true, row_class="row-once") }}
     {{ pager() }}

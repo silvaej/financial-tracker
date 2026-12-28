@@ -178,6 +178,7 @@ def test_expense_rows_and_chips(client: TestClient) -> None:
     assert 'data-filter-field="payout"' in expenses
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_category_and_one_time_rows(client: TestClient) -> None:
     bank = _create_channel(client, "BPI")
     client.post("/expense-categories", data={"name": "Housing", "color": "#000000"})

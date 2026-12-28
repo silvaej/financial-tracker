@@ -918,20 +918,22 @@
        data-segment-panel="one-time">
     <div class="section-title">
       <span class="{{ 'is-locked' if not channels or not payout_templates }}">One-time expenses{{ macros.count_pill(one_time_expenses|length, "items") }}</span>
-      <div class="flex items-center gap-2 flex-wrap">
-        {{ macros.filter_button('one-time', 'one-time expenses') }}
+      {{ macros.filter_button('one-time', 'one-time expenses') }}
+    </div>
+    {% if past_dated_expense %}
+      <div class="nudge-banner" role="status">
+        <div class="nudge-copy">
+          <strong>Saved, but not listed here</strong>
+          {{ past_dated_expense.name }} is dated {{ macros.saved_date(past_dated_expense.date) }}. This list starts at {{ this_month_label }}; the amount still counts in Cash Flow.
+        </div>
         <button type="button"
-                class="btn-secondary gap-1.5 text-rust border-rust/40 hover:bg-rust-soft disabled:opacity-40 disabled:cursor-not-allowed{{ ' is-locked' if not channels }}"
-                hx-post="/one-time-expenses/clear"
+                class="nudge-dismiss"
+                hx-delete="/one-time-expenses/{{ past_dated_expense.id }}"
                 hx-target="#expenses-page"
                 hx-swap="outerHTML"
-                hx-confirm="Delete all {{ one_time_expenses|length }} one-time expense{{ 's' if one_time_expenses|length != 1 else '' }}? This can't be undone."
-                {{ "disabled" if not one_time_expenses else "" }}>
-          {{ macros.icon_delete() }}
-          Clear all
-        </button>
+                hx-confirm="Delete this expense?">Delete it</button>
       </div>
-    </div>
+    {% endif %}
     <form id="add-one-time-expense-form"
           autocomplete="off"
           hx-encoding="multipart/form-data"

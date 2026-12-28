@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, date, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, schemas
@@ -406,6 +407,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     assert "10%" in response.text  # Uncategorized's share
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClient) -> None:
     """A one-time expense contributes to the pie chart the same as a
     recurring one, combined into the same category bucket."""
@@ -442,6 +444,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     assert "20%" in response.text  # Repairs' share
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestClient) -> None:
     """Regression check: the pie chart shouldn't require a recurring expense
     to exist -- a one-time expense alone is enough to chart."""
@@ -532,6 +535,7 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         db.close()
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -> None:
     db = TestingSessionLocal()
     try:

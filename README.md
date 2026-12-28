@@ -16,7 +16,7 @@ Most budgeting apps show you one running balance. Vantage models the workflow se
 - **Payouts** — recurring pay dates (e.g. "the 15th"), each with its own income amount and receiving channel; every real occurrence lands on a specific date
 - **Cash Flow** — one board per payout, shown a month at a time, combining its income, transfers, expenses and goal funding per channel; balances carry from one board to the next
 - **Transfers** — explicit, per-payout moves of money from one channel to another
-- **Expenses** — recurring bills tied to a channel, with due-day tracking, categories, and a paid/unpaid toggle that resets automatically each month; plus a separate **one-time expenses** list for non-recurring spends
+- **Expenses** — recurring bills tied to a channel, with due-day tracking, categories, and a paid/unpaid toggle that resets automatically each month; plus a separate **one-time expenses** list for non-recurring spends that shows this month's entries (and any dated later), so each month starts empty while older ones are kept
 - **Goals, Credit, Assets** — savings targets funded incrementally per payout, credit line utilization, and a simple asset list feeding an overall net-worth figure on Overview
 - **Calendar** — a monthly view of upcoming bill due-dates and payout dates
 - **Phone layout** — the same app on a small screen, with a bottom tab bar, card lists and add/edit sheets
