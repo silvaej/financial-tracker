@@ -2390,7 +2390,8 @@
       & .icon-btn svg {
         display: none;
       }
-      & .icon-btn::after {
+      /* ::before, because a request's spinner takes ::after. */
+      & .icon-btn::before {
         content: attr(data-sheet-text);
       }
       & .icon-btn[type="submit"] {
@@ -3529,7 +3530,8 @@
         & button[type="submit"] svg {
           display: none;
         }
-        & button[type="submit"]::after {
+        /* ::before, because a request's spinner takes ::after. */
+        & button[type="submit"]::before {
           content: attr(data-sheet-text);
         }
       }

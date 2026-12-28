@@ -69,3 +69,13 @@ def test_calendar_outlines_the_picked_day_at_every_width() -> None:
     assert outline is not None
     assert "cal-day-selected" in outline[1]
     assert "phoneLayout" not in outline[1]
+
+
+def test_a_requests_spinner_does_not_take_the_button_label() -> None:
+    # The spinner animates ::after, so a label drawn there would spin with it.
+    spinner = re.search(r"\.icon-btn\.htmx-request::after \{[^}]*animate-spin", CSS)
+    labels = re.findall(r"(\S+)::(\w+) \{\s*content: attr\(data-sheet-text\);", CSS)
+
+    assert spinner is not None
+    assert labels
+    assert {pseudo for _, pseudo in labels} == {"before"}
