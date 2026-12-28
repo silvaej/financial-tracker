@@ -923,9 +923,10 @@ def set_expense_paid(db: Session, expense_id: int, user_id: int, paid: bool) -> 
     if expense is None:
         raise OwnershipError("Expense not found.")
     today = date.today()
+    # Not filtered by user_id: a month is unique per expense, and a row not yet
+    # claimed by assign-orphans must still be found. _owned checked the expense.
     record = db.scalar(
         select(models.ExpensePayment).where(
-            models.ExpensePayment.user_id == user_id,
             models.ExpensePayment.expense_id == expense.id,
             models.ExpensePayment.year == today.year,
             models.ExpensePayment.month == today.month,
@@ -935,11 +936,11 @@ def set_expense_paid(db: Session, expense_id: int, user_id: int, paid: bool) -> 
         expense.paid_year = today.year
         expense.paid_month = today.month
         if record is None:
-            db.add(
-                models.ExpensePayment(
-                    user_id=user_id, expense_id=expense.id, year=today.year, month=today.month
-                )
+            record = models.ExpensePayment(
+                expense_id=expense.id, year=today.year, month=today.month
             )
+            db.add(record)
+        record.user_id = user_id
     else:
         expense.paid_year = None
         expense.paid_month = None
@@ -2826,12 +2827,16 @@ def _calendar_one_time(
 
 
 def _paid_months(db: Session, user_id: int) -> set[tuple[int, int, int]]:
-    """Every (expense id, year, month) the user has a payment record for."""
-    stmt = select(
-        models.ExpensePayment.expense_id,
-        models.ExpensePayment.year,
-        models.ExpensePayment.month,
-    ).where(models.ExpensePayment.user_id == user_id)
+    """Every (expense id, year, month) marked paid among the user's expenses."""
+    stmt = (
+        select(
+            models.ExpensePayment.expense_id,
+            models.ExpensePayment.year,
+            models.ExpensePayment.month,
+        )
+        .join(models.Expense, models.Expense.id == models.ExpensePayment.expense_id)
+        .where(models.Expense.user_id == user_id)
+    )
     return {(expense_id, year, month) for expense_id, year, month in db.execute(stmt)}
 
 

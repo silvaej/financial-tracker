@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import crud, models
+from app import crud, manage_users, models
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 BILL_CHIP = re.compile(r"cal-chip-(?:due|overdue)\b")
@@ -427,4 +427,38 @@ def test_orphaned_payment_records_are_assignable() -> None:
         db.add(models.ExpensePayment(expense_id=1, year=2026, month=9))
         db.commit()
         assert crud.assign_orphans_for_table(db, "expense_payments", TEST_USER_ID) == 1
+    assert _payments() == [(TEST_USER_ID, 1, 2026, 9)]
+
+
+def test_an_unclaimed_record_on_an_owned_expense_is_still_used(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _create_channel(client, "BPI")
+    expense_id = _create_expense(client, "Internet", "1", channel_id, due_day=10)
+    freeze_today(date(2026, 9, 20))
+    with TestingSessionLocal() as db:
+        for month in (8, 9):
+            db.add(models.ExpensePayment(expense_id=int(expense_id), year=2026, month=month))
+        db.commit()
+
+    assert "cal-chip-paid" in _cell_for(client, date(2026, 8, 10))
+
+    _mark_paid(client, expense_id)
+    assert "cal-chip-paid" in _cell_for(client, date(2026, 9, 10))
+    assert (TEST_USER_ID, int(expense_id), 2026, 9) in _payments()
+
+    _mark_paid(client, expense_id, paid=False)
+    assert _payments() == [(None, int(expense_id), 2026, 8)]
+
+
+def test_the_assign_orphans_command_claims_payment_records(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(manage_users, "SessionLocal", TestingSessionLocal)
+    with TestingSessionLocal() as db:
+        db.add(models.ExpensePayment(expense_id=1, year=2026, month=9))
+        db.commit()
+
+    manage_users.assign_orphans("test@example.com")
+
     assert _payments() == [(TEST_USER_ID, 1, 2026, 9)]
