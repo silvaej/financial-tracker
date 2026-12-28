@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -710,3 +711,9 @@ def test_recurring_expense_deducted_from_every_month_not_just_once() -> None:
         assert month_2_balances[channel.id] == 1600
     finally:
         db.close()
+
+
+def test_canvas_zoom_is_capped_at_100_percent() -> None:
+    js = Path("app/static/js/cashflow.js").read_text(encoding="utf-8")
+    assert "const ZOOM_MAX = 1;" in js
+    assert "zoomIn.disabled = state.scale >= ZOOM_MAX;" in js

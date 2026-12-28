@@ -381,7 +381,7 @@
   // this WeakMap and get sane defaults for free.
   const canvasViewState = new WeakMap();
   const ZOOM_MIN = 0.5;
-  const ZOOM_MAX = 1.5;
+  const ZOOM_MAX = 1;
   const ZOOM_STEP = 0.1;
 
   function getViewState(canvas) {
@@ -402,6 +402,8 @@
     }
     const level = canvas.querySelector('[data-role="zoom-reset"]');
     if (level) level.textContent = Math.round(state.scale * 100) + "%";
+    const zoomIn = canvas.querySelector('[data-role="zoom-in"]');
+    if (zoomIn) zoomIn.disabled = state.scale >= ZOOM_MAX;
   }
 
   function recenterCanvas(canvas) {
