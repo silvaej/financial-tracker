@@ -2294,19 +2294,18 @@
     & td:is([data-label="Due"], [data-label="Date"], [data-label="Income"]) {
       order: 3;
     }
-    /* Add channel has no balance to share the row with. */
-    & td[data-label="Type"]:has(~ td:empty) {
-      flex-basis: 100%;
-    }
     & td:is([data-label="Payout"], [data-label="Receiving channel"]) {
       order: 4;
       flex-basis: 100%;
     }
+    /* Full width, so the badge beside each leaves room for the name. */
     & td[data-label="Channel"] {
       order: 5;
+      flex-basis: 100%;
     }
     & td[data-label="Category"] {
       order: 6;
+      flex-basis: 100%;
     }
     & td[data-label]::before {
       margin-bottom: 0.375rem;
@@ -2330,7 +2329,7 @@
       & .ed-extras {
         display: contents;
       }
-      & input.field {
+      & :is(.name-badge, input.field) {
         order: 1;
         flex: 0 0 100%;
       }
@@ -2338,8 +2337,9 @@
         order: 0;
         flex: 0 0 100%;
       }
-      & .ed-color {
+      & .color-field {
         order: 30;
+        flex: 0 0 100%;
       }
       & :is(.ed-file, .ed-link-danger, .sheet-only) {
         order: 31;
@@ -3599,15 +3599,18 @@
         text-transform: uppercase;
         color: var(--color-ink-soft);
       }
-      & td[data-label="Name"] input.field {
+      & td[data-label="Name"] :is(.name-badge, input.field) {
         order: 1;
         flex: 0 0 100%;
       }
-      & td[data-label="Type"] {
+      & td:is([data-label="Type"], [data-label="Actual balance"]) {
         order: 2;
       }
-      & :is(.ed-color, .ed-file) {
+      & :is(.color-field, .ed-file) {
         order: 3;
+      }
+      & .color-field {
+        flex: 0 0 100%;
       }
       & .preset-popover-wrap {
         flex: 0 0 100%;
@@ -3668,5 +3671,146 @@
     position: sticky;
     top: 0;
     z-index: 30;
+  }
+}
+
+/* Badges inside name fields and channel or category dropdowns, and the color
+   controls (#286). static/js/badges.js draws the badges. */
+.name-badge,
+.badge-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.badge-select:not(.has-badge) > .badge {
+  display: none;
+}
+:is(.name-badge, .badge-select) > .badge {
+  position: absolute;
+  left: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  pointer-events: none;
+}
+.led :is(.name-badge, .badge-select).has-badge > .field {
+  padding-left: 1.875rem;
+}
+/* Narrower in a table's dropdown, which has little room for the name. */
+.led .badge-select > .badge {
+  left: 0.25rem;
+  width: 15px;
+  height: 15px;
+  font-size: 6.5px;
+}
+.led .badge-select.has-badge > select.field {
+  padding-left: 1.375rem;
+  padding-right: 0;
+}
+.color-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.color-chip {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* The sheet's color row: the picker showing the current color, quick
+     swatches, then randomize. */
+  :is(.expenses-lists, .card-lists) .led tbody tr.row-editing:not(.hidden, [data-inline]),
+  .expenses-lists:has(> .onboard-banner) .led tbody tr[data-inline] {
+    & .color-field {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0;
+
+      &::before {
+        content: "Color";
+        flex: 0 0 100%;
+        margin-bottom: 0.375rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--color-ink-soft);
+      }
+    }
+    & .ed-color,
+    & .color-chip,
+    & .color-random {
+      flex: 1 1 0;
+      max-width: 2.75rem;
+      min-width: 0;
+      height: 2.75rem;
+      border-radius: 999px;
+    }
+    /* Eight across on the narrowest phones, so they give up width first; the
+       picker stays round. */
+    & .ed-color {
+      height: auto;
+      aspect-ratio: 1;
+      align-self: center;
+      padding: 0.25rem;
+      border: 2px solid var(--color-line);
+      background: transparent;
+
+      &::-webkit-color-swatch-wrapper {
+        padding: 0;
+      }
+      &::-webkit-color-swatch {
+        border: 0;
+        border-radius: 999px;
+      }
+      &::-moz-color-swatch {
+        border: 0;
+        border-radius: 999px;
+      }
+    }
+    & .color-custom > .ed-color {
+      border-color: var(--color-accent);
+    }
+    & .color-chip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      & > span {
+        width: 68%;
+        aspect-ratio: 1;
+        border-radius: 999px;
+      }
+      &[aria-pressed="true"] > span {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+    }
+    & .color-random {
+      justify-content: center;
+      border: 1px solid var(--color-line);
+    }
+  }
+  /* A sheet shows a dropdown's badge beside it, larger. */
+  :is(.expenses-lists, .card-lists) .led tbody tr.row-editing:not(.hidden, [data-inline]) {
+    & .badge-select.badge-select {
+      gap: 0.5rem;
+
+      & > .badge {
+        position: static;
+        transform: none;
+        width: 28px;
+        height: 28px;
+        font-size: 10px;
+      }
+      & > select.field {
+        padding-inline: 0.625rem;
+        flex: 1;
+      }
+    }
   }
 }

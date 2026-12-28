@@ -1155,6 +1155,8 @@
         row.querySelector('[name="color"]').value = color;
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
+        // Redraws the badge and swatches, which only follow events.
+        row.querySelector('[name="color"]').dispatchEvent(new Event("input", { bubbles: true }));
         clearPickedPreset(itemEl);
         itemEl.setAttribute("aria-pressed", "true");
         closeAllPresetPopovers();
@@ -1245,6 +1247,7 @@
       });
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
+    <script src="{{ url_for('static', path='js/badges.js') }}"></script>
     <script src="{{ url_for('static', path='js/cashflow.js') }}?v=25"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=5"></script>
     <script src="{{ url_for('static', path='js/sheets.js') }}"></script>

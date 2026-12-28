@@ -38,6 +38,7 @@ async def create_channel(
     color: str = Form("#8a8a8a"),
     channel_type: str = Form(""),
     badge_label: str = Form(""),
+    current_amount: MoneyForm = 0,
     logo: UploadFile | None = File(None),
     qr: UploadFile | None = File(None),
     db: Session = Depends(get_db),
@@ -53,6 +54,7 @@ async def create_channel(
                 color=color,
                 channel_type=channel_type or None,
                 badge_label=badge_label[:4] or None,
+                current_amount=current_amount,
             ),
             current_user.id,
         )

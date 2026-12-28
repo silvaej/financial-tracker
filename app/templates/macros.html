@@ -540,3 +540,59 @@
     </button>
   </div>
 {% endmacro %}
+{# Options of a channel or category <select>. static/js/badges.js draws the
+   picked one's badge inside the dropdown from these attributes. #}
+{% macro channel_option(channel, selected=false, value=none) %}
+  <option value="{{ channel.id if value is none else value }}"
+          data-badge="{{ channel.badge_label or initials(channel.name) }}"
+          data-badge-color="{{ channel.color }}"
+          {% if channel.logo_data %}data-badge-logo="/channels/{{ channel.id }}/logo"{% endif %}
+          {{ "selected" if selected }}>{{ channel.name }}</option>
+{% endmacro %}
+{% macro category_option(category, selected=false) %}
+  <option value="{{ category.id }}"
+          data-badge="{{ initials(category.name) }}"
+          data-badge-color="{{ category.color }}"
+          {{ "selected" if selected }}>{{ category.name }}
+  </option>
+{% endmacro %}
+{% macro initials(name) -%}
+  {%- set words = name.split() -%}
+  {{- (words[0][0] ~ (words[1][0] if words|length > 1 else "")) | upper if words -}}
+{%- endmacro %}
+{# A color input with its randomize button, and on phone sheets a few quick
+   swatches between them (static/js/badges.js). #}
+{% macro color_field(value="#8a8a8a", form=none) %}
+  <span class="color-field">
+    <input class="ed-color"
+           type="color"
+           name="color"
+           {% if form %}form="{{ form }}"{% endif %}
+           aria-label="Color"
+           value="{{ value }}">
+    {% for color, label in [("#2f6d4f", "Green"), ("#3a6ea5", "Blue"), ("#a83f28", "Red"), ("#c2410c", "Orange"), ("#5b4a9e", "Purple"), ("#0ea5a0", "Teal")] %}
+      <button type="button"
+              class="color-chip"
+              data-color="{{ color }}"
+              aria-label="{{ label }}"
+              aria-pressed="false">
+        <span></span>
+      </button>
+    {% endfor %}
+    <button type="button"
+            class="icon-btn color-random"
+            title="Randomize color"
+            aria-label="Randomize color">
+      <svg class="w-3.5 h-3.5"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="2"
+           stroke-linecap="round"
+           stroke-linejoin="round"
+           aria-hidden="true">
+        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+      </svg>
+    </button>
+  </span>
+{% endmacro %}
