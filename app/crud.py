@@ -2026,9 +2026,10 @@ def credit_page_data(db: Session, user_id: int) -> dict:
 
 def next_payout_occurrence(
     payout_templates: list[models.PayoutTemplate], today: date
-) -> tuple[models.PayoutTemplate, date] | None:
-    """The payout that arrives soonest on or after `today`, and the date it
-    does: this month's if any day is still ahead, else next month's first."""
+) -> tuple[list[models.PayoutTemplate], date] | None:
+    """The soonest payout date on or after `today` (this month's if any day is
+    still ahead, else next month's first) and every payout arriving on it: a
+    short month can put two days, like the 30th and 31st, on one date."""
     if not payout_templates:
         return None
     next_year, next_month = (
@@ -2040,7 +2041,8 @@ def next_payout_occurrence(
         if on_date < today:
             on_date = _clamp_day_to_month(template.payout_day, next_year, next_month)
         occurrences.append((template, on_date))
-    return min(occurrences, key=lambda pair: (pair[1], pair[0].payout_day))
+    soonest = min(on_date for _, on_date in occurrences)
+    return [template for template, on_date in occurrences if on_date == soonest], soonest
 
 
 class UpcomingExpenseEntry(NamedTuple):
@@ -2134,14 +2136,16 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     today = date.today()
     payout_templates = list_payout_templates(db, user_id)
     occurrence = next_payout_occurrence(payout_templates, today)
-    payout_template = None
+    payout_label = None
     upcoming_expenses: list[UpcomingExpenseEntry] = []
     if occurrence is not None:
-        payout_template, on_date = occurrence
+        named, on_date = occurrence
+        payout_label = " & ".join(ordinal_label(p.payout_day) for p in named)
         # A bill with no payout (legacy rows) comes out of the month's earliest
         # board (_recurring_expenses_by_board), so it's listed with that one.
-        template_ids: set[int | None] = {payout_template.id}
-        if payout_template.id == payout_templates[0].id:
+        named_ids = {p.id for p in named}
+        template_ids: set[int | None] = set(named_ids)
+        if payout_templates[0].id in named_ids:
             template_ids.add(None)
         # Paid is per month, so ask about the month this payout falls in.
         upcoming_expenses = [
@@ -2155,8 +2159,10 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         upcoming_expenses += [
             UpcomingExpenseEntry(e.name, e.channel, e.date.day, float(e.amount))
             for e in list_one_time_expenses(db, user_id)
-            if (e.date.year, e.date.month) == (today.year, today.month)
-            and e.payout.payout_template_id == payout_template.id
+            # By the board it's deducted from, which can be a month before the
+            # expense's own date.
+            if (e.payout.date.year, e.payout.date.month) == (on_date.year, on_date.month)
+            and e.payout.payout_template_id in named_ids
         ]
         upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
     return {
@@ -2165,7 +2171,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "net_worth": total_assets - total_liabilities,
         "goals": [{"goal": g, **goal_progress(g)} for g in list_goals(db, user_id)],
         "credit_lines": [{"line": c, **credit_utilization(c)} for c in credit_lines],
-        "next_payout_template": payout_template,
+        "next_payout_label": payout_label,
         "upcoming_expenses": upcoming_expenses,
         "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
         "payout_template_warnings": warnings,

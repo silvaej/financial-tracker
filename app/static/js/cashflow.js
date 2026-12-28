@@ -1115,10 +1115,18 @@
         const label = removeEdgeBtn.closest(".canvas-edge-label");
         const canvas = removeEdgeBtn.closest(".canvas");
         if (label && canvas) {
-          // Keep a just-typed amount, so Undo brings it back with the line.
+          // Close an open amount box first, so removing it doesn't commit it. A
+          // usable new amount is kept for Undo; empty or bad text is dropped.
           const input = label.querySelector('[data-role="edge-amount"]');
-          if (input && input.value !== input.defaultValue && window.isMoneyAmount(input.value)) {
-            commitEdgeAmount(input);
+          const key = toggleKeyForEdge(label.dataset.edgeId);
+          const editWrap = label.querySelector(".edit-" + key);
+          if (input && editWrap && !editWrap.classList.contains("hidden")) {
+            if (input.value !== input.defaultValue && window.isMoneyAmount(input.value)) {
+              commitEdgeAmount(input);
+            } else {
+              input.value = input.defaultValue;
+              toggleEditMode(key);
+            }
           }
           removeEdge(canvas, label.dataset.edgeId);
         }

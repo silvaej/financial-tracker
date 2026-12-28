@@ -1,9 +1,10 @@
 import re
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app import crud, models
+from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
 FRAGMENT = {"HX-Request": "true"}
@@ -67,7 +68,7 @@ def test_next_payout_is_the_soonest_one_still_ahead() -> None:
     def next_on(today: date) -> tuple[int, date]:
         found = crud.next_payout_occurrence(templates, today)
         assert found is not None
-        return found[0].payout_day, found[1]
+        return found[0][0].payout_day, found[1]
 
     assert next_on(date(2026, 3, 15)) == (15, date(2026, 3, 15))
     assert next_on(date(2026, 3, 16)) == (30, date(2026, 3, 30))
@@ -93,6 +94,90 @@ def test_upcoming_keeps_legacy_bills_with_the_earliest_payout() -> None:
     _bill("Legacy bill", 100, channel_id, None)
 
     assert _upcoming() == ["Legacy bill"]
+
+
+def _one_time(name: str, on: date, channel_id: int, template_id: int) -> None:
+    db = TestingSessionLocal()
+    try:
+        data = schemas.OneTimeExpenseCreate(
+            name=name,
+            amount=50,
+            date=on,
+            channel_id=channel_id,
+            payout_template_id=template_id,
+        )
+        crud.create_one_time_expense(db, data, TEST_USER_ID)
+        db.commit()
+    finally:
+        db.close()
+
+
+def _freeze(monkeypatch: pytest.MonkeyPatch, today: date) -> None:
+    class Frozen(date):
+        @classmethod
+        def today(cls) -> "Frozen":
+            return cls(today.year, today.month, today.day)
+
+    monkeypatch.setattr(crud, "date", Frozen)
+
+
+def _overview() -> tuple[str, list[str], float]:
+    db = TestingSessionLocal()
+    try:
+        data = crud.overview_page_data(db, TEST_USER_ID)
+        return (
+            data["next_payout_label"],
+            [e.name for e in data["upcoming_expenses"]],
+            data["upcoming_expenses_total"],
+        )
+    finally:
+        db.close()
+
+
+def test_upcoming_skips_one_time_expenses_already_on_an_earlier_board(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    channel_id = _channel()
+    template_id = _template(15, channel_id)
+    _one_time("On the December board", date(2026, 12, 29), channel_id, template_id)
+    _one_time("On the January board", date(2027, 1, 15), channel_id, template_id)
+
+    _freeze(monkeypatch, date(2026, 12, 29))
+
+    assert _overview() == ("15th", ["On the January board"], 50)
+
+
+def test_upcoming_places_a_one_time_expense_by_its_board(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    channel_id = _channel()
+    template_id = _template(30, channel_id)
+    # Dec 3 comes out of the Nov 30 board.
+    _one_time("Early December", date(2026, 12, 3), channel_id, template_id)
+
+    _freeze(monkeypatch, date(2026, 11, 20))
+    assert _overview()[1] == ["Early December"]
+    _freeze(monkeypatch, date(2026, 12, 3))
+    assert _overview()[1] == []
+
+
+def test_upcoming_names_every_payout_landing_on_the_same_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    channel_id = _channel()
+    thirtieth = _template(30, channel_id)
+    last = _template(31, channel_id)
+    _bill("Rent", 100, channel_id, thirtieth)
+    _bill("Loan", 200, channel_id, last)
+    _bill("Legacy", 5, channel_id, None)
+    _one_time("Vet", date(2027, 4, 30), channel_id, last)
+
+    _freeze(monkeypatch, date(2027, 4, 20))
+
+    label, names, total = _overview()
+    assert label == "30th & 31st"
+    assert sorted(names) == ["Legacy", "Loan", "Rent", "Vet"]
+    assert total == 355
 
 
 def test_account_links_every_export(client: TestClient) -> None:
