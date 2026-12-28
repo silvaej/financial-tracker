@@ -45,7 +45,7 @@ You'll need OAuth app credentials (Google and/or GitHub) for login to work local
 
 ## Stack
 
-FastAPI rendering server-side HTML via Jinja2, progressively enhanced with HTMX — no client-side JS framework, no JSON API. PostgreSQL via SQLAlchemy 2.0, Alembic for migrations. Tailwind CSS (standalone CLI, no Node/npm). Poetry for dependency management. Docker Compose for local dev, Vercel for deployment.
+FastAPI rendering server-side HTML via Jinja2, progressively enhanced with HTMX — no client-side JS framework (a few vanilla JS files), and no JSON API apart from the Cash Flow canvas. PostgreSQL via SQLAlchemy 2.0, Alembic for migrations. Tailwind CSS (standalone CLI, no Node/npm). Poetry for dependency management. Docker Compose for local dev, Vercel for deployment.
 
 ## Contributing
 
