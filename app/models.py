@@ -255,6 +255,28 @@ class Expense(Base):
     payout_template: Mapped[PayoutTemplate | None] = relationship()
 
 
+class ExpensePayment(Base):
+    """One calendar month in which a recurring Expense was marked paid, so the
+    Calendar can show past months. Expense.paid_year/paid_month still decide
+    "paid this month"; crud.set_expense_paid writes both.
+
+    The FKs cascade so that code deployed before this table existed can still
+    delete an expense or a user."""
+
+    __tablename__ = "expense_payments"
+    __table_args__ = (UniqueConstraint("expense_id", "year", "month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    expense_id: Mapped[int] = mapped_column(
+        ForeignKey("expenses.id", ondelete="CASCADE"), nullable=False
+    )
+    year: Mapped[int] = mapped_column(nullable=False)
+    month: Mapped[int] = mapped_column(nullable=False)
+
+
 class OneTimeExpense(Base):
     """A single, non-recurring spend -- same shape as Expense (tied to one
     Channel, subtracted from its channel balance the same way) but with a

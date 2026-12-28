@@ -6,9 +6,12 @@
   </span>
 {% endmacro %}
 {% macro bill_chip(bill) %}
-  <span class="cal-chip cal-chip-bill{{ ' cal-chip-overdue' if bill.overdue else '' }}">
-    {{ macros.channel_badge(bill.expense.channel, 15) }}
-    <span class="cal-chip-text" title="{{ bill.expense.name }}">{{ bill.expense.name }}</span>
+  <span class="cal-chip cal-chip-{{ bill.status }}">
+    {{ macros.channel_badge(bill.channel, 15) }}
+    {% if bill.status == "paid" %}<span class="cal-mark-check" aria-hidden="true">&check;</span>{% endif %}
+    {% if bill.status == "once" %}<span class="cal-tag-once" aria-hidden="true">1&times;</span>{% endif %}
+    <span class="cal-chip-text" title="{{ bill.name }}">{{ bill.name }}</span>
+    <span class="sr-only">, {{ macros.cal_status_text(bill.status) }}</span>
   </span>
 {% endmacro %}
 <div id="calendar-page">
@@ -88,12 +91,17 @@
                 {% set _ = dots.append("payout") %}
               {% endfor %}
               {% for bill in cell.bills %}
-                {% set _ = dots.append("overdue" if bill.overdue else "bill") %}
+                {% set _ = dots.append(bill.status) %}
               {% endfor %}
               <span class="cal-dots phone-only">
                 {% for kind in dots[:3] %}<span class="cal-dot cal-dot-{{ kind }}" aria-hidden="true"></span>{% endfor %}
                 {% if dots|length > 3 %}<span class="cal-dot-more" aria-hidden="true">+{{ dots|length - 3 }}</span>{% endif %}
-                <span class="sr-only">, {{ dots|length }} item{{ "s" if dots|length != 1 }}</span>
+                <span class="sr-only">, {{ dots|length }} item{{ "s" if dots|length != 1 }}:
+                  {% for kind in ["payout", "overdue", "due", "norecord", "once", "paid"] if kind in dots %}
+                    {{ dots|select("equalto", kind) |list|length }} {{ macros.cal_status_text(kind) }}
+                    {{- "," if not loop.last }}
+                  {% endfor %}
+                </span>
               </span>
               <span class="cal-chip-list">
                 {% for payout in cell.visible_payouts %}{{ payout_chip(payout) }}{% endfor %}

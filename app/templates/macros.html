@@ -350,7 +350,7 @@
     "goals": ("Goals", "Savings targets and the pace to hit them"),
     "credit": ("Credit", "Credit lines and how close they are to their limit"),
     "assets": ("Assets", "What you own, at a glance"),
-    "calendar": ("Calendar", "Bill due dates and expected payouts for the month, at a glance"),
+    "calendar": ("Calendar", "Bills, one-time expenses and expected payouts for the month, at a glance"),
     "account": ("Account", "Manage your profile and preferences"),
     "admin": ("Admin", "User accounts, invite keys, and orphaned data hygiene")
   } %}
@@ -501,11 +501,23 @@
     </div>
   </nav>
 {% endmacro %}
+{# The words a screen reader gets for each look on the Calendar. #}
+{% macro cal_status_text(status) -%}
+  {{- {"payout": "payout", "overdue": "overdue", "due": "due", "paid": "paid",
+  "norecord": "no payment record", "once": "one-time"}[status] -}}
+{%- endmacro %}
 {% macro cal_legend() %}
   <div class="cal-legend">
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-rust"></span>Bill due</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-accent"></span>Payout expected</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-due" aria-hidden="true"></span>Bill due</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-overdue" aria-hidden="true"></span>Overdue, unpaid</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-paid" aria-hidden="true"></span><s>Paid</s></span>
+    <span class="cal-legend-item">
+      {# Phone day cells are too small for the tag, so they show a square. #}
+      <span class="cal-dot cal-dot-once phone-only" aria-hidden="true"></span>
+      <span class="cal-tag-once" aria-hidden="true">1&times;</span>One-time
+    </span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord" aria-hidden="true"></span>Past, no record</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-payout" aria-hidden="true"></span>Payout expected</span>
   </div>
 {% endmacro %}
 {# Phone-only pieces (#276); both are hidden from 768px up, where everything
