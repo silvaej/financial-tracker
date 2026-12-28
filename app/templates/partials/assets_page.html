@@ -92,15 +92,7 @@
               <td class="num" data-label="Amount">
                 <span class="view-asset-{{ asset.id }}">{{ macros.peso(asset.amount) }}</span>
                 <div class="edit-asset-{{ asset.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="amount"
-                         form="asset-edit-form-{{ asset.id }}"
-                         aria-label="Amount"
-                         required
-                         value="{{ asset.amount }}">
+                  {{ macros.money_input(name="amount", value=asset.amount, form="asset-edit-form-" ~ asset.id, label="Amount", required=true) }}
                 </div>
               </td>
               <td class="led-actions">
@@ -157,15 +149,7 @@
             </td>
             <td class="num" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="amount"
-                       form="add-asset-form"
-                       placeholder="Amount"
-                       aria-label="Amount"
-                       required>
+                {{ macros.money_input(name="amount", form="add-asset-form", label="Amount", placeholder="Amount", required=true) }}
               </div>
             </td>
             {{ macros.add_actions('asset', 'Add asset') }}
@@ -177,7 +161,7 @@
     {{ macros.filter_dialog("assets", "assets", [
         {"key": "name", "label": "Name contains", "type": "text"},
         {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
-        {"key": "amount", "label": "Amount", "type": "range"}
+        {"key": "amount", "label": "Amount", "type": "range", "money": true}
         ]) }}
   </div>
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>

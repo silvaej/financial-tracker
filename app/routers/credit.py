@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/credit", tags=["credit"])
@@ -34,8 +35,8 @@ def index(
 def create_credit_line(
     request: Request,
     name: str = Form(...),
-    limit: float = Form(...),
-    used: float = Form(0),
+    limit: MoneyForm = REQUIRED,
+    used: MoneyForm = 0,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -58,8 +59,8 @@ def update_credit_line(
     request: Request,
     credit_line_id: int,
     name: str = Form(...),
-    limit: float = Form(...),
-    used: float = Form(...),
+    limit: MoneyForm = REQUIRED,
+    used: MoneyForm = REQUIRED,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),

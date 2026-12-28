@@ -707,6 +707,28 @@
   .field-mono {
     @apply font-mono text-right;
   }
+  /* A money field (macros.money_input): the currency symbol sits inside the
+     box, and the number starts beside it. */
+  .money {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+  .money-symbol {
+    position: absolute;
+    left: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-ink-soft);
+    pointer-events: none;
+  }
+  .money > input.field {
+    padding-left: 1.25rem;
+    padding-right: 0.25rem;
+    font-size: inherit;
+    text-align: left;
+  }
 
   /* htmx adds this class to whichever element triggered a request (or its
      hx-indicator, if one's set) for the request's duration -- no per-element
@@ -1273,8 +1295,12 @@
   .canvas-edge-label .icon-btn {
     @apply p-0.5;
   }
-  .canvas-edge-label .field {
-    @apply w-14 py-0 text-[10px];
+  .canvas-edge-label .money {
+    font-size: 10px;
+  }
+  .canvas-edge-label .money > input.field {
+    @apply py-0 text-[10px];
+    padding-left: 1.125rem;
   }
   .canvas-save-bar {
     @apply flex items-center justify-between gap-3 mt-3;
@@ -1563,6 +1589,9 @@
   .field {
     font-size: 16px;
   }
+  .money {
+    font-size: 16px;
+  }
   .modal-overlay .field,
   .filter-dialog .field {
     min-height: 44px;
@@ -1774,7 +1803,7 @@
   .led td.num > .flex {
     justify-content: flex-start;
   }
-  .led td.num > .flex input {
+  .led td.num > .flex .money {
     flex: 1;
   }
   /* A lone "+ Add" trigger row shouldn't get the same card
@@ -2328,7 +2357,7 @@
     & input.field-mono {
       text-align: left;
     }
-    & td.num > div > input.field {
+    & td.num > div > .money {
       flex: 1;
     }
     & .sheet-only:not([hidden]) {
@@ -3228,8 +3257,9 @@
   col.col-short {
     width: 88px;
   }
+  /* Room for a money field holding the largest amount, commas and symbol. */
   col.col-num {
-    width: 128px;
+    width: 148px;
   }
   col.col-date {
     width: 156px;
@@ -3277,7 +3307,7 @@
   .led tr.row-editing td > span[class*="view-"].hidden {
     display: none;
   }
-  .led tr.row-editing td.num > div > input.field {
+  .led tr.row-editing td.num > div > .money {
     flex: 1;
   }
   /* One line, running on under the other columns, which are empty there. */

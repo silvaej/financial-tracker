@@ -28,7 +28,7 @@ def test_create_payout_template(client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert "15th" in response.text
-    assert "36100" in response.text
+    assert "36,100" in response.text
 
 
 def test_create_payout_template_with_no_channel(client: TestClient) -> None:
@@ -104,7 +104,7 @@ def test_update_payout_template_keeping_its_own_payout_day_is_not_a_duplicate(
         data={"income_amount": "2000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 200
-    assert "2000" in response.text
+    assert "2,000" in response.text
 
 
 def test_create_payout_template_rejects_missing_payout_day(client: TestClient) -> None:
@@ -181,7 +181,7 @@ def test_update_payout_template_income(client: TestClient) -> None:
         data={"income_amount": "2000", "receiving_channel_id": channel_id, "payout_day": "15"},
     )
     assert response.status_code == 200
-    assert "2000" in response.text
+    assert "2,000" in response.text
 
 
 def test_update_payout_template_day(client: TestClient) -> None:
