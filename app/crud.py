@@ -1827,16 +1827,23 @@ def update_goal(
         # field doesn't pick up floating-point drift on every save.
         if data.allocated != float(goal.allocated):
             contributions_total = float(goal.allocated) - float(goal.starting_allocated)
-            starting_allocated = round(data.allocated - contributions_total, 2)
-            # A goal that already has a negative starting amount may move
-            # toward zero, never further from it.
-            if starting_allocated < min(0.0, float(goal.starting_allocated)):
-                if contributions_total <= 0:
+            previous = float(goal.starting_allocated)
+            # Neither value may newly go negative; one that already is may
+            # move toward zero, never further from it.
+            floor = round(
+                max(contributions_total + min(0.0, previous), min(0.0, float(goal.allocated))), 2
+            )
+            if round(data.allocated, 2) < floor:
+                if previous >= 0 and contributions_total > 0:
+                    raise GoalEditError(
+                        f"{contributions_total:,.2f} has already been added to this goal from "
+                        "Cash Flow, so the saved amount can't be less than that."
+                    )
+                if floor == 0:
                     raise GoalEditError("The saved amount can't be negative.")
-                raise GoalEditError(
-                    f"{contributions_total:,.2f} has already been added to this goal from "
-                    "Cash Flow, so the saved amount can't be less than that."
-                )
+                raise GoalEditError(f"The saved amount can't be less than {floor:,.2f}.")
+            starting_allocated = round(data.allocated - contributions_total, 2)
+            _require_storable(starting_allocated)
             goal.starting_allocated = starting_allocated
             goal.allocated = data.allocated
         db.commit()

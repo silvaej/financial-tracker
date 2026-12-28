@@ -124,7 +124,18 @@ def test_floor_is_reported_instead_of_amount_too_large(client: TestClient) -> No
     status, detail = _edit(client, goal, allocated="0")
 
     assert status == 422
-    assert detail.startswith("150,000,000.00 has already been added")
+    assert detail == "The saved amount can't be less than 90,000,000.00."
+
+
+def test_negative_contributions_cannot_overflow_the_starting_amount(
+    client: TestClient,
+) -> None:
+    # -50 contributed, as the canvas could save before #310.
+    goal = _goal(allocated=100, starting=150)
+
+    assert _edit(client, goal, allocated="99999999.99") == (422, crud.AMOUNT_TOO_LARGE)
+    assert _edit(client, goal, allocated="-10") == (422, "The saved amount can't be negative.")
+    assert _saved(goal) == ("g", 100, 150, 1)
 
 
 def test_progress_bar_of_a_negative_goal_is_empty(client: TestClient) -> None:
