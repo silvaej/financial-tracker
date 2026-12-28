@@ -570,11 +570,12 @@
            {% if form %}form="{{ form }}"{% endif %}
            aria-label="Color"
            value="{{ value }}">
-    {% for color in ["#2f6d4f", "#3a6ea5", "#a83f28", "#c2410c", "#5b4a9e", "#0ea5a0"] %}
+    {% for color, label in [("#2f6d4f", "Green"), ("#3a6ea5", "Blue"), ("#a83f28", "Red"), ("#c2410c", "Orange"), ("#5b4a9e", "Purple"), ("#0ea5a0", "Teal")] %}
       <button type="button"
               class="color-chip"
               data-color="{{ color }}"
-              aria-label="Color {{ color }}">
+              aria-label="{{ label }}"
+              aria-pressed="false">
         <span></span>
       </button>
     {% endfor %}

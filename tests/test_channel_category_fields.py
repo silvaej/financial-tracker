@@ -56,6 +56,8 @@ def test_randomize_sits_beside_every_color_swatch(client: TestClient) -> None:
     # Add and edit, for a channel and for a category.
     assert html.count('type="color"') == 4
     assert html.count('aria-label="Randomize color"') == 4
+    # Swatches are named, not read out as hex codes.
+    assert html.count('aria-label="Teal"') == 4
 
 
 def test_every_channel_and_category_dropdown_carries_badges(client: TestClient) -> None:

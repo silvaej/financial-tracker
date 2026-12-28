@@ -78,14 +78,14 @@
     draw(holder, { logo: data.badgeLogo, text: data.badge, color: data.badgeColor });
   }
 
-  // Marks the current color's swatch as taken by the picker itself, leaving
-  // five quick picks beside it.
+  // Presses the swatch matching the picker; a color none of them has is
+  // marked on the picker instead. Every swatch stays put, so focus does too.
   function syncColors(field) {
     const current = field.querySelector('input[type="color"]').value.toLowerCase();
     const chips = Array.from(field.querySelectorAll(".color-chip"));
-    const taken = chips.find((chip) => chip.dataset.color === current) || chips[chips.length - 1];
+    field.classList.toggle("color-custom", !chips.some((chip) => chip.dataset.color === current));
     chips.forEach((chip) => {
-      chip.hidden = chip === taken;
+      chip.setAttribute("aria-pressed", String(chip.dataset.color === current));
       chip.firstElementChild.style.background = chip.dataset.color;
     });
   }
@@ -115,7 +115,16 @@
   document.addEventListener("change", (evt) => syncFor(evt.target));
   // Fields only take their old values after the reset event.
   document.addEventListener("reset", (evt) => {
-    setTimeout(() => Array.from(evt.target.elements).forEach(syncFor));
+    setTimeout(() => {
+      // reset() leaves hidden inputs alone, so a picked preset's label would
+      // otherwise stay on the emptied form. clearPickedPreset is base.html's.
+      const preset = evt.target.elements.badge_label;
+      if (preset) {
+        preset.value = "";
+        clearPickedPreset(preset);
+      }
+      Array.from(evt.target.elements).forEach(syncFor);
+    });
   });
 
   document.addEventListener("click", (evt) => {
