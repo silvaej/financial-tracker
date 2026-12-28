@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -154,7 +154,8 @@ def test_underfunded_goal_shows_warning(client: TestClient) -> None:
 
 def test_fully_funded_goal_has_no_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
-    cycle_id = _create_payout_template(client, 15, "1000", a)
+    # Day 1: the first board is always in the month Cash Flow opens on.
+    cycle_id = _create_payout_template(client, 1, "1000", a)
     goal = client.post(
         "/goals",
         data={"name": "Emergency Fund", "target": "1000", "months": "1", "channel_id": a},
@@ -225,7 +226,7 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     lands today, i.e. the same CashFlowMonth) -- Cash Flow defaults to
     showing today's real month, so a one-time expense dated outside it
     wouldn't appear here at all (that's covered elsewhere)."""
-    today = datetime.now(UTC).date()
+    today = date.today()
     a = _create_channel(client, "Channel A")
     _create_payout_template(client, today.day, "1000", a)
     board = _board_id(client)
@@ -269,7 +270,7 @@ def test_month_nav_shows_this_month_pill_when_viewing_the_current_month(
 
 
 def test_month_nav_shows_jump_to_today_when_viewing_another_month(client: TestClient) -> None:
-    today = datetime.now(UTC).date()
+    today = date.today()
     year, month = _next_month(today.year, today.month)
 
     response = client.get("/cashflow", params={"year": year, "month": month}, headers=FRAGMENT)
@@ -296,7 +297,7 @@ def test_navigating_to_a_new_future_month_generates_it_with_copied_placements_bu
     never Transfer/GoalContribution amounts -- those always start empty and
     explicit for a brand-new month, same as every other user-entered amount
     in this app."""
-    today = datetime.now(UTC).date()
+    today = date.today()
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
     _create_payout_template(client, today.day, "1000", a)

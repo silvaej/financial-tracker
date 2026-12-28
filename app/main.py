@@ -179,9 +179,15 @@ def schema_validation_error_handler(
     return JSONResponse(status_code=422, content=jsonable_encoder({"detail": message}))
 
 
-@app.exception_handler(crud.AmountTooLargeError)
-def amount_too_large_handler(request: Request, exc: crud.AmountTooLargeError) -> Response:
+@app.exception_handler(crud.AmountError)
+@app.exception_handler(crud.GoalEditError)
+def rejected_value_handler(request: Request, exc: Exception) -> Response:
     return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(crud.NameTakenError)
+def name_taken_handler(request: Request, exc: crud.NameTakenError) -> Response:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 app.include_router(auth.router)

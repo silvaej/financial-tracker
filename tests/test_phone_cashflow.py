@@ -386,7 +386,8 @@ def test_phone_list_shows_balances_and_transfers(client: TestClient) -> None:
     _channel(client, "Idle")
     client.post(
         "/payout-templates",
-        data={"payout_day": "15", "income_amount": "500", "receiving_channel_id": str(a)},
+        # Day 1, so the first board is in the month the page is rendered for.
+        data={"payout_day": "1", "income_amount": "500", "receiving_channel_id": str(a)},
     )
     goal = _goal(client, "Trip")
     board = _board(client)

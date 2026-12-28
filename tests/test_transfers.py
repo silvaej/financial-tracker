@@ -136,7 +136,8 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
     """
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    _create_payout_template(client, 15, "1000", a)
+    # Day 1: the first board is always in the month Cash Flow opens on.
+    _create_payout_template(client, 1, "1000", a)
     board_id = _board_id(client)
     _place_channel(client, board_id, a)
     _place_channel(client, board_id, b)
