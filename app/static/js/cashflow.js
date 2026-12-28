@@ -1114,7 +1114,14 @@
       if (removeEdgeBtn) {
         const label = removeEdgeBtn.closest(".canvas-edge-label");
         const canvas = removeEdgeBtn.closest(".canvas");
-        if (label && canvas) removeEdge(canvas, label.dataset.edgeId);
+        if (label && canvas) {
+          // Keep a just-typed amount, so Undo brings it back with the line.
+          const input = label.querySelector('[data-role="edge-amount"]');
+          if (input && input.value !== input.defaultValue && window.isMoneyAmount(input.value)) {
+            commitEdgeAmount(input);
+          }
+          removeEdge(canvas, label.dataset.edgeId);
+        }
         return;
       }
 
@@ -1198,6 +1205,12 @@
       },
       { passive: false }
     );
+
+    // Leaving the amount box would commit it and shift the label, so the delete
+    // button would move out from under this very click.
+    document.addEventListener("mousedown", (evt) => {
+      if (evt.target.closest('[data-role="edge-remove"]')) evt.preventDefault();
+    });
 
     function commitEdgeAmount(input) {
       const label = input.closest(".canvas-edge-label");

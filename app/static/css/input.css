@@ -67,6 +67,8 @@
   --color-paper-dim: #eceef2;
   --color-card: #ffffff;
   --color-line: #e3e6ec;
+  /* The selected half of a segmented control, on top of paper-dim. */
+  --color-segment-on: #ffffff;
   --color-accent: #2f56e8;
   --color-gold: #91640d;
   --color-gold-soft: #fbf0d8;
@@ -97,6 +99,7 @@
     --color-paper-dim: #161a22;
     --color-card: #12151c;
     --color-line: #242833;
+    --color-segment-on: #303746;
     --color-accent: #7291ff;
     --color-gold: #dba63f;
     --color-gold-soft: rgba(219, 166, 63, 0.16);
@@ -113,6 +116,7 @@
   --color-paper-dim: #161a22;
   --color-card: #12151c;
   --color-line: #242833;
+  --color-segment-on: #303746;
   --color-accent: #7291ff;
   --color-gold: #dba63f;
   --color-gold-soft: rgba(219, 166, 63, 0.16);
@@ -388,7 +392,7 @@
   }
   .segment[aria-pressed="true"],
   .segment-on {
-    @apply bg-card shadow-sm;
+    @apply bg-segment-on shadow-sm;
   }
   .add-bar {
     @apply fixed inset-x-0 z-20 px-3 py-2 bg-card border-t border-line;
@@ -528,16 +532,19 @@
   @media (min-width: 1024px) {
     .account-fill {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto auto 1fr;
     }
     .account-fill > :nth-child(1) {
       grid-area: 1 / 1;
     }
     .account-fill > :nth-child(2) {
-      grid-area: 1 / 2 / span 2;
+      grid-area: 1 / 2 / span 3;
     }
     .account-fill > :nth-child(3) {
       grid-area: 2 / 1;
+    }
+    .account-fill > :nth-child(4) {
+      grid-area: 3 / 1;
     }
     .account-fill .palette-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3231,6 +3238,23 @@
     }
   }
 }
+/* A long amount does the same at any phone width, and would break the name
+   mid-word, so it gets the same stacked layout. */
+@media (min-width: 390px) and (max-width: 767px) {
+  .led tbody tr.row-card.row-bill.row-bill-big:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+      justify-self: end;
+      padding-right: 0.5rem;
+    }
+    & td.led-actions {
+      grid-area: 2 / 3;
+      justify-self: end;
+    }
+  }
+}
 /* The channel and its QR button flow as text: a long name wraps instead of
    squeezing the button or running under the amount. */
 @media (max-width: 767px) {
@@ -3497,6 +3521,19 @@
       border: 0;
       border-bottom: 1px solid var(--color-line);
       border-radius: 0;
+    }
+    & .onboard-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    & .onboard-logout {
+      min-height: 44px;
+      margin-block: -0.5rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--color-ink-soft);
+      cursor: pointer;
     }
     & .onboard-progress {
       width: auto;

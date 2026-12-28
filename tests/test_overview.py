@@ -281,7 +281,8 @@ def test_paid_expenses_drop_off_the_upcoming_list(client: TestClient) -> None:
     it from Overview's "Upcoming" section or its total, defeating the point
     of marking it paid -- "upcoming" should mean "still owed"."""
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, 15, "32000", channel_id)
+    # Today's, so the payout falls in the month the bill is marked paid for.
+    _create_payout_template(client, date.today().day, "32000", channel_id)
 
     create = client.post(
         "/expenses",
@@ -319,7 +320,7 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         crud.create_payout_template(
             db,
             schemas.PayoutTemplateCreate(
-                payout_day=15, income_amount=32000, receiving_channel_id=channel.id
+                payout_day=date.today().day, income_amount=32000, receiving_channel_id=channel.id
             ),
             TEST_USER_ID,
         )

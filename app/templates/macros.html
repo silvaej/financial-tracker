@@ -374,6 +374,10 @@
    pager. All filtering and paging happens in static/js/list-tools.js, which
    reads data-row / data-f-* attributes inside the enclosing [data-list]. #}
 {% macro count_pill(total, unit) %}
+  {# "1 item", not "1 items". list-tools.js reads the same word back. #}
+  {% if total == 1 and unit == "items" %}
+    {% set unit = "item" %}
+  {% endif %}
   <span class="pill"
         data-list-pill
         data-total="{{ total }}"

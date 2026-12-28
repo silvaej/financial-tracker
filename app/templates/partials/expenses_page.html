@@ -51,7 +51,15 @@
     {# On phones the banner is the step's header and the open row below it the
        form; input.css hides the rest of the page. #}
     <div class="onboard-banner" data-step="{{ onboarding_step }}">
-      <div class="onboard-brand phone-only">{{ macros.brand_wordmark("lg") }}</div>
+      <div class="onboard-brand phone-only">
+        {{ macros.brand_wordmark("lg") }}
+        <form method="post" action="/logout" hx-boost="false">
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ request.session.csrf_token }}">
+          <button type="submit" class="onboard-logout">Log out</button>
+        </form>
+      </div>
       <div class="onboard-progress">
         <div class="onboard-progress-seg{{ ' done' if onboarding_step >= 1 else '' }}"></div>
         <div class="onboard-progress-seg{{ ' done' if onboarding_step >= 2 else '' }}"></div>
@@ -443,7 +451,7 @@
                       onclick="toggleAddRow('add-payout-template-row', this)">+ Add
               </button>
               {% if channels and payout_templates|length >= payouts_per_month %}
-                <span class="text-xs text-ink-soft ml-2">{{ payout_templates|length }} of {{ payouts_per_month }} configured — raise the count above to add more</span>
+                <span class="text-xs text-ink-soft ml-2">{% if payout_templates|length > payouts_per_month %}{{ payout_templates|length }} configured, over the limit of {{ payouts_per_month }}{% else %}{{ payout_templates|length }} of {{ payouts_per_month }} configured{% endif %} — raise the count above to add more</span>
               {% endif %}
             </td>
           </tr>
@@ -660,7 +668,7 @@
               </tr>
             {% endif %}
             <tr data-row
-                class="row-card row-bill"
+                class="row-card row-bill{{ ' row-bill-big' if expense.amount >= 100000 }}"
                 data-sheet-title="Edit recurring expense"
                 data-key="{{ expense.id }}"
                 data-group="{{ expense.payout_template_id or 'none' }}"
@@ -982,7 +990,7 @@
                     <a href="/one-time-expenses/{{ expense.id }}/receipt"
                        target="_blank"
                        rel="noopener"
-                       class="text-ink-soft hover:text-accent"
+                       class="inline-flex p-2 -m-2 max-md:p-[15px] max-md:-m-[15px] text-ink-soft hover:text-accent"
                        title="View receipt"
                        aria-label="View receipt">{{ macros.icon_paperclip() }}</a>
                   {% endif %}
@@ -1208,7 +1216,9 @@
     ] %}
     {# At the payout limit the bar says so instead of offering to add. #}
     {% set full = slug == "payout-template" and channels and blocked %}
-    {% set text = payout_templates|length ~ " of " ~ payouts_per_month ~ " payouts configured" if full else label %}
+    {% set over = payout_templates|length > payouts_per_month %}
+    {% set full_text = payout_templates|length ~ (" payouts, over the limit of " if over else " of ") ~ payouts_per_month ~ ("" if over else " payouts configured") %}
+    {% set text = full_text if full else label %}
     {{ macros.add_bar(text, {"data-add-row": "add-" ~ slug ~ "-row", "data-add-trigger": "add-" ~ slug ~ "-trigger", "disabled": "disabled" if blocked else none}, group="expenses", panel=panel, plus=not full) }}
   {% endfor %}
 </div>
