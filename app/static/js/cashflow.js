@@ -140,7 +140,7 @@
   // DOM order. One that would cover another card goes beside its channel
   // instead (or the nearest free spot), so no saved card has to move for it.
   // While a card is being dragged, only the dragged channel's followers move,
-  // straight below it; everything settles when the drag ends.
+  // keeping their place beside it; everything settles when the drag ends.
   function repositionFollowers(canvas) {
     const dragged =
       dragState && dragState.mode === "move" && dragState.canvas === canvas ? dragState.node : null;
@@ -156,10 +156,14 @@
       groups.get(channelId).push(node);
     });
 
-    const ordered = Array.from(groups.keys())
-      .map((id) => canvas.querySelector('[data-node-id="' + id + '"]'))
-      .filter(Boolean)
-      .sort((a, b) => nodeBox(a).y - nodeBox(b).y || nodeBox(a).x - nodeBox(b).x);
+    // A removed channel's goals stay where they are, so others go around them.
+    const ordered = [];
+    groups.forEach((followers, id) => {
+      const channelNode = canvas.querySelector('[data-node-id="' + id + '"]');
+      if (channelNode) ordered.push(channelNode);
+      else taken.push(...followers.map(nodeBox));
+    });
+    ordered.sort((a, b) => nodeBox(a).y - nodeBox(b).y || nodeBox(a).x - nodeBox(b).x);
 
     ordered.forEach((channelNode) => {
       if (dragged && channelNode !== dragged) return;
@@ -177,8 +181,12 @@
         );
         const gap = node.dataset.nodeKind !== "expense" && labelled ? LABEL_GAP : CARD_GAP;
         const below = { x: previous.x, y: previous.y + previous.h + gap };
+        // dx/dy: where it last settled relative to its channel.
         const spot = dragged
-          ? below
+          ? {
+              x: box.x + parseFloat(node.dataset.dx || below.x - box.x),
+              y: box.y + parseFloat(node.dataset.dy || below.y - box.y),
+            }
           : freeSpot(
               size,
               [
@@ -190,6 +198,8 @@
               CARD_GAP / 2
             );
         moveNode(node, spot);
+        node.dataset.dx = spot.x - box.x;
+        node.dataset.dy = spot.y - box.y;
         previous = nodeBox(node);
         taken.push(previous);
       });
@@ -1089,6 +1099,9 @@
     const node = evt.target.closest(".canvas-node");
     if (node) {
       evt.preventDefault();
+
+      // A linked goal stays with its channel; it can only be connected to.
+      if (node.dataset.autoAttached === "true") return;
 
       if (node.dataset.nodeKind === "channel" && isNearNodeBorder(node, evt)) {
         const start = canvasPoint(canvas, evt);
