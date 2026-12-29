@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import date as DateType
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -7,7 +8,17 @@ from pydantic import BaseModel, Field, StringConstraints
 # stripped -- StringConstraints(strip_whitespace=True) strips *before* the
 # min_length check runs, so a whitespace-only value (e.g. "   ") is rejected
 # rather than passing as a "non-empty" 3-character string. See issue #69.
-NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# The lengths match the VARCHAR columns in app/models.py, which Postgres enforces
+# with a 500 and SQLite ignores.
+ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+Color = Annotated[str, StringConstraints(max_length=7)]
+ChannelType = Annotated[str, StringConstraints(max_length=30)]
+
+# The dates and calendar years accepted. Far outside them, month arithmetic
+# leaves what datetime.date can hold.
+MIN_DATE = date(2000, 1, 1)
+MAX_DATE = date(2100, 12, 31)
 
 # The most a money column, Numeric(10, 2), can hold. Postgres rejects anything
 # larger with a 500; SQLite doesn't.
@@ -19,17 +30,17 @@ MAX_GOAL_MONTHS = 1200
 
 
 class ChannelCreate(BaseModel):
-    name: NonEmptyStr
-    color: str = "#8a8a8a"
-    channel_type: str | None = None
+    name: ShortName
+    color: Color = "#8a8a8a"
+    channel_type: ChannelType | None = None
     badge_label: str | None = None
     current_amount: float = Field(default=0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
 class ChannelUpdate(BaseModel):
-    name: NonEmptyStr
-    color: str
-    channel_type: str | None = None
+    name: ShortName
+    color: Color
+    channel_type: ChannelType | None = None
     current_amount: float = Field(default=0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
@@ -48,12 +59,12 @@ class PayoutTemplateUpdate(BaseModel):
 
 
 class ExpenseCategoryCreate(BaseModel):
-    name: NonEmptyStr
-    color: str = "#8a8a8a"
+    name: ShortName
+    color: Color = "#8a8a8a"
 
 
 class ExpenseCategoryUpdate(BaseModel):
-    name: NonEmptyStr
+    name: ShortName
     color: str
 
 
@@ -81,7 +92,7 @@ class OneTimeExpenseCreate(BaseModel):
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
-    date: date
+    date: DateType = Field(ge=MIN_DATE, le=MAX_DATE)
 
 
 class OneTimeExpenseUpdate(BaseModel):
@@ -90,7 +101,7 @@ class OneTimeExpenseUpdate(BaseModel):
     channel_id: int
     payout_template_id: int
     category_id: int | None = None
-    date: date
+    date: DateType = Field(ge=MIN_DATE, le=MAX_DATE)
 
 
 class TransferCreate(BaseModel):
@@ -222,5 +233,5 @@ class CreditLineUpdate(BaseModel):
 
 
 class SignupKeyCreate(BaseModel):
-    max_uses: int = Field(default=1, ge=1)
-    expires_days: int | None = Field(default=None, ge=1)
+    max_uses: int = Field(default=1, ge=1, le=1_000_000)
+    expires_days: int | None = Field(default=None, ge=1, le=36_500)
