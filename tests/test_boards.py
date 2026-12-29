@@ -196,21 +196,6 @@ def _two_boards(client: TestClient) -> tuple[str, str, str, str]:
         db.close()
 
 
-def test_two_boards_can_place_the_same_channel(client: TestClient) -> None:
-    channel, _, first, second = _two_boards(client)
-    for board, x in ((first, "10"), (second, "20")):
-        response = client.post(
-            f"/channels/{channel}/placement", data={"payout_id": board, "x": x, "y": "0"}
-        )
-        assert response.status_code == 200
-    db = TestingSessionLocal()
-    try:
-        placed = {str(p.payout_id): float(p.x) for p in db.scalars(select(models.ChannelPlacement))}
-        assert placed == {first: 10.0, second: 20.0}
-    finally:
-        db.close()
-
-
 def test_another_users_board_and_payout_are_not_found(
     real_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -274,7 +259,6 @@ def test_template_with_a_transfer_cannot_be_deleted(client: TestClient) -> None:
 
 def test_placements_alone_do_not_block_deleting_a_template(client: TestClient) -> None:
     channel, _, first, _ = _two_boards(client)
-    client.post(f"/channels/{channel}/placement", data={"payout_id": first, "x": "0", "y": "0"})
     db = TestingSessionLocal()
     try:
         template = crud.list_payout_templates(db, TEST_USER_ID)[0].id

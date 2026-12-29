@@ -39,7 +39,7 @@ def _row(html: str, name: str) -> str:
     [
         ("/", "Overview", "Net worth and progress at a glance"),
         ("/expenses", "Expenses", "Channels, recurring payouts, and recurring bills"),
-        ("/cashflow", "Cash Flow", "Drag channels and goals onto the canvas"),
+        ("/cashflow", "Cash Flow", "Your transfers for each payout, in the order to send them"),
         ("/goals", "Goals", "Savings targets and the pace to hit them"),
         ("/credit", "Credit", "Credit lines and how close they are to their limit"),
         ("/assets", "Assets", "What you own, at a glance"),
@@ -270,5 +270,5 @@ def test_cashflow_month_arrows_are_sized(client: TestClient) -> None:
     page = client.get("/cashflow").text
 
     arrows = re.findall(r'aria-label="(?:Previous|Next) month".*?<svg([^>]*)>', page, re.S)
-    assert len(arrows) == 2
+    assert len(arrows) == 4  # beside the title on a phone, by the tabs otherwise
     assert all('class="w-3.5 h-3.5"' in attrs for attrs in arrows)

@@ -176,60 +176,6 @@ class GoalContributionUpdate(BaseModel):
     amount: float = Field(gt=0, le=MAX_MONEY)
 
 
-# A canvas position in pixels. The bounds are far past any real board; they only
-# keep nonsense (and NaN/Infinity, which JSON parsing lets through) out.
-Coordinate = Annotated[float, Field(ge=-100_000, le=100_000, allow_inf_nan=False)]
-
-
-class PlacementUpdate(BaseModel):
-    payout_id: int
-    x: Coordinate
-    y: Coordinate
-
-
-class CanvasChannelPlacementIn(BaseModel):
-    channel_id: int
-    # None leaves the position to the server.
-    x: Coordinate | None = None
-    y: Coordinate | None = None
-    # Where the channel's Expenses card was dragged to; None means it follows
-    # the channel.
-    expense_x: Coordinate | None = None
-    expense_y: Coordinate | None = None
-
-
-class CanvasGoalPlacementIn(BaseModel):
-    goal_id: int
-    x: Coordinate | None = None
-    y: Coordinate | None = None
-
-
-class CanvasTransferIn(BaseModel):
-    from_channel_id: int
-    to_channel_id: int
-    amount: float
-
-
-class CanvasGoalContributionIn(BaseModel):
-    channel_id: int
-    goal_id: int
-    amount: float
-
-
-class CanvasSaveIn(BaseModel):
-    channel_placements: list[CanvasChannelPlacementIn] = []
-    goal_placements: list[CanvasGoalPlacementIn] = []
-    transfers: list[CanvasTransferIn] = []
-    goal_contributions: list[CanvasGoalContributionIn] = []
-
-
-class CanvasPreviewOut(BaseModel):
-    channel_balances: dict[int, float]
-    goal_contributed: dict[int, float]
-    unfunded_channel_ids: list[int]
-    underfunded_goal_ids: list[int]
-
-
 class CreditLineCreate(BaseModel):
     name: NonEmptyStr
     limit: float = Field(gt=0, le=MAX_MONEY)

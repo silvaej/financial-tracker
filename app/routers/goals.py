@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
@@ -100,62 +100,6 @@ def set_goal_round_up(
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)
-
-
-def _render_cashflow(request: Request, db: Session, user_id: int, payout_id: int) -> HTMLResponse:
-    """Re-renders Cash Flow for the month of the board that was just touched."""
-    year, month = crud.payout_year_month(db, payout_id, user_id)
-    return templates.TemplateResponse(
-        request,
-        "partials/cashflow_page.html",
-        crud.cashflow_page_data(db, user_id, year, month),
-    )
-
-
-@router.post("/{goal_id}/placement")
-def create_goal_placement(
-    request: Request,
-    goal_id: int,
-    payout_id: int = Form(...),
-    x: float = Form(...),
-    y: float = Form(...),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> HTMLResponse:
-    try:
-        crud.place_goal(db, payout_id, goal_id, x, y, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_cashflow(request, db, current_user.id, payout_id)
-
-
-@router.patch("/{goal_id}/placement")
-def update_goal_placement(
-    goal_id: int,
-    data: schemas.PlacementUpdate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> Response:
-    try:
-        crud.place_goal(db, data.payout_id, goal_id, data.x, data.y, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return Response(status_code=204)
-
-
-@router.delete("/{goal_id}/placement")
-def delete_goal_placement(
-    request: Request,
-    goal_id: int,
-    payout_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> HTMLResponse:
-    try:
-        crud.remove_goal_placement(db, payout_id, goal_id, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_cashflow(request, db, current_user.id, payout_id)
 
 
 @router.delete("/{goal_id}")
