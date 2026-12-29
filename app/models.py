@@ -382,6 +382,13 @@ class ChannelPlacement(Base):
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
+    # Set by a canvas Save: the browser never nudges such a card. NULL for
+    # positions saved before Save kept them.
+    saved_by_user: Mapped[bool | None] = mapped_column()
+    # Where the channel's Expenses card was dragged to; NULL means it follows
+    # the channel.
+    expense_x: Mapped[float | None] = mapped_column()
+    expense_y: Mapped[float | None] = mapped_column()
 
     channel: Mapped[Channel] = relationship()
 
@@ -398,6 +405,7 @@ class GoalPlacement(Base):
     goal_id: Mapped[int] = mapped_column(ForeignKey("goals.id"), nullable=False)
     x: Mapped[float] = mapped_column()
     y: Mapped[float] = mapped_column()
+    saved_by_user: Mapped[bool | None] = mapped_column()
 
     goal: Mapped[Goal] = relationship()
 

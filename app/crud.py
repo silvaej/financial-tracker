@@ -1373,7 +1373,10 @@ def save_canvas(
 ) -> str | None:
     """Replace one board's placements/transfers/goal contributions to match a
     client's staged canvas edits, in one transaction. Returns an error message
-    (making no changes) if any placed node has no connection, else None."""
+    (making no changes) if any placed node has no connection, else None.
+
+    Cards are stored where the client put them. One sent without a position
+    keeps its stored one, and one with neither is laid out automatically."""
     _require_owned(db, models.Payout, payout_id, user_id, "Payout")
     for channel_placement in data.channel_placements:
         _require_owned(db, models.Channel, channel_placement.channel_id, user_id, "Channel")
@@ -1404,9 +1407,39 @@ def save_canvas(
         c.goal_id for c in _goal_contributions_for_payout(db, payout_id, user_id)
     } | connected_goal_ids
 
-    channel_positions, goal_positions = _layered_canvas_positions(
+    # node id -> (x, y, saved_by_user), for every card whose spot is known.
+    channel_spots: dict[int, tuple[float, float, bool | None]] = {
+        p.channel_id: (p.x, p.y, p.saved_by_user)
+        for p in _channel_placements_for_payout(db, payout_id, user_id)
+    }
+    goal_spots: dict[int, tuple[float, float, bool | None]] = {
+        p.goal_id: (p.x, p.y, p.saved_by_user)
+        for p in _goal_placements_for_payout(db, payout_id, user_id)
+    }
+    for channel_placement in data.channel_placements:
+        if channel_placement.x is not None and channel_placement.y is not None:
+            channel_spots[channel_placement.channel_id] = (
+                channel_placement.x,
+                channel_placement.y,
+                True,
+            )
+    for goal_placement in data.goal_placements:
+        if goal_placement.x is not None and goal_placement.y is not None:
+            goal_spots[goal_placement.goal_id] = (goal_placement.x, goal_placement.y, True)
+
+    channel_layout, goal_layout = _layered_canvas_positions(
         sorted(placed_channel_ids), sorted(placed_goal_ids), data.transfers, data.goal_contributions
     )
+    taken = [spot[:2] for i, spot in channel_spots.items() if i in placed_channel_ids]
+    taken += [spot[:2] for i, spot in goal_spots.items() if i in placed_goal_ids]
+    for spots, layout, placed_ids in (
+        (channel_spots, channel_layout, placed_channel_ids),
+        (goal_spots, goal_layout, placed_goal_ids),
+    ):
+        for node_id in sorted(placed_ids - set(spots)):
+            x, y = _free_position(layout[node_id], taken)
+            spots[node_id] = (x, y, None)
+            taken.append((x, y))
 
     db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
     db.query(models.GoalPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
@@ -1414,24 +1447,31 @@ def save_canvas(
     db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).delete()
 
     for channel_placement in data.channel_placements:
-        x, y = channel_positions[channel_placement.channel_id]
+        x, y, saved_by_user = channel_spots[channel_placement.channel_id]
+        expense_x, expense_y = channel_placement.expense_x, channel_placement.expense_y
+        if expense_x is None or expense_y is None:
+            expense_x = expense_y = None
         db.add(
             models.ChannelPlacement(
                 payout_id=payout_id,
                 channel_id=channel_placement.channel_id,
                 x=x,
                 y=y,
+                saved_by_user=saved_by_user,
+                expense_x=expense_x,
+                expense_y=expense_y,
                 user_id=user_id,
             )
         )
     for goal_placement in data.goal_placements:
-        x, y = goal_positions[goal_placement.goal_id]
+        x, y, saved_by_user = goal_spots[goal_placement.goal_id]
         db.add(
             models.GoalPlacement(
                 payout_id=payout_id,
                 goal_id=goal_placement.goal_id,
                 x=x,
                 y=y,
+                saved_by_user=saved_by_user,
                 user_id=user_id,
             )
         )
@@ -2279,6 +2319,9 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
                     channel_id=channel_placement.channel_id,
                     x=channel_placement.x,
                     y=channel_placement.y,
+                    saved_by_user=channel_placement.saved_by_user,
+                    expense_x=channel_placement.expense_x,
+                    expense_y=channel_placement.expense_y,
                 )
             )
         for goal_placement in goal_placements:
@@ -2289,6 +2332,7 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
                     goal_id=goal_placement.goal_id,
                     x=goal_placement.x,
                     y=goal_placement.y,
+                    saved_by_user=goal_placement.saved_by_user,
                 )
             )
         break
@@ -2632,12 +2676,10 @@ def _board_view(
     balances = ledger.balances.get(payout.id, [])
     contributed_by_goal = _contributed_by_goal(goal_contributions)
 
-    position_by_channel = {
-        p.channel_id: (p.x, p.y) for p in _channel_placements_for_payout(db, payout.id, user_id)
-    }
-    position_by_goal = {
-        p.goal_id: (p.x, p.y) for p in _goal_placements_for_payout(db, payout.id, user_id)
-    }
+    channel_placements = _channel_placements_for_payout(db, payout.id, user_id)
+    goal_placements = _goal_placements_for_payout(db, payout.id, user_id)
+    position_by_channel = {p.channel_id: (p.x, p.y) for p in channel_placements}
+    position_by_goal = {p.goal_id: (p.x, p.y) for p in goal_placements}
     _position_every_node(
         position_by_channel, position_by_goal, goals, transfers, goal_contributions
     )
@@ -2711,6 +2753,13 @@ def _board_view(
         "goals_by_channel": goals_by_channel,
         "position_by_channel": position_by_channel,
         "position_by_goal": position_by_goal,
+        "saved_channel_ids": {p.channel_id for p in channel_placements if p.saved_by_user},
+        "saved_goal_ids": {p.goal_id for p in goal_placements if p.saved_by_user},
+        "expense_positions": {
+            p.channel_id: (p.expense_x, p.expense_y)
+            for p in channel_placements
+            if p.expense_x is not None and p.expense_y is not None
+        },
         "goal_node_ids": goal_node_ids,
         "placed_channels": [c for c in channels if c.id in placed_channel_ids],
         "placed_goals": [

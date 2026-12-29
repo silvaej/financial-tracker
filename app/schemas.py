@@ -172,22 +172,32 @@ class GoalContributionUpdate(BaseModel):
     amount: float = Field(gt=0, le=MAX_MONEY)
 
 
+# A canvas position in pixels. The bounds are far past any real board; they only
+# keep nonsense (and NaN/Infinity, which JSON parsing lets through) out.
+Coordinate = Annotated[float, Field(ge=-100_000, le=100_000, allow_inf_nan=False)]
+
+
 class PlacementUpdate(BaseModel):
     payout_id: int
-    x: float
-    y: float
+    x: Coordinate
+    y: Coordinate
 
 
 class CanvasChannelPlacementIn(BaseModel):
     channel_id: int
-    x: float
-    y: float
+    # None leaves the position to the server.
+    x: Coordinate | None = None
+    y: Coordinate | None = None
+    # Where the channel's Expenses card was dragged to; None means it follows
+    # the channel.
+    expense_x: Coordinate | None = None
+    expense_y: Coordinate | None = None
 
 
 class CanvasGoalPlacementIn(BaseModel):
     goal_id: int
-    x: float
-    y: float
+    x: Coordinate | None = None
+    y: Coordinate | None = None
 
 
 class CanvasTransferIn(BaseModel):
