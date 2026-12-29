@@ -1,11 +1,11 @@
 import re
+from collections.abc import Callable
 from datetime import date
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, today
 
 FRAGMENT = {"HX-Request": "true"}
 
@@ -78,10 +78,10 @@ def test_next_payout_is_the_soonest_one_still_ahead() -> None:
 
 
 def test_upcoming_lists_only_the_named_payouts_bills() -> None:
-    today = date.today().day
+    due_day = today().day
     channel_id = _channel()
-    named = _template(today, channel_id)
-    other = _template(1 if today != 1 else 2, channel_id)
+    named = _template(due_day, channel_id)
+    other = _template(1 if due_day != 1 else 2, channel_id)
     _bill("Named bill", 100, channel_id, named)
     _bill("Other bill", 200, channel_id, other)
 
@@ -90,7 +90,7 @@ def test_upcoming_lists_only_the_named_payouts_bills() -> None:
 
 def test_upcoming_keeps_legacy_bills_with_the_earliest_payout() -> None:
     channel_id = _channel()
-    _template(date.today().day, channel_id)
+    _template(today().day, channel_id)
     _bill("Legacy bill", 100, channel_id, None)
 
     assert _upcoming() == ["Legacy bill"]
@@ -112,15 +112,6 @@ def _one_time(name: str, on: date, channel_id: int, template_id: int) -> None:
         db.close()
 
 
-def _freeze(monkeypatch: pytest.MonkeyPatch, today: date) -> None:
-    class Frozen(date):
-        @classmethod
-        def today(cls) -> "Frozen":
-            return cls(today.year, today.month, today.day)
-
-    monkeypatch.setattr(crud, "date", Frozen)
-
-
 def _overview() -> tuple[str, list[str], float]:
     db = TestingSessionLocal()
     try:
@@ -135,34 +126,34 @@ def _overview() -> tuple[str, list[str], float]:
 
 
 def test_upcoming_skips_one_time_expenses_already_on_an_earlier_board(
-    monkeypatch: pytest.MonkeyPatch,
+    freeze_today: Callable[[date], None],
 ) -> None:
     channel_id = _channel()
     template_id = _template(15, channel_id)
     _one_time("On the December board", date(2026, 12, 29), channel_id, template_id)
     _one_time("On the January board", date(2027, 1, 15), channel_id, template_id)
 
-    _freeze(monkeypatch, date(2026, 12, 29))
+    freeze_today(date(2026, 12, 29))
 
     assert _overview() == ("15th", ["On the January board"], 50)
 
 
 def test_upcoming_places_a_one_time_expense_by_its_board(
-    monkeypatch: pytest.MonkeyPatch,
+    freeze_today: Callable[[date], None],
 ) -> None:
     channel_id = _channel()
     template_id = _template(30, channel_id)
     # Dec 3 comes out of the Nov 30 board.
     _one_time("Early December", date(2026, 12, 3), channel_id, template_id)
 
-    _freeze(monkeypatch, date(2026, 11, 20))
+    freeze_today(date(2026, 11, 20))
     assert _overview()[1] == ["Early December"]
-    _freeze(monkeypatch, date(2026, 12, 3))
+    freeze_today(date(2026, 12, 3))
     assert _overview()[1] == []
 
 
 def test_upcoming_names_every_payout_landing_on_the_same_date(
-    monkeypatch: pytest.MonkeyPatch,
+    freeze_today: Callable[[date], None],
 ) -> None:
     channel_id = _channel()
     thirtieth = _template(30, channel_id)
@@ -172,7 +163,7 @@ def test_upcoming_names_every_payout_landing_on_the_same_date(
     _bill("Legacy", 5, channel_id, None)
     _one_time("Vet", date(2027, 4, 30), channel_id, last)
 
-    _freeze(monkeypatch, date(2027, 4, 20))
+    freeze_today(date(2027, 4, 20))
 
     label, names, total = _overview()
     assert label == "30th & 31st"

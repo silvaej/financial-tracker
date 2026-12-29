@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import crud, models
-from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id, today
 
 # Without the app shell, whose loading skeletons repeat page text.
 FRAGMENT = {"HX-Request": "true"}
@@ -327,7 +327,7 @@ def test_edits_stay_on_the_boards_month(client: TestClient) -> None:
     a, b = _channel(client, "A"), _channel(client, "B")
     goal = _goal(client, "Trip")
     template = int(payout_id())
-    year = date.today().year + 1
+    year = today().year + 1
     client.get(f"/cashflow?year={year}&month=3")
     with TestingSessionLocal() as db:
         board = db.scalars(

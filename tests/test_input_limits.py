@@ -3,7 +3,6 @@ column, integers past the column's range and dates outside what month
 arithmetic can hold. SQLite enforces none of the lengths, so each test asserts
 the app's own refusal."""
 
-from datetime import date
 from typing import Any
 
 import pytest
@@ -12,7 +11,7 @@ from sqlalchemy import func, select
 
 from app import crud, models
 from app.config import settings
-from tests.conftest import TestingSessionLocal, payout_id
+from tests.conftest import TestingSessionLocal, payout_id, today
 
 
 def _count(model: type[Any]) -> int:
@@ -35,7 +34,7 @@ def _named_forms(channel: str) -> dict[str, tuple[type[Any], int, dict[str, str]
         "/one-time-expenses": (
             models.OneTimeExpense,
             255,
-            expense | {"date": date.today().isoformat()},
+            expense | {"date": today().isoformat()},
         ),
         "/assets": (models.Asset, 255, {"amount": "1"}),
         "/credit": (models.CreditLine, 255, {"limit": "10", "used": "0"}),
@@ -141,7 +140,7 @@ def test_a_one_time_expense_date_out_of_range_is_refused(client: TestClient, on:
     assert added.json()["detail"].startswith("date:")
     assert _count(models.OneTimeExpense) == 0
 
-    client.post("/one-time-expenses", data=form | {"date": date.today().isoformat()})
+    client.post("/one-time-expenses", data=form | {"date": today().isoformat()})
     with TestingSessionLocal() as db:
         row = db.scalars(select(models.OneTimeExpense.id)).one()
     edited = client.patch(f"/one-time-expenses/{row}", data=form | {"date": on})
@@ -166,22 +165,22 @@ def test_an_invalid_month_shows_the_current_one(client: TestClient, path: str, q
     response = client.get(f"{path}?{query}")
 
     assert response.status_code == 200
-    today = date.today()
-    assert crud.month_label(today.year, today.month) in response.text
+    now = today()
+    assert crud.month_label(now.year, now.month) in response.text
     with TestingSessionLocal() as db:
-        assert all(abs(d.year - today.year) <= 1 for d in db.scalars(select(models.Payout.date)))
+        assert all(abs(d.year - now.year) <= 1 for d in db.scalars(select(models.Payout.date)))
 
 
 @pytest.mark.parametrize("on", ["0001-01-01", "9999-12-31"])
 def test_a_calendar_day_out_of_range_shows_the_default_day(client: TestClient, on: str) -> None:
     payout_id()
-    today = date.today()
+    now = today()
 
-    response = client.get(f"/calendar/day?year={today.year}&month={today.month}&date={on}")
+    response = client.get(f"/calendar/day?year={now.year}&month={now.month}&date={on}")
 
     assert response.status_code == 200
     with TestingSessionLocal() as db:
-        assert all(abs(d.year - today.year) <= 1 for d in db.scalars(select(models.Payout.date)))
+        assert all(abs(d.year - now.year) <= 1 for d in db.scalars(select(models.Payout.date)))
 
 
 def test_a_non_whole_due_day_is_refused(client: TestClient) -> None:

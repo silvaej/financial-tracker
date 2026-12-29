@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import crud, manage_users, models
-from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id, today
 
 BILL_CHIP = re.compile(r"cal-chip-(?:due|overdue)\b")
 
@@ -96,10 +96,10 @@ def test_bill_shows_on_correct_day_of_viewed_month(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     _create_expense(client, "Rent", "12000", channel_id, due_day=5)
 
-    today = date.today()
+    now = today()
     response = client.get("/calendar")
     assert response.status_code == 200
-    cell = _day_cell(response.text, date(today.year, today.month, 5).isoformat())
+    cell = _day_cell(response.text, date(now.year, now.month, 5).isoformat())
     assert "Rent" in cell
     assert "cal-chip-due" in cell or "cal-chip-overdue" in cell
 
@@ -107,8 +107,8 @@ def test_bill_shows_on_correct_day_of_viewed_month(client: TestClient) -> None:
 def test_payout_shows_on_its_real_dated_day(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     template_id = _create_payout_template(client, 10, "32000", channel_id)
-    today = date.today()
-    target_date = date(today.year, today.month, 15)
+    now = today()
+    target_date = date(now.year, now.month, 15)
     _set_payout_date(template_id, target_date)
 
     response = client.get("/calendar")
@@ -124,17 +124,17 @@ def test_paused_expense_does_not_show(client: TestClient) -> None:
     response = client.patch(f"/expenses/{expense_id}/active", data={"active": "false"})
     assert response.status_code == 200
 
-    today = date.today()
+    now = today()
     response = client.get("/calendar")
-    cell = _day_cell(response.text, date(today.year, today.month, 7).isoformat())
+    cell = _day_cell(response.text, date(now.year, now.month, 7).isoformat())
     assert "Netflix" not in cell
 
 
 def test_month_nav_shows_adjacent_month_own_data(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     template_id = _create_payout_template(client, 20, "5000", channel_id)
-    today = date.today()
-    next_year, next_month = _shift(today.year, today.month, 1)
+    now = today()
+    next_year, next_month = _shift(now.year, now.month, 1)
     target_date = date(next_year, next_month, 20)
     _set_payout_date(template_id, target_date)
 
@@ -157,10 +157,10 @@ def test_selecting_a_day_updates_the_detail_panel(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
     _create_expense(client, "Phone", "999", channel_id, due_day=25)
 
-    today = date.today()
-    target_date = date(today.year, today.month, 25)
+    now = today()
+    target_date = date(now.year, now.month, 25)
     response = client.get(
-        f"/calendar/day?year={today.year}&month={today.month}&date={target_date.isoformat()}"
+        f"/calendar/day?year={now.year}&month={now.month}&date={target_date.isoformat()}"
     )
     assert response.status_code == 200
     assert 'id="calendar-day-detail"' in response.text
@@ -168,11 +168,9 @@ def test_selecting_a_day_updates_the_detail_panel(client: TestClient) -> None:
     assert "999" in response.text
 
     # A day with nothing due/expected renders the empty state instead.
-    empty_date = (
-        date(today.year, today.month, 1) if today.day != 1 else date(today.year, today.month, 2)
-    )
+    empty_date = date(now.year, now.month, 1) if now.day != 1 else date(now.year, now.month, 2)
     empty_response = client.get(
-        f"/calendar/day?year={today.year}&month={today.month}&date={empty_date.isoformat()}"
+        f"/calendar/day?year={now.year}&month={now.month}&date={empty_date.isoformat()}"
     )
     assert empty_response.status_code == 200
     assert "Phone" not in empty_response.text
@@ -183,9 +181,9 @@ def test_day_with_three_entries_shows_them_all_without_a_popover(client: TestCli
     for name in ("Rent", "Water", "Internet"):
         _create_expense(client, name, "100", channel_id, due_day=12)
 
-    today = date.today()
+    now = today()
     response = client.get("/calendar")
-    cell = _day_cell(response.text, date(today.year, today.month, 12).isoformat())
+    cell = _day_cell(response.text, date(now.year, now.month, 12).isoformat())
     assert len(BILL_CHIP.findall(cell)) == 3
     assert "cal-more" not in cell
 
@@ -195,8 +193,8 @@ def test_day_with_more_than_three_entries_shows_three_and_the_full_list(
 ) -> None:
     channel_id = _create_channel(client, "BPI")
     template_id = _create_payout_template(client, 10, "32000", channel_id)
-    today = date.today()
-    target_date = date(today.year, today.month, 12)
+    now = today()
+    target_date = date(now.year, now.month, 12)
     _set_payout_date(template_id, target_date)
     for name in ("Rent", "Water", "Internet"):
         _create_expense(client, name, "100", channel_id, due_day=12)

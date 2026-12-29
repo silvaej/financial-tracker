@@ -3,7 +3,7 @@ import os
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 from collections.abc import Callable, Generator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import httpx
@@ -16,7 +16,7 @@ from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from app import crud, models, schemas
+from app import clock, crud, models, schemas
 from app import oauth as oauth_module
 from app.auth import get_current_user
 from app.csrf import csrf_protect
@@ -32,6 +32,9 @@ engine = create_engine(
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 TEST_USER_ID = 1
+
+# What "today" is in every test that doesn't pin its own.
+DEFAULT_TODAY = date(2026, 9, 20)
 
 
 def _override_get_db() -> Generator[Session, None, None]:
@@ -219,18 +222,33 @@ def oauth_login(
     return client.get(f"/auth/{provider}/callback", follow_redirects=False)
 
 
+def today() -> date:
+    """Today for a user with no timezone, as the app sees it."""
+    return clock.today_in(None)
+
+
 @pytest.fixture
-def freeze_today(monkeypatch: pytest.MonkeyPatch) -> Callable[[date], None]:
-    """Pins `date.today()` in crud. One-time expenses are listed by month, so
-    tests with fixed dates have to say what month it is."""
+def freeze_instant(monkeypatch: pytest.MonkeyPatch) -> Callable[[datetime], None]:
+    """Pins the moment the app reads "today" from."""
 
-    def freeze(today: date) -> None:
-        class FrozenDate(date):
-            @classmethod
-            def today(cls) -> "FrozenDate":
-                return cls(today.year, today.month, today.day)
+    def freeze(instant: datetime) -> None:
+        monkeypatch.setattr(clock, "utcnow", lambda: instant)
 
-        monkeypatch.setattr(crud, "date", FrozenDate)
+    return freeze
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(freeze_instant: Callable[[datetime], None]) -> None:
+    freeze_instant(datetime.combine(DEFAULT_TODAY, time(12), UTC))
+
+
+@pytest.fixture
+def freeze_today(freeze_instant: Callable[[datetime], None]) -> Callable[[date], None]:
+    """Pins today. One-time expenses are listed by month, so tests with fixed
+    dates have to say what month it is."""
+
+    def freeze(on: date) -> None:
+        freeze_instant(datetime.combine(on, time(12), UTC))
 
     return freeze
 

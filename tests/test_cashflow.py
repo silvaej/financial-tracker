@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id, today
 
 # Without the app shell, whose loading skeletons repeat page headings.
 FRAGMENT = {"HX-Request": "true"}
@@ -226,9 +226,9 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
     lands today, i.e. the same CashFlowMonth) -- Cash Flow defaults to
     showing today's real month, so a one-time expense dated outside it
     wouldn't appear here at all (that's covered elsewhere)."""
-    today = date.today()
+    now = today()
     a = _create_channel(client, "Channel A")
-    _create_payout_template(client, today.day, "1000", a)
+    _create_payout_template(client, now.day, "1000", a)
     board = _board_id(client)
     client.post(
         f"/channels/{a}/placement",
@@ -241,7 +241,7 @@ def test_one_time_expense_shows_in_channel_expense_breakdown(client: TestClient)
             "name": "Aircon Repair",
             "amount": "350",
             "channel_id": a,
-            "date": today.isoformat(),
+            "date": now.isoformat(),
         },
     )
 
@@ -270,8 +270,8 @@ def test_month_nav_shows_this_month_pill_when_viewing_the_current_month(
 
 
 def test_month_nav_shows_jump_to_today_when_viewing_another_month(client: TestClient) -> None:
-    today = date.today()
-    year, month = _next_month(today.year, today.month)
+    now = today()
+    year, month = _next_month(now.year, now.month)
 
     response = client.get("/cashflow", params={"year": year, "month": month}, headers=FRAGMENT)
     assert response.status_code == 200
@@ -297,10 +297,10 @@ def test_navigating_to_a_new_future_month_generates_it_with_copied_placements_bu
     never Transfer/GoalContribution amounts -- those always start empty and
     explicit for a brand-new month, same as every other user-entered amount
     in this app."""
-    today = date.today()
+    now = today()
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
-    _create_payout_template(client, today.day, "1000", a)
+    _create_payout_template(client, now.day, "1000", a)
     board = _board_id(client)
     client.post(
         f"/channels/{a}/placement",
@@ -320,7 +320,7 @@ def test_navigating_to_a_new_future_month_generates_it_with_copied_placements_bu
         },
     )
 
-    next_year, next_month = _next_month(today.year, today.month)
+    next_year, next_month = _next_month(now.year, now.month)
     response = client.get("/cashflow", params={"year": next_year, "month": next_month})
     assert response.status_code == 200
     # Both channels show up already placed, at the exact positions copied

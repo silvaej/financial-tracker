@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id, today
 
 # Without the app shell, whose loading skeletons repeat page headings.
 FRAGMENT = {"HX-Request": "true"}
@@ -282,7 +282,7 @@ def test_paid_expenses_drop_off_the_upcoming_list(client: TestClient) -> None:
     of marking it paid -- "upcoming" should mean "still owed"."""
     channel_id = _create_channel(client, "Payroll")
     # Today's, so the payout falls in the month the bill is marked paid for.
-    _create_payout_template(client, date.today().day, "32000", channel_id)
+    _create_payout_template(client, today().day, "32000", channel_id)
 
     create = client.post(
         "/expenses",
@@ -320,7 +320,7 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         crud.create_payout_template(
             db,
             schemas.PayoutTemplateCreate(
-                payout_day=date.today().day, income_amount=32000, receiving_channel_id=channel.id
+                payout_day=today().day, income_amount=32000, receiving_channel_id=channel.id
             ),
             TEST_USER_ID,
         )
@@ -344,7 +344,7 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         # without touching the marker at all -- #236's whole point is that
         # nothing has to manually reset it for this to happen.
         db.refresh(expense)
-        expense.paid_year = date.today().year - 1
+        expense.paid_year = today().year - 1
         expense.paid_month = 1
         db.commit()
 
@@ -587,9 +587,9 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     Payout lands today too, i.e. the same CashFlowMonth) -- #240 phase 5a's
     "Upcoming" widget only shows one-time expenses anchored to the single
     most recent CashFlowMonth."""
-    today = date.today()
+    now = today()
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, now.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -608,7 +608,7 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
-            "date": today.isoformat(),
+            "date": now.isoformat(),
         },
     )
 
@@ -624,9 +624,9 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     # The one-time expense's date must fall in the same CashFlowMonth as
     # the payout template's own Payout (#240 phase 5a only shows the single
     # most recent one) -- day 1 of the current month is always <= today.
-    today = date.today()
+    now = today()
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, now.day, "32000", channel_id)
 
     client.post(
         "/expenses",
@@ -645,7 +645,7 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
             "name": "Due soonest",
             "amount": "300",
             "channel_id": channel_id,
-            "date": today.replace(day=1).isoformat(),
+            "date": now.replace(day=1).isoformat(),
         },
     )
 

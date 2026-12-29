@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id, today
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -296,14 +296,14 @@ def test_expense_paid_resets_at_month_boundary() -> None:
         crud.set_expense_paid(db, expense.id, TEST_USER_ID, True)
         db.refresh(expense)
 
-        assert crud.expense_is_paid(expense, date.today()) is True
+        assert crud.expense_is_paid(expense, today()) is True
         # A different real calendar month reads it as unpaid again -- the
         # marker doesn't carry over, and nothing had to be unchecked.
         assert crud.expense_is_paid(expense, date(2099, 1, 1)) is False
 
         crud.set_expense_paid(db, expense.id, TEST_USER_ID, False)
         db.refresh(expense)
-        assert crud.expense_is_paid(expense, date.today()) is False
+        assert crud.expense_is_paid(expense, today()) is False
     finally:
         db.close()
 
