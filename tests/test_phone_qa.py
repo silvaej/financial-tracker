@@ -33,7 +33,7 @@ def test_phone_text_is_in_scale_with_the_fields() -> None:
     assert _font_size(phone, ".group-title") == "0.875rem"
     assert _font_size(phone, "& .onboard-sub") == "0.875rem"
     assert _font_size(phone, '& td[data-label="Payout day"]') == "0.875rem"
-    assert _font_size(phone, '& td[data-label="Income"]') == "1rem"
+    assert _font_size(phone, '& td[data-label="Income"]') == "1.25rem"
     assert _font_size(phone, '& td[data-label="Used"]') == "1rem"
 
 
@@ -41,7 +41,7 @@ def test_small_phone_bill_rows_stack_the_amount_over_the_buttons() -> None:
     small = _blocks("(max-width: 389px)")
 
     assert "tr.row-card.row-bill:not(" in small
-    assert "grid-template-columns: 2.75rem minmax(0, 1fr) auto;" in small
+    assert "grid-template-columns: 2.25rem minmax(0, 1fr) auto;" in small
     assert re.search(r"& td\.led-actions \{\s*grid-area: 2 / 3;", small)
 
 

@@ -330,17 +330,17 @@ def test_pause_and_resume_expense(client: TestClient) -> None:
     match = re.search(r"/expenses/(\d+)", create.text)
     assert match is not None
     expense_id = match.group(1)
-    assert 'pill-gold">Paused' not in create.text
+    assert ">· Paused</span>" not in create.text
 
     paused = client.patch(f"/expenses/{expense_id}/active", data={"active": "false"})
     assert paused.status_code == 200
     assert "Netflix" in paused.text
-    assert 'pill-gold">Paused' in paused.text
+    assert ">· Paused</span>" in paused.text
 
     resumed = client.patch(f"/expenses/{expense_id}/active", data={"active": "true"})
     assert resumed.status_code == 200
     assert "Netflix" in resumed.text
-    assert 'pill-gold">Paused' not in resumed.text
+    assert ">· Paused</span>" not in resumed.text
 
 
 def test_pause_expense_requires_ownership(client: TestClient) -> None:

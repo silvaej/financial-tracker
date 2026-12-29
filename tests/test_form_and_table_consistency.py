@@ -93,4 +93,4 @@ def test_payout_columns_and_currency_label(client: TestClient) -> None:
     heads = [page.index(text) for text in (">Payout day<", ">Receiving channel<", ">Income<")]
 
     assert heads == sorted(heads)
-    assert ("PHP", "PHP (₱)") in crud.CURRENCY_OPTIONS
+    assert ("PHP", "₱ PHP — Philippine Peso") in crud.CURRENCY_OPTIONS

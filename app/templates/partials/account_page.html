@@ -8,7 +8,7 @@
   {% if reset_success %}<p class="text-sm text-accent mb-4">All your data has been reset.</p>{% endif %}
   <div class="account-fill">
     <div class="card">
-      <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
+      <p class="account-heading text-sm font-bold text-ink mb-0.5">Profile</p>
       <p class="text-xs text-ink-soft mb-4">Your name and photo.</p>
       <div class="flex flex-col sm:flex-row items-start gap-4 account-id">
         <div class="shrink-0 text-center account-photo">
@@ -54,7 +54,7 @@
     </div>
     <div class="card account-prefs">
       <div class="account-prefs-main">
-        <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
+        <p class="account-heading text-sm font-bold text-ink mb-0.5">Preferences</p>
         <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
         <form id="profile-form"
               method="post"
@@ -108,9 +108,10 @@
         </form>
       </div>
       <div class="pt-3.5 mt-3.5 border-t border-line account-palette">
-        <p class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
+        <p class="account-palette-label text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
         <p class="text-xs text-ink-soft mb-3">
-          Choose an accent palette for the app. Saved to your account, so it follows you across devices.
+          Choose an accent palette for the app.
+          <span class="max-md:hidden">Saved to your account, so it follows you across devices.</span>
         </p>
         <div class="palette-grid">
           {% for p in palette_options %}
@@ -130,7 +131,7 @@
               </span>
               <span class="palette-swatch-name">
                 {{ p.label }}
-                {% if p.key == "ledger" %}<span class="font-normal text-ink-soft">(default)</span>{% endif %}
+                {% if p.key == "ledger" %}<span class="font-normal text-ink-soft max-md:hidden">(default)</span>{% endif %}
               </span>
             </button>
           {% endfor %}
@@ -138,7 +139,7 @@
       </div>
     </div>
     <div class="card account-export">
-      <p class="text-sm font-bold text-ink mb-0.5">Export</p>
+      <p class="account-heading text-sm font-bold text-ink mb-0.5">Export</p>
       <p class="text-xs text-ink-soft mb-4">Download your data as CSV files.</p>
       <div class="flex flex-wrap gap-2">
         {% for file, label in [("channels", "Channels"), ("payout-templates", "Payouts"), ("expenses", "Recurring expenses"), ("one-time-expenses", "One-time expenses"), ("transfers", "Transfers")] %}
@@ -150,9 +151,9 @@
       </div>
     </div>
     <div class="card border-rust/40">
-      <p class="text-sm font-bold text-rust mb-0.5">Danger zone</p>
+      <p class="account-heading text-sm font-bold text-rust mb-0.5">Danger zone</p>
       <p class="text-xs text-ink-soft mb-4">
-        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected, and you'll stay signed in -- a blank slate to start fresh.
+        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected.
       </p>
       <button type="button"
               class="add-btn bg-rust text-on-rust mt-0 js-reset-data-trigger">Reset all my data</button>

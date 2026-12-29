@@ -37,7 +37,13 @@
       const y2 = to.offsetTop + ANCHOR;
       const turn = x1 + 22;
       const sent = chip.classList.contains("map-chip-sent");
-      const line = `M${x1} ${y1}H${turn}V${y2}H${x2 - 6}`;
+      // Rounded corners where the line turns, smaller when the drop is short.
+      const r = Math.min(10, Math.abs(y2 - y1) / 2);
+      const step = Math.sign(y2 - y1) * r;
+      const bend = r
+        ? `H${turn - r}Q${turn} ${y1} ${turn} ${y1 + step}V${y2 - step}Q${turn} ${y2} ${turn + r} ${y2}`
+        : "";
+      const line = `M${x1} ${y1}${bend}H${x2 - 6}`;
       const head = `M${x2 - 8} ${y2 - 4}L${x2} ${y2}L${x2 - 8} ${y2 + 4}Z`;
       paths.push(
         `<path class="map-line${sent ? " map-line-sent" : ""}" d="${line}"/>` +

@@ -1153,6 +1153,11 @@
       function placePresetPopover() {
         const popover = document.querySelector(".preset-popover:not(.hidden)");
         if (!popover) return;
+        // In a phone's sheet it opens in place and pushes the form down.
+        if (window.matchMedia("(max-width: 767px)").matches && popover.closest("tr.row-editing:not([data-inline])")) {
+          popover.style.cssText = "";
+          return;
+        }
         const button = popover.previousElementSibling.getBoundingClientRect();
         popover.style.position = "fixed";
         popover.style.margin = "0";

@@ -98,7 +98,7 @@
                           name="channel_id"
                           form="goal-edit-form-{{ goal.id }}"
                           aria-label="Channel">
-                    <option value="">No channel</option>
+                    <option value="">None</option>
                     {% for channel in channels %}{{ macros.channel_option(channel, goal.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
@@ -192,7 +192,7 @@
                      name="name"
                      maxlength="255"
                      form="add-goal-form"
-                     placeholder="Goal name"
+                     placeholder="Name"
                      aria-label="Goal name"
                      required>
             </td>
@@ -201,8 +201,8 @@
                       name="channel_id"
                       form="add-goal-form"
                       aria-label="Channel">
-                <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel, loop.first) }}{% endfor %}
+                <option value="">None</option>
+                {% for channel in channels %}{{ macros.channel_option(channel, channel.id == default_channel_id) }}{% endfor %}
               </select>
             </td>
             <td class="num col-right led-inline led-inline-3" data-label="Target">
@@ -225,15 +225,9 @@
                      max="1200"
                      name="months"
                      form="add-goal-form"
-                     placeholder="1"
                      aria-label="Months">
             </td>
-            <td>
-              <label class="flex items-center gap-1.5 text-[11px] text-ink-soft">
-                <input type="checkbox" name="round_up_to_hundred" form="add-goal-form">
-                Round up to nearest {{ currency_symbol }}100
-              </label>
-            </td>
+            <td></td>
             {{ macros.add_actions('goal', 'Add goal') }}
           </tr>
         </tbody>

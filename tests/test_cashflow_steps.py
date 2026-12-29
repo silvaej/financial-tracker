@@ -3,6 +3,7 @@
 conftest's today is 2026-09-20."""
 
 import re
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -263,3 +264,50 @@ def test_another_users_board_is_not_found(
     response = client.request(method, url, data=data)
 
     assert response.status_code == 404
+
+
+def test_past_due_line_leaves_out_a_zero_count(client: TestClient) -> None:
+    board = _setup(client, day=18)
+
+    page = client.post(f"/cashflow/{board}/steps/1/sent").text
+
+    assert "1 bill past due" in page
+    assert "0 transfers" not in page
+    assert "Pay the bills below." in page
+
+
+def test_accounts_at_one_depth_follow_the_order_they_are_funded() -> None:
+    names = {1: "Payroll", 2: "Zeta", 3: "Alpha", 4: "End"}
+    channels = {i: models.Channel(id=i, name=name) for i, name in names.items()}
+    moves = [
+        {"from_id": a, "to_id": b, "goal": None, "urgent": False, "sent": False, "amount": 1}
+        for a, b in ((3, 4), (2, 4), (1, 2), (1, 3))
+    ]
+
+    steps = crud._steps(moves, channels)
+
+    assert [step["channel"].name for step in steps] == ["Payroll", "Zeta", "Alpha"]
+
+
+def test_a_transfer_names_the_goal_the_money_moves_on_to(client: TestClient) -> None:
+    board = _setup(client)
+    client.post("/goals", data={"name": "Trip", "target": "1000", "months": "5"})
+    client.post(
+        "/goal-contributions",
+        data={"goal_id": "1", "channel_id": "3", "payout_id": str(board), "amount": "50"},
+    )
+
+    assert "Then moves on to Trip" in _selected(client)
+
+
+def test_add_forms_start_on_the_next_payout_and_its_account() -> None:
+    channels = [models.Channel(id=1, name="Alpha"), models.Channel(id=2, name="Payroll")]
+    templates = [
+        models.PayoutTemplate(id=1, payout_day=5, receiving_channel_id=1),
+        models.PayoutTemplate(id=2, payout_day=25, receiving_channel_id=2),
+    ]
+
+    defaults = crud.add_form_defaults(channels, templates, date(2026, 9, 20))
+
+    assert defaults == {"default_payout_id": 2, "default_channel_id": 2}
+    assert crud.add_form_defaults(channels, [], date(2026, 9, 20))["default_channel_id"] == 1

@@ -4,7 +4,7 @@
      data-date="{{ selected.date.isoformat() }}">
   <div class="section-title">{{ selected.label }}</div>
   {% if not selected.bills and not selected.payouts %}
-    {{ macros.empty_state("expenses or payouts for this day") }}
+    {{ macros.empty_state("bills or payouts for this day") }}
   {% else %}
     {% for payout in selected.payouts %}
       <div class="cal-detail-row">

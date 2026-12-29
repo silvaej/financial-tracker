@@ -703,6 +703,9 @@
   .add-btn {
     @apply inline-flex items-center gap-1.5 bg-accent text-on-accent text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
+  .add-btn:disabled {
+    @apply opacity-40 cursor-not-allowed hover:brightness-100;
+  }
   .btn-secondary {
     @apply inline-flex items-center text-ink-soft text-xs font-semibold px-3 py-1.5 rounded-md border border-line hover:bg-paper-dim cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
@@ -1235,8 +1238,19 @@
     scroll-padding-bottom: 76px;
   }
   .add-bar-btn:disabled {
-    background: var(--color-ink-soft);
+    opacity: 0.45;
     cursor: not-allowed;
+  }
+  .add-bar-caption {
+    margin-top: 0.375rem;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-ink-soft);
+  }
+  .page:has(.add-bar:not(.segment-off) .add-bar-caption) {
+    padding-bottom: 98px;
+    scroll-padding-bottom: 98px;
   }
 
   /* The title becomes a full-width band that stays put. */
@@ -1334,6 +1348,26 @@
   .modal-overlay .field,
   .filter-dialog .field {
     min-height: 44px;
+  }
+  .modal-actions .btn-secondary {
+    color: var(--color-ink);
+  }
+  #confirm-modal-message,
+  #alert-modal-message {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  .qr-viewer-card {
+    padding-top: 3rem;
+  }
+  .qr-viewer-card .qr-viewer-close {
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.375rem;
+    background: none;
+    color: #656b78;
   }
   .modal-actions > *,
   .filter-foot > :not([data-filter-reset]) {
@@ -1588,6 +1622,13 @@
   .section-cards .led tbody tr:not(.tr-add-btn) {
     background: var(--color-card);
   }
+  /* One card around a list's rows; the count and Filter stay above it. */
+  .section-list:not(.section-onboarding-active) .led tbody {
+    padding: 0 0.25rem 0 0.875rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+  }
 
   .led tbody tr.group-head {
     display: block;
@@ -1609,12 +1650,6 @@
   .group-total {
     text-align: right;
     font-weight: 600;
-  }
-  .group-note {
-    display: block;
-    font-size: 0.6875rem;
-    font-weight: 400;
-    color: var(--color-ink-soft);
   }
 
   .led tbody tr.row-card:not(:has(.led-actions > .hidden[class*="view-"])) {
@@ -1662,8 +1697,9 @@
     }
 
     &.row-bill {
-      grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;
-      padding-inline: 0.25rem;
+      grid-template-columns: 2.25rem minmax(0, 1fr) auto auto;
+      column-gap: 0.25rem;
+      padding-inline: 0.125rem;
       background: var(--color-card);
       border-width: 1px 1px 0;
 
@@ -1680,9 +1716,26 @@
       }
       & td[data-label="Amount"] {
         grid-area: 1 / 3 / span 2;
+        font-size: 0.8125rem;
       }
       & td.led-actions {
         grid-area: 1 / 4 / span 2;
+      }
+      & td.led-actions .icon-btn {
+        width: 2.125rem;
+      }
+      & .paid-box {
+        width: 2.25rem;
+      }
+      /* The channel reads as text here. */
+      & td[data-label="Channel"] .badge {
+        display: none;
+      }
+      & td[data-label="Channel"] .phone-only {
+        display: inline;
+      }
+      &[data-f-status="paused"] td:is([data-label="Name"], [data-label="Amount"]) {
+        color: var(--color-ink-soft);
       }
       & td:is([data-label="Payout"], [data-label="Category"], [data-label="Due"]) {
         display: none;
@@ -1718,17 +1771,40 @@
       }
     }
 
+    /* The badge beside the name, balance and type. */
     &.row-channel {
-      & td[data-label="Type"] {
-        grid-area: 2 / 1;
-        font-size: 0.75rem;
-        color: var(--color-ink-soft);
+      position: relative;
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      & td:is([data-label="Name"], [data-label="Actual balance"], [data-label="Type"]) {
+        padding-left: 2.375rem;
+        text-align: left;
+      }
+      & td[data-label="Name"] {
+        grid-area: 1 / 1;
+      }
+      & td[data-label="Name"] [class*="view-"] .badge {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 1.75rem;
+        height: 1.75rem;
+        font-size: 0.625rem;
       }
       & td[data-label="Actual balance"] {
-        grid-area: 1 / 2 / span 2;
+        grid-area: 2 / 1;
+        font-size: 0.8125rem;
+        line-height: 1.125rem;
+      }
+      & td[data-label="Type"] {
+        grid-area: 3 / 1;
+        font-size: 0.75rem;
+        line-height: 1rem;
+        color: var(--color-ink-soft);
       }
       & td.led-actions {
-        grid-area: 1 / 3 / span 2;
+        grid-area: 1 / 2 / span 3;
       }
     }
 
@@ -1762,6 +1838,21 @@
       & td.led-actions .icon-btn {
         width: 2.75rem;
       }
+      & td.led-actions .icon-btn svg {
+        width: 1.125rem;
+        height: 1.125rem;
+      }
+      /* The pressed round-up is a small tinted button around its icon. */
+      & td.led-actions .icon-btn-toggle[aria-pressed="true"] {
+        background: none;
+
+        & svg {
+          box-sizing: content-box;
+          padding: 0.375rem;
+          background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+          border-radius: 6px;
+        }
+      }
       & .card-hide {
         display: none;
       }
@@ -1790,7 +1881,7 @@
       & td[data-label="Name"] > span[class*="view-"] {
         flex: 1;
         min-width: 0;
-        font-size: 0.875rem;
+        font-size: 1rem;
         font-weight: 600;
       }
       & .card-pct,
@@ -1831,7 +1922,7 @@
       }
       & td[data-label="Name"] {
         grid-area: 1 / 1;
-        font-size: 0.875rem;
+        font-size: 1rem;
         font-weight: 600;
       }
       & td.led-actions {
@@ -1902,7 +1993,8 @@
       }
       & td[data-label="Income"] {
         grid-area: 2 / 1;
-        font-size: 1rem;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
         font-weight: 600;
       }
       & td[data-label="Receiving channel"] {
@@ -2162,7 +2254,7 @@
     & td.num > div > .money {
       flex: 1;
     }
-    & .sheet-only:not([hidden]) {
+    & .sheet-only:not([hidden], .payout-buttons) {
       display: inline-flex;
     }
     & .ed-link {
@@ -2226,7 +2318,9 @@
       }
     }
     & .preset-popover {
-      width: min(20rem, calc(100vw - 16px));
+      position: static;
+      width: 100%;
+      box-shadow: none;
     }
 
     /* Cancel and save, pinned to the sheet's bottom edge. */
@@ -2296,7 +2390,7 @@
 
   /* The assets card holds its rows; the pill and Filter sit above it. */
   [data-list="assets"] .table-wrap,
-  [data-skel-route="/assets"] .table-wrap {
+  [data-skel-route="/assets"] .section:not(.skel-holdings) .table-wrap {
     margin: 0;
     padding: 0 0.75rem;
     background: var(--color-card);
@@ -2327,8 +2421,11 @@
     & td:is([data-label="Target"], [data-label="Allocated"], [data-label="Limit"], [data-label="Used"]) {
       order: 6;
     }
-    & td:is([data-label="Months"], [data-label="Amount"]) {
+    & td[data-label="Months"] {
       order: 7;
+      flex-basis: 100%;
+    }
+    & td[data-label="Amount"] {
       flex-basis: 100%;
     }
     & td:is([data-label="Progress"], [data-label="Utilization"]) {
@@ -2715,7 +2812,7 @@
    room on a small phone, so the amount goes above the buttons. */
 @media (max-width: 389px) {
   .led tbody tr.row-card.row-bill:not(:has(.led-actions > .hidden[class*="view-"])) {
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
 
     & td[data-label="Amount"] {
       grid-area: 1 / 3;
@@ -2732,7 +2829,7 @@
    mid-word, so it gets the same stacked layout. */
 @media (min-width: 390px) and (max-width: 767px) {
   .led tbody tr.row-card.row-bill.row-bill-big:not(:has(.led-actions > .hidden[class*="view-"])) {
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.25rem minmax(0, 1fr) auto;
 
     & td[data-label="Amount"] {
       grid-area: 1 / 3;
@@ -2756,6 +2853,7 @@
     }
     & .icon-btn {
       margin-block: -0.5rem;
+      padding-inline: 0.375rem;
       vertical-align: middle;
     }
   }
@@ -2832,6 +2930,11 @@
   /* Right-aligned, so edit/delete line up whether or not a row has a third
      button (QR, pause, round up), and check/cancel sit where they did. */
   .led td.led-actions > div {
+    justify-content: flex-start;
+  }
+  /* Actions sit beside the last column, except where rows have different
+     numbers of them (a QR button), so the shared ones line up. */
+  .led:has(.led-actions .js-qr-trigger) td.led-actions > div {
     justify-content: flex-end;
   }
   .led input[type="checkbox"] {
@@ -2950,6 +3053,7 @@
     height: 2.75rem;
   }
   .terms-body {
+    color: var(--color-ink);
     gap: 1.25rem;
     padding: 1rem 1.25rem 2rem;
     border: 0;
@@ -3084,7 +3188,7 @@
       & td[data-label="Amount"] {
         order: 1;
       }
-      & td:is([data-label="Channel"], [data-label="Payout"], [data-label="Category"], [data-label="Due"]) {
+      & td:is([data-label="Channel"], [data-label="Payout"], [data-label="Category"], [data-label="Due"], [data-label="Receiving channel"]) {
         order: 2;
       }
       /* Bills read name, amount, channel; other steps keep their own order. */
@@ -3294,7 +3398,7 @@
 }
 
 @media (max-width: 767px) {
-  /* The sheet's color row: the picker showing the current color, quick
+  /* The sheet's color row: quick
      swatches, then randomize. */
   :is(.expenses-lists, .card-lists) .led tbody tr.row-editing:not(.hidden, [data-inline]),
   .expenses-lists:has(> .onboard-banner) .led tbody tr[data-inline] {
@@ -3315,39 +3419,17 @@
         color: var(--color-ink-soft);
       }
     }
-    & .ed-color,
     & .color-chip,
     & .color-random {
-      flex: 1 1 0;
+      flex: 1 1 2rem;
       max-width: 2.75rem;
       min-width: 0;
       height: 2.75rem;
       border-radius: 999px;
     }
-    /* Eight across on the narrowest phones, so they give up width first; the
-       picker stays round. */
+    /* The name's badge already shows the current color. */
     & .ed-color {
-      height: auto;
-      aspect-ratio: 1;
-      align-self: center;
-      padding: 0.25rem;
-      border: 2px solid var(--color-line);
-      background: transparent;
-
-      &::-webkit-color-swatch-wrapper {
-        padding: 0;
-      }
-      &::-webkit-color-swatch {
-        border: 0;
-        border-radius: 999px;
-      }
-      &::-moz-color-swatch {
-        border: 0;
-        border-radius: 999px;
-      }
-    }
-    & .color-custom > .ed-color {
-      border-color: var(--color-accent);
+      display: none;
     }
     & .color-chip {
       display: flex;
@@ -3543,6 +3625,10 @@
   .ov-split-pct {
     @apply w-9 text-right text-xs text-ink-soft;
   }
+  /* No taller than the name beside it. */
+  .warn-pill-inline {
+    @apply py-0 leading-[18px];
+  }
   .meter + .meter {
     @apply mt-3.5;
   }
@@ -3571,10 +3657,10 @@
     @apply flex flex-wrap gap-3 mb-2;
   }
   .holdings-cards > .card {
-    @apply flex-1 min-w-[10rem];
+    @apply flex-[0_1_14.5rem] min-w-[10rem];
   }
   .holdings-note {
-    @apply mb-5 text-sm text-ink-soft;
+    @apply mb-5 text-xs text-ink-soft;
   }
 }
 @media (max-width: 767px) {
@@ -3647,11 +3733,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1.5rem;
-    margin-top: 0.5rem;
+    margin-top: 0.625rem;
+    padding-top: 0.625rem;
+    border-top: 1px solid var(--color-line);
   }
 
   /* Two lists on one page, so each keeps its heading. */
-  #assets-page .section-title > span:first-child {
+  #assets-page .section-title > span:first-child,
+  [data-skel-route="/assets"] .section-title > span:first-child {
     display: flex;
     align-items: center;
     font-size: 1rem;
@@ -3671,8 +3760,20 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     column-gap: 0.625rem;
 
+    & td:is([data-label="Channel"], [data-label="Type"]) {
+      padding-left: 2.375rem;
+    }
     & td[data-label="Channel"] {
       grid-area: 1 / 1;
+    }
+    & td[data-label="Channel"] .badge {
+      position: absolute;
+      left: 0.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 1.75rem;
+      height: 1.75rem;
+      font-size: 0.625rem;
     }
     & td[data-label="Type"] {
       grid-area: 2 / 1;
@@ -3694,7 +3795,10 @@
     border-top-width: 1px;
   }
   /* One card around the whole list. */
-  [data-list="holdings"] .table-wrap {
+  [data-list="holdings"] .table-wrap,
+  .skel-holdings .table-wrap {
+    margin: 0 -4px;
+    padding: 0 4px;
     border-block: 1px solid var(--color-line);
     border-radius: 0.5rem;
     overflow: hidden;
@@ -3718,7 +3822,7 @@
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   }
   .cf-tab {
-    @apply text-left px-3.5 py-2 rounded-lg border border-line bg-card text-ink cursor-pointer;
+    @apply text-left text-sm px-3.5 py-2.5 rounded-lg border border-line bg-card text-ink cursor-pointer;
   }
   .cf-tab[aria-pressed="true"] {
     @apply border-accent bg-accent/10;
@@ -3773,6 +3877,9 @@
   }
   .cf-short {
     @apply bg-rust-soft;
+  }
+  .cf-short .add-btn {
+    @apply justify-center h-9 px-4 text-sm;
   }
   .cf-short strong {
     @apply font-semibold;
@@ -3848,6 +3955,23 @@
   .cf-to-name {
     @apply block font-semibold;
   }
+  .cf-bill .cf-to-name {
+    @apply font-normal;
+  }
+  .cf-arrow {
+    @apply shrink-0 text-ink-soft;
+  }
+  .cf-to .badge,
+  .cf-bill .badge,
+  .cf-step-head .badge {
+    @apply w-7 h-7 text-[10px];
+  }
+  .cf-balance .badge {
+    @apply w-6 h-6 text-[9px];
+  }
+  .cf-bill-end {
+    display: contents;
+  }
   .cf-why {
     @apply block text-xs leading-4 text-ink-soft;
   }
@@ -3895,28 +4019,42 @@
   .cf-empty {
     @apply text-sm text-ink-soft;
   }
+  /* The side cards: no line under the heading, one under each row. */
+  .cf-aside > .section {
+    @apply pt-3.5 pb-0.5;
+  }
   .cf-title {
-    @apply text-base font-semibold mb-2;
+    @apply text-base font-semibold;
   }
   .cf-soon {
-    @apply flex gap-3 py-2 text-[13px] border-t border-line;
+    @apply flex gap-3 py-2.5 text-[13px] leading-[18px] border-b border-line;
+  }
+  .cf-soon .font-semibold {
+    @apply text-base leading-5;
   }
   .cf-soon-dot {
-    @apply mt-1.5 w-2 h-2 rounded-full bg-line shrink-0;
+    @apply mt-[5px] w-2.5 h-2.5 rounded-full bg-line shrink-0;
   }
   .cf-soon:first-of-type .cf-soon-dot {
     @apply bg-accent;
   }
   .cf-balance {
-    @apply flex items-center gap-2.5 py-2 text-sm border-t border-line;
+    @apply flex items-center gap-2.5 min-h-10 py-1.5 text-sm border-b border-line;
+  }
+  .cf-soon:last-child,
+  .cf-balance:last-child {
+    @apply border-b-0;
   }
   .cf-route {
     @apply text-sm text-ink-soft;
   }
 
   /* The map. Cards are placed by static/js/cashflow.js. */
+  .map-card {
+    @apply p-0 overflow-hidden;
+  }
   .map-bar {
-    @apply flex flex-wrap items-center gap-3 mb-3 text-xs text-ink-soft;
+    @apply flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-line text-xs text-ink-soft;
   }
   .map-legend {
     @apply flex flex-wrap items-center gap-4 flex-1;
@@ -3940,7 +4078,9 @@
     @apply min-w-8 h-8 px-2 font-semibold cursor-pointer hover:bg-paper-dim;
   }
   .map-viewport {
-    @apply overflow-auto rounded-lg border border-line bg-paper;
+    @apply overflow-auto bg-paper;
+    background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
+    background-size: 18px 18px;
     max-height: 70vh;
   }
   .map-sizer {
@@ -3968,7 +4108,7 @@
     fill: var(--color-accent);
   }
   .map-node {
-    @apply absolute bg-card border border-line rounded-lg p-3 text-[13px] shadow-sm;
+    @apply absolute bg-card border border-line rounded-xl px-3.5 pt-3 pb-2.5 text-[13px] shadow-sm;
     width: 260px;
   }
   .map-node-short {
@@ -4048,7 +4188,7 @@
     @apply flex items-center gap-1.5 cursor-pointer;
   }
   .map-idle {
-    @apply flex flex-wrap items-center gap-2 mt-3 text-xs text-ink-soft;
+    @apply flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-line text-xs text-ink-soft;
   }
   .map-idle-item {
     @apply inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-line bg-card text-ink cursor-pointer;
@@ -4116,8 +4256,25 @@
     display: block;
     width: 100%;
   }
+  /* Title and month share a line; the payout tabs take the next. */
   .cf-head {
     flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.25rem;
+  }
+  .cf-head > .phone-only:not(.cf-head-tabs) {
+    margin: -0.375rem -0.5rem -0.375rem 0;
+  }
+  .cf-arrow {
+    display: none;
+  }
+  .cf-main {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  .cf-step-head h3 {
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
   }
   .cf-hero h2 {
     font-size: 1.375rem;
@@ -4128,20 +4285,23 @@
   }
   .cf-short .add-btn {
     width: 100%;
+    height: 2.75rem;
   }
   .led tr.row-editing.cf-row td[data-label="Name"]::before {
     display: none;
   }
 
-  /* A transfer: tick, name over why, amount over deadline and actions. */
+  /* A transfer: tick and badge, then name and amount, why, and the deadline
+     beside the actions. The name cell's parts join the row's own grid. */
   .cf-table colgroup {
     display: none;
   }
   .led tbody tr.row-card.row-move.cf-row:not(:has(.led-actions > .hidden[class*="view-"])) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    column-gap: 0.625rem;
+    grid-template-columns: 1.25rem 1.75rem minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    align-items: start;
     margin: 0;
-    padding: 0.5rem 0;
+    padding: 0.75rem 0 0.375rem;
     background: none;
     border: 0;
     border-top: 1px solid var(--color-line);
@@ -4151,40 +4311,56 @@
       display: none;
     }
     & td[data-label="Sent"] {
-      grid-area: 1 / 1 / span 3;
-      align-self: center;
-      width: 2rem;
+      grid-area: 1 / 1;
+      padding-top: 0.25rem;
     }
-    & td[data-label="Name"] {
-      grid-area: 1 / 2;
+    & td[data-label="Name"],
+    & .cf-to:not(.hidden),
+    & .cf-to-text {
+      display: contents;
+    }
+    & .cf-to .badge {
+      grid-area: 1 / 2 / span 3;
+    }
+    & .cf-to-name {
+      grid-area: 1 / 3;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    & .cf-why {
+      grid-area: 2 / 3 / auto / span 2;
     }
     & td[data-label="Amount"] {
-      grid-area: 1 / 3;
+      grid-area: 1 / 4;
+      white-space: nowrap;
     }
     & td[data-label="Due"] {
-      grid-area: 2 / 2;
+      grid-area: 3 / 3;
       align-self: center;
     }
     & td.led-actions {
-      grid-area: 2 / 3;
+      grid-area: 3 / 4;
       display: block;
+      margin-right: -0.75rem;
+    }
+    & td.led-actions > [class*="view-"] {
+      gap: 0;
     }
   }
   .card-lists .led tbody tr.row-editing.cf-row:not(.hidden) td:is([data-label="Sent"], [data-label="Due"]) {
     display: none;
   }
+  /* A bill: the amount with its date directly under it. */
   .cf-bill {
-    flex-wrap: wrap;
     column-gap: 0.625rem;
   }
-  .cf-bill .cf-to-text {
-    flex-basis: 40%;
+  .cf-bill-end {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0.125rem;
   }
-  .cf-bill-chip {
-    order: 2;
-    width: auto;
-    margin-left: auto;
-  }
+  .cf-bill-chip,
   .cf-bill-amount {
     width: auto;
   }
@@ -4214,5 +4390,84 @@
   }
   .cf-tabs {
     flex-basis: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  /* Room between a badge and the name beside it in a table cell. */
+  .led tbody td [class*="view-"] .badge,
+  .led tbody tr.row-holding td[data-label="Channel"] .badge {
+    margin-inline-end: 0.25rem;
+  }
+  /* Amounts stay right-aligned while being typed, as they read. */
+  .led tbody .money > input.field {
+    text-align: right;
+  }
+}
+
+/* The day list's date reads as a heading. */
+#calendar-day-detail > .section-title {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+@media (max-width: 767px) {
+  /* Account: headings, the palette's white tiles and dark button text. */
+  #account-page .account-heading,
+  #account-page .account-palette-label {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  #account-page .account-palette-label {
+    margin-bottom: 0.125rem;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--color-ink);
+  }
+  #account-page .palette-swatch {
+    background: transparent;
+  }
+  #account-page .palette-swatch-check {
+    display: none;
+  }
+  #account-page .account-photo .btn-secondary:not(.hover\:text-rust),
+  #account-page .account-export .btn-secondary {
+    color: var(--color-ink);
+  }
+  /* Admin: each count sits beside its title. */
+  #admin-page .section-title {
+    justify-content: flex-start;
+  }
+  /* Setup: the steps still to come are gray. */
+  .onboard-progress-seg:not(.done) {
+    background: var(--color-line);
+  }
+}
+
+@media (max-width: 767px) {
+  /* Overview: cards sit close, and names are regular weight. */
+  #overview-page .worth,
+  #overview-page a.cf-warn,
+  #overview-page .section {
+    margin-bottom: 0.5rem;
+  }
+  #overview-page .meter-name {
+    font-weight: 400;
+  }
+}
+
+/* A skeleton row's stand-ins for its action buttons. */
+.skel-actions {
+  display: inline-flex;
+  gap: 0.75rem;
+}
+@media (max-width: 767px) {
+  .skel-route .row-goal .led-actions {
+    align-items: center;
+    min-height: 2.75rem;
+  }
+  .skel-route .row-bill .led-actions {
+    align-self: center;
   }
 }
