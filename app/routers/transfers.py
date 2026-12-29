@@ -18,9 +18,11 @@ def _render_board_month(
     year, month = (
         (None, None) if payout_id is None else crud.payout_year_month(db, payout_id, user_id)
     )
-    return templates.TemplateResponse(
+    response = templates.TemplateResponse(
         request, "partials/cashflow_page.html", crud.cashflow_page_data(db, user_id, year, month)
     )
+    response.headers["HX-Trigger"] = "pendingChanged"
+    return response
 
 
 @router.post("")
@@ -96,4 +98,19 @@ def delete_transfer(
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     payout_id = crud.delete_transfer(db, transfer_id, current_user.id)
+    return _render_board_month(request, db, current_user.id, payout_id)
+
+
+@router.patch("/{transfer_id}/sent")
+def mark_transfer_sent(
+    request: Request,
+    transfer_id: int,
+    sent: bool = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        payout_id = crud.set_move_sent(db, models.Transfer, transfer_id, current_user.id, sent)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _render_board_month(request, db, current_user.id, payout_id)

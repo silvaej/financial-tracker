@@ -153,39 +153,7 @@ def _canvas(ids: dict[str, str], transfers: list[float], funding: list[float]) -
     }
 
 
-@pytest.mark.parametrize("action", ["save", "preview"])
-@pytest.mark.parametrize("transfers,funding", [([1e12], []), ([], [1e12])])
-def test_canvas_rejects_an_oversized_amount(
-    client: TestClient,
-    ids: dict[str, str],
-    action: str,
-    transfers: list[float],
-    funding: list[float],
-) -> None:
-    before = _stored()
-
-    response = client.post(
-        f"/cashflow/{ids['board']}/{action}", json=_canvas(ids, transfers, funding)
-    )
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == crud.AMOUNT_TOO_LARGE
-    assert _stored() == before
-
-
 # A goal's saved amount is a stored total, so parts that fit can still overflow it.
-
-
-def test_canvas_save_rejects_an_oversized_goal_total(
-    client: TestClient, ids: dict[str, str]
-) -> None:
-    before = _stored()
-
-    response = client.post(f"/cashflow/{ids['board']}/save", json=_canvas(ids, [], [6e7, 6e7]))
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == crud.AMOUNT_TOO_LARGE
-    assert _stored() == before
 
 
 @pytest.mark.parametrize(

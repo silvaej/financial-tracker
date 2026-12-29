@@ -39,7 +39,7 @@ def _row(html: str, name: str) -> str:
     [
         ("/", "Overview", "Net worth and progress at a glance"),
         ("/expenses", "Expenses", "Channels, recurring payouts, and recurring bills"),
-        ("/cashflow", "Cash Flow", "Drag channels and goals onto the canvas"),
+        ("/cashflow", "Cash Flow", "Your transfers for each payout, in the order to send them"),
         ("/goals", "Goals", "Savings targets and the pace to hit them"),
         ("/credit", "Credit", "Credit lines and how close they are to their limit"),
         ("/assets", "Assets", "What you own, at a glance"),
@@ -117,13 +117,19 @@ def test_payouts_list_is_paged_but_not_filtered(client: TestClient) -> None:
     assert "data-filter-open" not in section
 
 
+def _other_assets(client: TestClient) -> str:
+    """The Assets page from its second list on: channels come first."""
+    page = client.get("/assets").text.split('id="page-skeleton-overlay"')[0]
+    return page[page.index('data-list="assets"') :]
+
+
 def test_pager_counts_pages_of_ten(client: TestClient) -> None:
-    empty = client.get("/assets").text
+    empty = _other_assets(client)
     assert re.search(r"data-pager-range>\s*0 of 0\s*<", empty)
 
     for n in range(13):
         client.post("/assets", data={"name": f"Asset {n}", "amount": "1"})
-    html = client.get("/assets").text
+    html = _other_assets(client)
 
     assert re.search(r"data-pager-range>\s*1–10 of 13\s*<", html)
     assert re.findall(r'data-page="(\d+)"', html) == ["1", "2"]
@@ -133,7 +139,7 @@ def test_pager_counts_pages_of_ten(client: TestClient) -> None:
 
 def test_single_page_disables_both_arrows(client: TestClient) -> None:
     client.post("/assets", data={"name": "Only", "amount": "1"})
-    html = client.get("/assets").text
+    html = _other_assets(client)
 
     assert re.findall(r'data-page="(\d+)"', html) == ["1"]
     assert re.search(r'data-page="prev"\s+disabled', html)
@@ -264,5 +270,5 @@ def test_cashflow_month_arrows_are_sized(client: TestClient) -> None:
     page = client.get("/cashflow").text
 
     arrows = re.findall(r'aria-label="(?:Previous|Next) month".*?<svg([^>]*)>', page, re.S)
-    assert len(arrows) == 2
+    assert len(arrows) == 4  # beside the title on a phone, by the tabs otherwise
     assert all('class="w-3.5 h-3.5"' in attrs for attrs in arrows)

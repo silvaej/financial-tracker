@@ -179,10 +179,10 @@ def test_account_links_every_export(client: TestClient) -> None:
         assert 'hx-boost="false"' in link.group(0)
 
 
-def test_one_asset_is_one_item(client: TestClient) -> None:
+def test_count_labels_read_total(client: TestClient) -> None:
     response = client.post("/assets", data={"name": "Bike", "amount": "100"})
-    assert "1 item<" in response.text
-    assert 'data-unit="item"' in response.text
+    assert "1 total<" in response.text
+    assert 'data-unit="total"' in response.text
 
 
 def test_payouts_over_the_limit_say_so(client: TestClient) -> None:

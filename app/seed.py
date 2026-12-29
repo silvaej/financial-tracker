@@ -22,14 +22,14 @@ def _seed_channels(db: Session, user_id: int | None) -> None:
         user_id,
     )
     crud.create_channel(
-        db, schemas.ChannelCreate(name="GCash", channel_type="E-Wallet", color="#1e88e5"), user_id
+        db, schemas.ChannelCreate(name="GCash", channel_type="E-Wallet", color="#007DFE"), user_id
     )
     crud.create_channel(
-        db, schemas.ChannelCreate(name="Maya", channel_type="E-Wallet", color="#5a4fa0"), user_id
+        db, schemas.ChannelCreate(name="Maya", channel_type="E-Wallet", color="#00D66F"), user_id
     )
     crud.create_channel(
         db,
-        schemas.ChannelCreate(name="UnionBank UNO", channel_type="Digital Bank", color="#d97b29"),
+        schemas.ChannelCreate(name="UnionBank UNO", channel_type="Digital Bank", color="#F7941E"),
         user_id,
     )
     crud.create_channel(
@@ -222,7 +222,7 @@ def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int |
         user_id,
     )
     # Not rounded up, and deliberately underfunded below -- shows the
-    # "isn't fully funded this payout" warning on the canvas.
+    # "isn't fully funded this payout" warning on Overview.
     crud.create_goal(
         db,
         schemas.GoalCreate(name="New Laptop", target=70000, months=10, channel_id=timedeposit.id),
@@ -230,7 +230,7 @@ def _seed_goals(db: Session, channels: dict[str, models.Channel], user_id: int |
     )
 
 
-# One canvas per payout board, keyed by payout_day. Multi-hop chains (Payroll ->
+# Transfers for each payout board, keyed by payout_day. Multi-hop chains (Payroll ->
 # Savings -> Time Deposit, Gateway -> UnionBank -> Savings/Cash) and pass-throughs
 # (GCash/Maya -> their credit cards) exercise routing and the balance/warning
 # rollups the way real usage would. 5 is the "Freelance Payout" seeded above.
@@ -278,62 +278,47 @@ _CONTRIBUTIONS_BY_PAYOUT_DAY: dict[int, list[tuple[str, str, float]]] = {
 }
 
 
-def _seed_canvas(
+def _seed_moves(
     db: Session,
     channels: dict[str, models.Channel],
     payout_templates: dict[int, models.PayoutTemplate],
     goals: dict[str, models.Goal],
     user_id: int | None,
 ) -> None:
-    """Saves each template's canvas onto its board for the current month."""
+    """Puts each template's transfers and goal funding on its board for the
+    current month."""
     today = crud.today_for(db, user_id)
     crud.ensure_payouts_for_month(db, user_id, today.year, today.month)
     db.commit()
     for payout in crud.list_payouts(db, user_id):
-        if (payout.date.year, payout.date.month) != (today.year, today.month):
-            continue
         day = payout.payout_template.payout_day
-        if day not in payout_templates:
+        in_month = (payout.date.year, payout.date.month) == (today.year, today.month)
+        if not in_month or day not in payout_templates:
             continue
-        transfers = [
-            schemas.CanvasTransferIn(
-                from_channel_id=channels[from_name].id,
-                to_channel_id=channels[to_name].id,
-                amount=amount,
-            )
-            for from_name, to_name, amount in _TRANSFERS_BY_PAYOUT_DAY.get(day, [])
-            if from_name in channels and to_name in channels
-        ]
-        contributions = [
-            schemas.CanvasGoalContributionIn(
-                channel_id=channels[channel_name].id, goal_id=goals[goal_name].id, amount=amount
-            )
-            for channel_name, goal_name, amount in _CONTRIBUTIONS_BY_PAYOUT_DAY.get(day, [])
-            if channel_name in channels and goal_name in goals
-        ]
-        if not (transfers or contributions):
-            continue
-        channel_ids = (
-            {t.from_channel_id for t in transfers}
-            | {t.to_channel_id for t in transfers}
-            | {c.channel_id for c in contributions}
-        )
-        goal_ids = {c.goal_id for c in contributions}
-        error = crud.save_canvas(
-            db,
-            payout.id,
-            schemas.CanvasSaveIn(
-                channel_placements=[
-                    schemas.CanvasChannelPlacementIn(channel_id=cid) for cid in channel_ids
-                ],
-                goal_placements=[schemas.CanvasGoalPlacementIn(goal_id=gid) for gid in goal_ids],
-                transfers=transfers,
-                goal_contributions=contributions,
-            ),
-            user_id,
-        )
-        if error:
-            raise RuntimeError(f"seed canvas failed: {error}")
+        for from_name, to_name, amount in _TRANSFERS_BY_PAYOUT_DAY.get(day, []):
+            if from_name in channels and to_name in channels:
+                db.add(
+                    models.Transfer(
+                        payout_id=payout.id,
+                        from_channel_id=channels[from_name].id,
+                        to_channel_id=channels[to_name].id,
+                        amount=amount,
+                        user_id=user_id,
+                    )
+                )
+        for channel_name, goal_name, amount in _CONTRIBUTIONS_BY_PAYOUT_DAY.get(day, []):
+            if channel_name in channels and goal_name in goals:
+                crud.create_goal_contribution(
+                    db,
+                    schemas.GoalContributionCreate(
+                        goal_id=goals[goal_name].id,
+                        channel_id=channels[channel_name].id,
+                        payout_id=payout.id,
+                        amount=amount,
+                    ),
+                    user_id,  # type: ignore[arg-type]
+                )
+    db.commit()
 
 
 def _seed_credit_lines(
@@ -397,7 +382,7 @@ def seed_if_empty(db: Session, user_id: int | None) -> None:
     goals = _goals_by_name(db, user_id)
 
     if _is_empty(db, models.Transfer, user_id):
-        _seed_canvas(db, channels, payout_templates, goals, user_id)
+        _seed_moves(db, channels, payout_templates, goals, user_id)
 
     if _is_empty(db, models.CreditLine, user_id):
         _seed_credit_lines(db, channels, user_id)

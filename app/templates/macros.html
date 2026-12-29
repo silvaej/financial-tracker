@@ -189,7 +189,9 @@
 {# "+ Logo"-style text link over a file input, which stays focusable. base.html
    swaps in the chosen file's name. #}
 {% macro file_link(name, label, form=None, accept="image/png,image/jpeg,image/webp,image/gif", title=None) %}
-  <label class="ed-link ed-file" {% if title %}title="{{ title }}"{% endif %}>
+  <label class="ed-link ed-file"
+         data-caption="{{ label }}"
+         {% if title %}title="{{ title }}"{% endif %}>
     <span data-file-text="+ {{ label }}">+ {{ label }}</span>
     <input class="sr-only"
            type="file"
@@ -346,7 +348,7 @@
   {% set titles = {
     "overview": ("Overview", "Net worth and progress at a glance"),
     "expenses": ("Expenses", "Channels, recurring payouts, and recurring bills"),
-    "cashflow": ("Cash Flow", "Drag channels and goals onto the canvas, connect them, then press Save"),
+    "cashflow": ("Cash Flow", "Your transfers for each payout, in the order to send them"),
     "goals": ("Goals", "Savings targets and the pace to hit them"),
     "credit": ("Credit", "Credit lines and how close they are to their limit"),
     "assets": ("Assets", "What you own, at a glance"),
@@ -357,7 +359,7 @@
   {# djlint:on #}
   {# Where the phone layout (#276) works differently. #}
   {% set phone = {"cashflow": "Where each payout goes"} %}
-  {{ info_title(titles[page][0], titles[page][1], interactive, phone.get(page) ) }}
+  {{ info_title(titles[page][0], titles[page][1], interactive, phone.get(page)) }}
 {% endmacro %}
 {% macro icon_info() %}
   <svg class="w-4 h-4"
@@ -373,15 +375,12 @@
 {# Shared list pieces (#270): filter button and dialog, "no match" row and
    pager. All filtering and paging happens in static/js/list-tools.js, which
    reads data-row / data-f-* attributes inside the enclosing [data-list]. #}
-{% macro count_pill(total, unit) %}
-  {# "1 item", not "1 items". list-tools.js reads the same word back. #}
-  {% if total == 1 and unit == "items" %}
-    {% set unit = "item" %}
-  {% endif %}
+{% macro count_pill(total) %}
+  {# list-tools.js shows "3 of 12" here while a filter is on. #}
   <span class="pill"
         data-list-pill
         data-total="{{ total }}"
-        data-unit="{{ unit }}">{{ total }} {{ unit }}</span>
+        data-unit="total">{{ total }} total</span>
 {% endmacro %}
 {% macro filter_button(list_id, label) %}
   <button type="button"
@@ -414,20 +413,20 @@
          aria-labelledby="filter-{{ list_id }}-title">
       <div class="filter-head">
         <span id="filter-{{ list_id }}-title">Filter {{ label }}</span>
-        <button type="button" class="icon-btn" aria-label="Close" data-filter-close>&times;</button>
+        <button type="button" class="icon-btn" aria-label="Close" data-filter-close>×</button>
       </div>
       {% for field in fields %}
         <div class="filter-group"
              data-filter-field="{{ field.key }}"
              data-filter-type="{{ field.type }}">
           <span class="filter-label">{{ field.label }}</span>
-          {% if field.type == 'text' %}
+          {% if field.type == "text" %}
             <input class="field"
                    type="text"
                    autocomplete="off"
                    aria-label="{{ field.label }}"
                    data-filter-input="text">
-          {% elif field.type == 'chips' %}
+          {% elif field.type == "chips" %}
             <div class="filter-chips" role="group" aria-label="{{ field.label }}">
               {% for value, text in field.options %}
                 <button type="button"
@@ -489,7 +488,7 @@
               class="pager-btn"
               aria-label="Previous page"
               data-page="prev"
-              disabled>&lsaquo;</button>
+              disabled>‹</button>
       {% for n in range(1, pages + 1) %}
         <button type="button"
                 class="pager-btn"
@@ -501,14 +500,14 @@
               class="pager-btn"
               aria-label="Next page"
               data-page="next"
-              {% if pages == 1 %}disabled{% endif %}>&rsaquo;</button>
+              {% if pages == 1 %}disabled{% endif %}>›</button>
     </div>
   </nav>
 {% endmacro %}
 {# The words a screen reader gets for each look on the Calendar. #}
 {% macro cal_status_text(status) -%}
   {{- {"payout": "payout", "overdue": "overdue", "due": "due", "paid": "paid",
-  "norecord": "no payment record", "once": "one-time"}[status] -}}
+    "norecord": "no payment record", "once": "one-time"}[status] -}}
 {%- endmacro %}
 {% macro cal_legend() %}
   <div class="cal-legend">
@@ -518,9 +517,10 @@
     <span class="cal-legend-item">
       {# Phone day cells are too small for the tag, so they show a square. #}
       <span class="cal-dot cal-dot-once phone-only" aria-hidden="true"></span>
-      <span class="cal-tag-once" aria-hidden="true">1&times;</span>One-time
+      <span class="cal-tag-once" aria-hidden="true">1×</span>One-time
     </span>
-    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord" aria-hidden="true"></span>Past, no record</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord"
+                                        aria-hidden="true"></span>Past, no record</span>
     <span class="cal-legend-item"><span class="cal-dot cal-dot-payout" aria-hidden="true"></span>Payout expected</span>
   </div>
 {% endmacro %}
@@ -549,11 +549,20 @@
 {% endmacro %}
 {# add_bar: the full-width button fixed above the tab bar. attrs go on the
    button. With a segmented control, pass the group and panel it belongs to. #}
-{% macro add_bar(label, attrs={}, group=None, panel=None, plus=True) %}
+{% macro icon_copy() %}
+  <svg class="w-3.5 h-3.5"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="1.7">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M8 8h11v13H8zM5 16V3h11" />
+  </svg>
+{% endmacro %}
+{% macro add_bar(label, attrs={}, group=None, panel=None, caption=None) %}
   <div class="add-bar"
        {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
-    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}
-    </button>
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>+ {{ label }}</button>
+    {% if caption %}<p class="add-bar-caption">{{ caption }}</p>{% endif %}
   </div>
 {% endmacro %}
 {# Options of a channel or category <select>. static/js/badges.js draws the
@@ -569,8 +578,7 @@
   <option value="{{ category.id }}"
           data-badge="{{ initials(category.name) }}"
           data-badge-color="{{ category.color }}"
-          {{ "selected" if selected }}>{{ category.name }}
-  </option>
+          {{ "selected" if selected }}>{{ category.name }}</option>
 {% endmacro %}
 {% macro initials(name) -%}
   {%- set words = name.split() -%}
@@ -611,4 +619,18 @@
       </svg>
     </button>
   </span>
+{% endmacro %}
+{# The payout picker on a phone sheet (#334): one button per payout, driving
+   the cell's own <select> (static/js/sheets.js). #}
+{% macro payout_buttons(payout_templates, selected_id=none) %}
+  <div class="payout-buttons sheet-only" role="group" aria-label="Payout">
+    {% for payout_template in payout_templates %}
+      <button type="button"
+              class="payout-button"
+              data-pick="{{ payout_template.id }}"
+              aria-pressed="{{ 'true' if payout_template.id == selected_id else 'false' }}">
+        {{- ordinal_label(payout_template.payout_day) -}}
+      </button>
+    {% endfor %}
+  </div>
 {% endmacro %}

@@ -80,6 +80,22 @@ def delete_asset(
     return _render_page(request, db, current_user.id)
 
 
+@router.patch("/channels/{channel_id}")
+def update_channel_balance(
+    request: Request,
+    channel_id: int,
+    current_amount: MoneyForm = REQUIRED,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        data = schemas.ChannelBalanceUpdate(current_amount=current_amount)
+        crud.set_channel_balance(db, channel_id, data.current_amount, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_page(request, db, current_user.id)
+
+
 @router.post("/nudge/dismiss")
 def dismiss_nudge(
     request: Request,

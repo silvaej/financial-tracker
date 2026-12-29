@@ -1,12 +1,10 @@
 import calendar
-import json
 import logging
 import math
 import re
 import secrets
 import string
 import zoneinfo
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, NamedTuple
@@ -173,17 +171,6 @@ def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) 
 
 # --- Users --------------------------------------------------------------------
 
-# (code, label) pairs for the Account page's currency <select>.
-CURRENCY_OPTIONS: tuple[tuple[str, str], ...] = (
-    ("PHP", "₱ PHP — Philippine Peso"),
-    ("USD", "$ USD — US Dollar"),
-    ("EUR", "€ EUR — Euro"),
-    ("JPY", "¥ JPY — Japanese Yen"),
-    ("GBP", "£ GBP — British Pound"),
-    ("SGD", "$ SGD — Singapore Dollar"),
-    ("AUD", "$ AUD — Australian Dollar"),
-)
-CURRENCY_CODES: frozenset[str] = frozenset(code for code, _ in CURRENCY_OPTIONS)
 CURRENCY_SYMBOLS: dict[str, str] = {
     "PHP": "₱",
     "USD": "$",
@@ -193,6 +180,20 @@ CURRENCY_SYMBOLS: dict[str, str] = {
     "SGD": "$",
     "AUD": "$",
 }
+CURRENCY_NAMES: dict[str, str] = {
+    "PHP": "Philippine Peso",
+    "USD": "US Dollar",
+    "EUR": "Euro",
+    "JPY": "Japanese Yen",
+    "GBP": "British Pound",
+    "SGD": "Singapore Dollar",
+    "AUD": "Australian Dollar",
+}
+# (code, label) pairs for the Account page's currency <select>.
+CURRENCY_OPTIONS: tuple[tuple[str, str], ...] = tuple(
+    (code, f"{symbol} {code} — {CURRENCY_NAMES[code]}") for code, symbol in CURRENCY_SYMBOLS.items()
+)
+CURRENCY_CODES: frozenset[str] = frozenset(CURRENCY_SYMBOLS)
 DEFAULT_CURRENCY_SYMBOL = CURRENCY_SYMBOLS["PHP"]
 
 
@@ -599,51 +600,6 @@ def _channel_placements_for_payout(
     return list(db.scalars(stmt))
 
 
-def list_channel_placements(
-    db: Session, payout_id: int, user_id: int
-) -> list[models.ChannelPlacement]:
-    return _channel_placements_for_payout(db, payout_id, user_id)
-
-
-def place_channel(
-    db: Session, payout_id: int, channel_id: int, x: float, y: float, user_id: int
-) -> models.ChannelPlacement:
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    _require_owned(db, models.Channel, channel_id, user_id, "Channel")
-    placement = db.scalar(
-        select(models.ChannelPlacement).where(
-            models.ChannelPlacement.payout_id == payout_id,
-            models.ChannelPlacement.channel_id == channel_id,
-            models.ChannelPlacement.user_id == user_id,
-        )
-    )
-    if placement is None:
-        placement = models.ChannelPlacement(
-            payout_id=payout_id, channel_id=channel_id, x=x, y=y, user_id=user_id
-        )
-        db.add(placement)
-    else:
-        placement.x = x
-        placement.y = y
-    db.commit()
-    db.refresh(placement)
-    return placement
-
-
-def remove_channel_placement(db: Session, payout_id: int, channel_id: int, user_id: int) -> None:
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    placement = db.scalar(
-        select(models.ChannelPlacement).where(
-            models.ChannelPlacement.payout_id == payout_id,
-            models.ChannelPlacement.channel_id == channel_id,
-            models.ChannelPlacement.user_id == user_id,
-        )
-    )
-    if placement is not None:
-        db.delete(placement)
-        db.commit()
-
-
 def delete_channel(db: Session, channel_id: int, user_id: int) -> None:
     channel = _owned(db, models.Channel, channel_id, user_id)
     if channel is None:
@@ -955,6 +911,16 @@ def expense_is_paid(expense: models.Expense, today: date) -> bool:
     return expense.paid_year == today.year and expense.paid_month == today.month
 
 
+def set_expense_paid_if_changed(db: Session, expense_id: int, user_id: int, paid: bool) -> None:
+    """For the edit form, which always sends the checkbox: leaves an unchanged
+    mark alone, so saving a name never clears an earlier month's."""
+    expense = _owned(db, models.Expense, expense_id, user_id)
+    if expense is None:
+        raise OwnershipError("Expense not found.")
+    if expense_is_paid(expense, today_for(db, user_id)) != paid:
+        set_expense_paid(db, expense_id, user_id, paid)
+
+
 def set_expense_paid(db: Session, expense_id: int, user_id: int, paid: bool) -> None:
     """Marks/unmarks an expense paid for the current real calendar month --
     see Expense.paid_year/paid_month's docstring and crud.expense_is_paid
@@ -1255,309 +1221,6 @@ def delete_goal_contribution(db: Session, contribution_id: int, user_id: int) ->
     return payout_id
 
 
-_LAYOUT_COLUMN_WIDTH = 320.0
-_LAYOUT_ROW_HEIGHT = 180.0
-_LAYOUT_MARGIN = 36.0
-
-
-def _layered_canvas_positions(
-    channel_ids: list[int],
-    goal_ids: list[int],
-    transfers: Sequence[schemas.CanvasTransferIn | models.Transfer],
-    goal_contributions: Sequence[schemas.CanvasGoalContributionIn | models.GoalContribution],
-) -> tuple[dict[int, tuple[float, float]], dict[int, tuple[float, float]]]:
-    """Arrange placed nodes into neat left-to-right columns by money-flow depth:
-    channels with no incoming transfer start at column 0, and each node sits one
-    column past its furthest predecessor, with goals trailing their funding
-    channel. Any cycle (a transfer loop between channels) is broken by treating
-    the second-visited node as depth 0 for that path, rather than recursing
-    forever. Within each column, nodes are ordered by a barycenter heuristic
-    (average position of their connected neighbors in the adjacent column) so
-    edges routed straight across columns don't needlessly cross one another --
-    exact crossing-free layout isn't always possible, but this avoids the
-    avoidable cases."""
-    NodeKey = tuple[str, int]
-    nodes: set[NodeKey] = {("channel", c) for c in channel_ids} | {("goal", g) for g in goal_ids}
-
-    incoming: dict[NodeKey, list[NodeKey]] = {node: [] for node in nodes}
-    outgoing: dict[NodeKey, list[NodeKey]] = {node: [] for node in nodes}
-    for transfer in transfers:
-        src, dst = ("channel", transfer.from_channel_id), ("channel", transfer.to_channel_id)
-        if src in incoming and dst in incoming:
-            incoming[dst].append(src)
-            outgoing[src].append(dst)
-    for contribution in goal_contributions:
-        src, dst = ("channel", contribution.channel_id), ("goal", contribution.goal_id)
-        if src in incoming and dst in incoming:
-            incoming[dst].append(src)
-            outgoing[src].append(dst)
-
-    depth: dict[NodeKey, int] = {}
-
-    def resolve(node: NodeKey, path: frozenset[NodeKey]) -> int:
-        if node in depth:
-            return depth[node]
-        if node in path:
-            return 0
-        preds = incoming[node]
-        result = 0 if not preds else 1 + max(resolve(p, path | {node}) for p in preds)
-        depth[node] = result
-        return result
-
-    for node in sorted(nodes):
-        resolve(node, frozenset())
-
-    columns: dict[int, list[NodeKey]] = {}
-    for node, col in depth.items():
-        columns.setdefault(col, []).append(node)
-    for col in columns:
-        columns[col].sort()
-
-    def barycenter(
-        node: NodeKey,
-        linked_nodes: list[NodeKey],
-        ref_index: dict[NodeKey, int],
-        fallback: dict[NodeKey, int],
-    ) -> float:
-        linked = [n for n in linked_nodes if n in ref_index]
-        if not linked:
-            return float(fallback[node])
-        return sum(ref_index[n] for n in linked) / len(linked)
-
-    def reorder_pass(
-        col_order: list[int], neighbors: dict[NodeKey, list[NodeKey]], reference_offset: int
-    ) -> None:
-        for col in col_order:
-            ref_col = col + reference_offset
-            if ref_col not in columns:
-                continue
-            ref_index = {node: i for i, node in enumerate(columns[ref_col])}
-            fallback = {node: i for i, node in enumerate(columns[col])}
-            columns[col] = sorted(
-                columns[col],
-                key=lambda n: (barycenter(n, neighbors[n], ref_index, fallback), n),
-            )
-
-    ascending = sorted(columns)
-    for _ in range(2):
-        reorder_pass(ascending, incoming, -1)
-        reorder_pass(list(reversed(ascending)), outgoing, 1)
-
-    channel_positions: dict[int, tuple[float, float]] = {}
-    goal_positions: dict[int, tuple[float, float]] = {}
-    for col in sorted(columns):
-        x = _LAYOUT_MARGIN + col * _LAYOUT_COLUMN_WIDTH
-        for row, (kind, node_id) in enumerate(columns[col]):
-            y = _LAYOUT_MARGIN + row * _LAYOUT_ROW_HEIGHT
-            if kind == "channel":
-                channel_positions[node_id] = (x, y)
-            else:
-                goal_positions[node_id] = (x, y)
-    return channel_positions, goal_positions
-
-
-def _require_storable_edges(data: schemas.CanvasSaveIn) -> None:
-    staged: list[schemas.CanvasTransferIn | schemas.CanvasGoalContributionIn] = [
-        *data.transfers,
-        *data.goal_contributions,
-    ]
-    for edge in staged:
-        # Zero is a connection whose amount hasn't been typed yet.
-        if round(edge.amount, 2) < 0:
-            raise AmountError("Transfer and goal funding amounts can't be negative.")
-        _require_storable(edge.amount)
-
-
-def save_canvas(
-    db: Session, payout_id: int, data: schemas.CanvasSaveIn, user_id: int | None
-) -> str | None:
-    """Replace one board's placements/transfers/goal contributions to match a
-    client's staged canvas edits, in one transaction. Returns an error message
-    (making no changes) if any placed node has no connection, else None.
-
-    Cards are stored where the client put them. One sent without a position
-    keeps its stored one, and one with neither is laid out automatically."""
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    for channel_placement in data.channel_placements:
-        _require_owned(db, models.Channel, channel_placement.channel_id, user_id, "Channel")
-    for goal_placement in data.goal_placements:
-        _require_owned(db, models.Goal, goal_placement.goal_id, user_id, "Goal")
-    for transfer in data.transfers:
-        _require_owned(db, models.Channel, transfer.from_channel_id, user_id, "From channel")
-        _require_owned(db, models.Channel, transfer.to_channel_id, user_id, "To channel")
-    for contribution in data.goal_contributions:
-        _require_owned(db, models.Channel, contribution.channel_id, user_id, "Channel")
-        _require_owned(db, models.Goal, contribution.goal_id, user_id, "Goal")
-
-    placed_channel_ids = {p.channel_id for p in data.channel_placements}
-    placed_goal_ids = {p.goal_id for p in data.goal_placements}
-    connected_channel_ids = (
-        {t.from_channel_id for t in data.transfers}
-        | {t.to_channel_id for t in data.transfers}
-        | {c.channel_id for c in data.goal_contributions}
-    )
-    connected_goal_ids = {c.goal_id for c in data.goal_contributions}
-
-    if (placed_channel_ids - connected_channel_ids) or (placed_goal_ids - connected_goal_ids):
-        return "Every node on the canvas needs at least one connection before saving."
-
-    _require_storable_edges(data)
-
-    affected_goal_ids = {
-        c.goal_id for c in _goal_contributions_for_payout(db, payout_id, user_id)
-    } | connected_goal_ids
-
-    # node id -> (x, y, saved_by_user), for every card whose spot is known.
-    channel_spots: dict[int, tuple[float, float, bool | None]] = {
-        p.channel_id: (p.x, p.y, p.saved_by_user)
-        for p in _channel_placements_for_payout(db, payout_id, user_id)
-    }
-    goal_spots: dict[int, tuple[float, float, bool | None]] = {
-        p.goal_id: (p.x, p.y, p.saved_by_user)
-        for p in _goal_placements_for_payout(db, payout_id, user_id)
-    }
-    for channel_placement in data.channel_placements:
-        if channel_placement.x is not None and channel_placement.y is not None:
-            channel_spots[channel_placement.channel_id] = (
-                channel_placement.x,
-                channel_placement.y,
-                True,
-            )
-    for goal_placement in data.goal_placements:
-        if goal_placement.x is not None and goal_placement.y is not None:
-            goal_spots[goal_placement.goal_id] = (goal_placement.x, goal_placement.y, True)
-
-    channel_layout, goal_layout = _layered_canvas_positions(
-        sorted(placed_channel_ids), sorted(placed_goal_ids), data.transfers, data.goal_contributions
-    )
-    taken = [spot[:2] for i, spot in channel_spots.items() if i in placed_channel_ids]
-    taken += [spot[:2] for i, spot in goal_spots.items() if i in placed_goal_ids]
-    for spots, layout, placed_ids in (
-        (channel_spots, channel_layout, placed_channel_ids),
-        (goal_spots, goal_layout, placed_goal_ids),
-    ):
-        for node_id in sorted(placed_ids - set(spots)):
-            x, y = _free_position(layout[node_id], taken)
-            spots[node_id] = (x, y, None)
-            taken.append((x, y))
-
-    db.query(models.ChannelPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
-    db.query(models.GoalPlacement).filter_by(payout_id=payout_id, user_id=user_id).delete()
-    db.query(models.Transfer).filter_by(payout_id=payout_id, user_id=user_id).delete()
-    db.query(models.GoalContribution).filter_by(payout_id=payout_id, user_id=user_id).delete()
-
-    for channel_placement in data.channel_placements:
-        x, y, saved_by_user = channel_spots[channel_placement.channel_id]
-        expense_x, expense_y = channel_placement.expense_x, channel_placement.expense_y
-        if expense_x is None or expense_y is None:
-            expense_x = expense_y = None
-        db.add(
-            models.ChannelPlacement(
-                payout_id=payout_id,
-                channel_id=channel_placement.channel_id,
-                x=x,
-                y=y,
-                saved_by_user=saved_by_user,
-                expense_x=expense_x,
-                expense_y=expense_y,
-                user_id=user_id,
-            )
-        )
-    for goal_placement in data.goal_placements:
-        x, y, saved_by_user = goal_spots[goal_placement.goal_id]
-        db.add(
-            models.GoalPlacement(
-                payout_id=payout_id,
-                goal_id=goal_placement.goal_id,
-                x=x,
-                y=y,
-                saved_by_user=saved_by_user,
-                user_id=user_id,
-            )
-        )
-    for transfer in data.transfers:
-        db.add(
-            models.Transfer(
-                payout_id=payout_id,
-                from_channel_id=transfer.from_channel_id,
-                to_channel_id=transfer.to_channel_id,
-                amount=transfer.amount,
-                user_id=user_id,
-            )
-        )
-    for contribution in data.goal_contributions:
-        db.add(
-            models.GoalContribution(
-                payout_id=payout_id,
-                channel_id=contribution.channel_id,
-                goal_id=contribution.goal_id,
-                amount=contribution.amount,
-                user_id=user_id,
-            )
-        )
-    db.flush()
-    for goal_id in affected_goal_ids:
-        _recompute_goal_allocated(db, goal_id, user_id)
-    db.commit()
-
-    return None
-
-
-def preview_canvas(
-    db: Session, payout_id: int, data: schemas.CanvasSaveIn, user_id: int
-) -> schemas.CanvasPreviewOut:
-    """Channel balances and goal-contribution totals as if `data`'s transfers
-    and contributions were this board's saved state, writing nothing. Carry-in,
-    income and expenses are persisted data, unaffected by staged edits."""
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    _require_storable_edges(data)
-    for transfer in data.transfers:
-        _require_owned(db, models.Channel, transfer.from_channel_id, user_id, "From channel")
-        _require_owned(db, models.Channel, transfer.to_channel_id, user_id, "To channel")
-    for contribution in data.goal_contributions:
-        _require_owned(db, models.Channel, contribution.channel_id, user_id, "Channel")
-        _require_owned(db, models.Goal, contribution.goal_id, user_id, "Goal")
-
-    ledger = _board_ledger(db, user_id)
-    carry_in = ledger.carry_in.get(payout_id, {})
-    expenses = ledger.expenses.get(payout_id, [])
-    payout = next(p for p in ledger.payouts if p.id == payout_id)
-
-    channel_balances_out: dict[int, float] = {}
-    for channel in list_channels(db, user_id):
-        net = carry_in.get(channel.id, 0.0)
-        if payout.receiving_channel_id == channel.id:
-            net += float(payout.income_amount)
-        net += sum(t.amount for t in data.transfers if t.to_channel_id == channel.id)
-        net -= sum(t.amount for t in data.transfers if t.from_channel_id == channel.id)
-        net -= sum(float(e.amount) for e in expenses if e.channel_id == channel.id)
-        net -= sum(c.amount for c in data.goal_contributions if c.channel_id == channel.id)
-        channel_balances_out[channel.id] = net
-
-    goal_contributed: dict[int, float] = {}
-    for contribution in data.goal_contributions:
-        goal_contributed[contribution.goal_id] = (
-            goal_contributed.get(contribution.goal_id, 0.0) + contribution.amount
-        )
-
-    payout_template_count = len(list_payout_templates(db, user_id))
-    underfunded_goal_ids = [
-        goal.id
-        for goal in list_goals(db, user_id)
-        if goal_contributed.get(goal.id, 0.0) < goal_payout_amount(goal, payout_template_count)
-    ]
-    unfunded_channel_ids = [
-        channel_id for channel_id, net in channel_balances_out.items() if net < 0
-    ]
-
-    return schemas.CanvasPreviewOut(
-        channel_balances=channel_balances_out,
-        goal_contributed=goal_contributed,
-        unfunded_channel_ids=unfunded_channel_ids,
-        underfunded_goal_ids=underfunded_goal_ids,
-    )
-
-
 # --- Channel balances -----------------------------------------------------------
 
 
@@ -1707,14 +1370,13 @@ def cashflow_warnings(db: Session, payout_id: int, user_id: int) -> dict[str, li
     )
 
 
-def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int, int]:
+def overview_warnings(db: Session, user_id: int) -> list[dict]:
     """Cash flow warnings per board of one month: the current one, else the
     latest earlier month that has boards, else the earliest later one. Never
-    creates boards. Also returns how many boards that month has, and how many
-    payout templates, which is more when some have no board there yet."""
+    creates boards."""
     ledger = _board_ledger(db, user_id)
     if not ledger.payouts:
-        return [], 0, 0
+        return []
     today = today_for(db, user_id)
     months = sorted({(p.date.year, p.date.month) for p in ledger.payouts})
     earlier = [m for m in months if m <= (today.year, today.month)]
@@ -1732,14 +1394,27 @@ def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int, int]:
             _contributed_by_goal(_goal_contributions_for_payout(db, payout.id, user_id)),
         )
         if warnings["unfunded_channels"] or warnings["underfunded_goals"]:
-            entries.append({"payout_template": payout.payout_template, "warnings": warnings})
-    return entries, len(boards), payout_template_count
+            entries.append(
+                {
+                    "payout_template": payout.payout_template,
+                    "date": payout.date,
+                    "warnings": warnings,
+                }
+            )
+    return entries
 
 
-def phone_warnings(entries: list[dict], board_count: int, template_count: int) -> list[dict]:
-    """Overview's warnings for a phone (#276): for channels, then goals, one
-    block for what is wrong on every payout of the month and one for the rest,
-    with the days it happens on."""
+def phone_warnings(entries: list[dict], today: date) -> list[dict]:
+    """Overview's two short summaries on a phone: the accounts that go negative,
+    then the goals left underfunded, each named."""
+    if not entries:
+        return []
+    month = entries[0]["date"]
+    when = (
+        "this month"
+        if (month.year, month.month) == (today.year, today.month)
+        else f"in {calendar.month_name[month.month]}"
+    )
     blocks = []
     for kind, ids_key, red, noun, one, many in (
         (
@@ -1747,50 +1422,35 @@ def phone_warnings(entries: list[dict], board_count: int, template_count: int) -
             "unfunded_channel_ids",
             True,
             "accounts",
-            "goes negative",
-            "go negative",
+            f"goes negative {when}",
+            f"go negative {when}",
         ),
         (
             "underfunded_goals",
             "underfunded_goal_ids",
             False,
             "goals",
-            "isn't fully funded",
-            "aren't fully funded",
+            "isn't fully funded on every payout",
+            "aren't fully funded on every payout",
         ),
     ):
         # By id: two channels or goals can share a name.
-        found: dict[int, tuple[str, list[str]]] = {}
+        found: dict[int, str] = {}
         for entry in entries:
-            day = ordinal_label(entry["payout_template"].payout_day)
             warnings = entry["warnings"]
-            for item_id, name in zip(warnings[ids_key], warnings[kind], strict=True):
-                days = found.setdefault(item_id, (name, []))[1]
-                if day not in days:
-                    days.append(day)
-        # "Every" needs a board for each payout template, and with a single
-        # payout there is no "every", just its day.
-        always = [
-            item for item in found.values() if len(item[1]) == board_count == template_count > 1
-        ]
-        rest = [item for item in found.values() if item not in always]
-        for every, items in ((True, always), (False, rest)):
-            if not items:
-                continue
-            names = [name for name, _ in items]
-            first_days = items[0][1]
-            single = len(items) == 1
-            # Days they all share go in the heading, not after each name.
-            shared = not every and all(days == first_days for _, days in items)
-            subject = names[0] if single else f"{len(names)} {noun}"
-            title = f"{subject} {one if single else many}"
-            if every or shared:
-                when = "every payout" if every else f"the {' and '.join(first_days)}"
-                title += f" on {when}"
-                detail = "" if single else ", ".join(names)
-            else:
-                detail = ", ".join(f"{name} ({', '.join(days)})" for name, days in items)
-            blocks.append({"red": red, "title": title, "detail": detail})
+            found.update(zip(warnings[ids_key], warnings[kind], strict=True))
+        if not found:
+            continue
+        names = list(found.values())
+        single = len(names) == 1
+        subject = names[0] if single else f"{len(names)} {noun}"
+        blocks.append(
+            {
+                "red": red,
+                "title": f"{subject} {one if single else many}",
+                "detail": "" if single else ", ".join(names),
+            }
+        )
     return blocks
 
 
@@ -1829,11 +1489,36 @@ def delete_asset(db: Session, asset_id: int, user_id: int) -> None:
     _delete_owned(db, models.Asset, asset_id, user_id)
 
 
+def channel_holdings(db: Session, user_id: int) -> list[models.Channel]:
+    """The channels holding money of the user's own: all but credit cards,
+    which are debt."""
+    return [c for c in list_channels(db, user_id) if c.channel_type != "Credit Card"]
+
+
+def asset_totals(db: Session, user_id: int) -> dict[str, float]:
+    """What the user has: money in channels, plus the Assets page's other ones."""
+    in_channels = sum(float(c.current_amount) for c in channel_holdings(db, user_id))
+    other = sum(float(a.amount) for a in list_assets(db, user_id))
+    return {"total": in_channels + other, "in_channels": in_channels, "other": other}
+
+
+def set_channel_balance(db: Session, channel_id: int, amount: float, user_id: int) -> None:
+    channel = _owned(db, models.Channel, channel_id, user_id)
+    if channel is None:
+        raise OwnershipError("Channel not found.")
+    channel.current_amount = amount
+    db.commit()
+
+
 def assets_page_data(db: Session, user_id: int) -> dict:
     assets = list_assets(db, user_id)
     return {
         "assets": assets,
-        "total_assets": sum(float(a.amount) for a in assets),
+        "totals": asset_totals(db, user_id),
+        "holdings": channel_holdings(db, user_id),
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "assets", is_empty=not assets),
     }
@@ -1927,49 +1612,6 @@ def _goal_placements_for_payout(
     return list(db.scalars(stmt))
 
 
-def list_goal_placements(db: Session, payout_id: int, user_id: int) -> list[models.GoalPlacement]:
-    return _goal_placements_for_payout(db, payout_id, user_id)
-
-
-def place_goal(
-    db: Session, payout_id: int, goal_id: int, x: float, y: float, user_id: int
-) -> models.GoalPlacement:
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    _require_owned(db, models.Goal, goal_id, user_id, "Goal")
-    placement = db.scalar(
-        select(models.GoalPlacement).where(
-            models.GoalPlacement.payout_id == payout_id,
-            models.GoalPlacement.goal_id == goal_id,
-            models.GoalPlacement.user_id == user_id,
-        )
-    )
-    if placement is None:
-        placement = models.GoalPlacement(
-            payout_id=payout_id, goal_id=goal_id, x=x, y=y, user_id=user_id
-        )
-        db.add(placement)
-    else:
-        placement.x = x
-        placement.y = y
-    db.commit()
-    db.refresh(placement)
-    return placement
-
-
-def remove_goal_placement(db: Session, payout_id: int, goal_id: int, user_id: int) -> None:
-    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
-    placement = db.scalar(
-        select(models.GoalPlacement).where(
-            models.GoalPlacement.payout_id == payout_id,
-            models.GoalPlacement.goal_id == goal_id,
-            models.GoalPlacement.user_id == user_id,
-        )
-    )
-    if placement is not None:
-        db.delete(placement)
-        db.commit()
-
-
 def delete_goal(db: Session, goal_id: int, user_id: int) -> None:
     goal = _owned(db, models.Goal, goal_id, user_id)
     if goal is not None:
@@ -2009,6 +1651,9 @@ def goals_page_data(db: Session, user_id: int) -> dict:
         ],
         "saved_total": sum(float(g.allocated) for g in goals),
         "target_total": sum(float(g.target) for g in goals),
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "goals", is_empty=not goals),
     }
@@ -2074,6 +1719,9 @@ def credit_page_data(db: Session, user_id: int) -> dict:
         "used_total": used_total,
         "limit_total": limit_total,
         "used_pct": used_total / limit_total * 100 if limit_total else 0.0,
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "credit", is_empty=not lines),
     }
@@ -2103,6 +1751,22 @@ def next_payout_occurrence(
     return [template for template, on_date in occurrences if on_date == soonest], soonest
 
 
+def add_form_defaults(
+    channels: list[models.Channel], payout_templates: list[models.PayoutTemplate], today: date
+) -> dict[str, int | None]:
+    """What an add form starts with: the next payout to arrive and the account
+    it lands in, rather than whatever happens to sort first."""
+    occurrence = next_payout_occurrence(payout_templates, today)
+    upcoming = occurrence[0][0] if occurrence else None
+    channel_id = upcoming.receiving_channel_id if upcoming else None
+    if channel_id is None and channels:
+        channel_id = channels[0].id
+    return {
+        "default_payout_id": upcoming.id if upcoming else None,
+        "default_channel_id": channel_id,
+    }
+
+
 class UpcomingExpenseEntry(NamedTuple):
     """A normalized row for Overview's "Upcoming" widget -- see issue #213.
     Built from both a recurring Expense (due_day as-is) and a OneTimeExpense
@@ -2118,9 +1782,25 @@ class UpcomingExpenseEntry(NamedTuple):
 
 class ExpenseCategoryBreakdownEntry(NamedTuple):
     name: str
-    color: str
+    color: str | None
     total: float
     pct: int
+    path: str
+
+
+def _donut_arc(start: float, share: float) -> str:
+    """The SVG path for one slice of Overview's donut (centre 100, radius 80),
+    from `start` of the way round, clockwise from the top. A whole circle is
+    drawn as two halves, since an arc can't end where it began."""
+
+    def point(fraction: float) -> str:
+        angle = 2 * math.pi * fraction
+        return f"{100 + 80 * math.sin(angle):.2f} {100 - 80 * math.cos(angle):.2f}"
+
+    if share >= 0.9999:
+        return f"M{point(0)}A80 80 0 0 1 {point(0.5)}A80 80 0 0 1 {point(0)}"
+    large = int(share > 0.5)
+    return f"M{point(start)}A80 80 0 {large} 1 {point(start + share)}"
 
 
 def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | None:
@@ -2147,7 +1827,7 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
         return None
 
     categories = {c.id: c for c in list_expense_categories(db, user_id)}
-    rows: list[tuple[str, str, float]] = []
+    rows: list[tuple[str, str | None, float]] = []
     for category_id, total in totals.items():
         if category_id is None:
             continue
@@ -2159,37 +1839,71 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
     # than competing for a position among the real categories -- it's a
     # leftover bucket, not something the user chose to name/color.
     if totals.get(None, 0.0) > 0:
-        rows.append(("Uncategorized", "var(--color-line)", totals[None]))
+        rows.append(("Uncategorized", None, totals[None]))
 
-    entries = [
-        ExpenseCategoryBreakdownEntry(
-            name=name, color=color, total=total, pct=round(total / grand_total * 100)
-        )
-        for name, color, total in rows
-    ]
-
-    # The conic-gradient's own stops use the exact (unrounded) fractions --
-    # only the legend's displayed percentages are rounded for readability,
-    # so the pie itself never visibly drifts from the real proportions.
-    stops = []
+    entries = []
     cursor = 0.0
-    for _, color, total in rows:
-        start = cursor
-        cursor += total / grand_total * 100
-        stops.append(f"{color} {start:.4f}% {cursor:.4f}%")
+    for name, color, total in rows:
+        share = total / grand_total
+        entries.append(
+            ExpenseCategoryBreakdownEntry(
+                name, color, total, round(share * 100), _donut_arc(cursor, share)
+            )
+        )
+        cursor += share
 
-    return {
-        "entries": entries,
-        "total": grand_total,
-        "gradient": "conic-gradient(" + ", ".join(stops) + ")",
-    }
+    return {"entries": entries, "total": grand_total}
+
+
+def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
+    """Overview's warnings on a desktop: a row for each account that goes
+    negative and one for the underfunded goals, each tagged with the payout
+    days it happens on. `days` lines up across rows, None where not affected."""
+    columns = list(dict.fromkeys(e["payout_template"].payout_day for e in entries))
+    # By id: two channels or goals can share a name.
+    accounts: dict[int, tuple[str, set[int]]] = {}
+    goals: dict[int, str] = {}
+    goal_days: set[int] = set()
+    for entry in entries:
+        day = entry["payout_template"].payout_day
+        warnings = entry["warnings"]
+        for item_id, name in zip(
+            warnings["unfunded_channel_ids"], warnings["unfunded_channels"], strict=True
+        ):
+            accounts.setdefault(item_id, (name, set()))[1].add(day)
+        for item_id, name in zip(
+            warnings["underfunded_goal_ids"], warnings["underfunded_goals"], strict=True
+        ):
+            goals[item_id] = name
+            goal_days.add(day)
+
+    def tags(days: set[int]) -> list[str | None]:
+        return [ordinal_label(day) if day in days else None for day in columns]
+
+    rows = [
+        {"red": True, "subject": name, "verb": "goes negative", "detail": "", "days": tags(days)}
+        for name, days in accounts.values()
+    ]
+    if goals:
+        single = len(goals) == 1
+        names = list(goals.values())
+        rows.append(
+            {
+                "red": False,
+                "subject": names[0] if single else f"{len(names)} goals",
+                "verb": "isn't fully funded" if single else "aren't fully funded",
+                # "4 goals" already says what these are, so "Fund" is dropped.
+                "detail": "" if single else ", ".join(n.removesuffix(" Fund") for n in names),
+                "days": tags(goal_days),
+            }
+        )
+    return {"rows": rows, "payouts": len(columns)}
 
 
 def overview_page_data(db: Session, user_id: int) -> dict:
-    warnings, board_count, template_count = overview_warnings(db, user_id)
-    assets = list_assets(db, user_id)
+    warnings = overview_warnings(db, user_id)
     credit_lines = list_credit_lines(db, user_id)
-    total_assets = sum(float(a.amount) for a in assets)
+    total_assets = asset_totals(db, user_id)["total"]
     total_liabilities = sum(float(c.used) for c in credit_lines)
     today = today_for(db, user_id)
     payout_templates = list_payout_templates(db, user_id)
@@ -2232,8 +1946,8 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "next_payout_label": payout_label,
         "upcoming_expenses": upcoming_expenses,
         "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
-        "payout_template_warnings": warnings,
-        "phone_warnings": phone_warnings(warnings, board_count, template_count),
+        "warning_rows": overview_warning_rows(warnings),
+        "phone_warnings": phone_warnings(warnings, today),
         "expense_breakdown": expense_category_breakdown(db, user_id),
     }
 
@@ -2322,6 +2036,7 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
                     saved_by_user=channel_placement.saved_by_user,
                     expense_x=channel_placement.expense_x,
                     expense_y=channel_placement.expense_y,
+                    sort_order=channel_placement.sort_order,
                 )
             )
         for goal_placement in goal_placements:
@@ -2417,6 +2132,25 @@ def _group_bills(
     return ordered, groups
 
 
+def _upcoming_first(
+    expenses: list[models.Expense],
+    payout_templates: list[models.PayoutTemplate],
+    today: date,
+) -> dict[int, int]:
+    """Each bill's place in the phone list: its payout groups starting from the
+    next one to arrive and wrapping round, bills with no payout last."""
+    occurrence = next_payout_occurrence(payout_templates, today)
+    start = min(t.payout_day for t in occurrence[0]) if occurrence else 0
+    ordered = sorted(
+        expenses,
+        key=lambda e: (
+            e.payout_template is None,
+            e.payout_template is not None and e.payout_template.payout_day < start,
+        ),
+    )
+    return {expense.id: place for place, expense in enumerate(ordered, start=1)}
+
+
 def expenses_page_data(
     db: Session,
     user_id: int,
@@ -2456,6 +2190,8 @@ def expenses_page_data(
     one_time_months = dict.fromkeys((e.date.year, e.date.month) for e in one_time_expenses)
     expenses, bill_groups = _group_bills(list_expenses(db, user_id))
     return {
+        **add_form_defaults(channels, payout_templates, today),
+        "bill_order": _upcoming_first(expenses, payout_templates, today),
         "channels": channels,
         "expense_categories": expense_categories,
         "channel_types": CHANNEL_TYPES,
@@ -2478,73 +2214,645 @@ def expenses_page_data(
     }
 
 
-def _order_transfers(
-    channels: list[models.Channel], transfers: list[models.Transfer]
-) -> list[models.Transfer]:
-    """Order transfers by which should be done first: a transfer out of a
-    channel can't happen (in a real sense) until any transfer funding that
-    channel has already landed, so sort by each transfer's from_channel's
-    topological depth in the transfer graph (Kahn's algorithm), tie-broken
-    by id for stability."""
-    graph: dict[int, set[int]] = {c.id: set() for c in channels}
-    indegree: dict[int, int] = dict.fromkeys(graph, 0)
-    for t in transfers:
-        if t.to_channel_id not in graph[t.from_channel_id]:
-            graph[t.from_channel_id].add(t.to_channel_id)
-            indegree[t.to_channel_id] += 1
-
-    depth: dict[int, int] = {}
-    ready = sorted(cid for cid, d in indegree.items() if d == 0)
-    while ready:
-        cid = ready.pop(0)
-        depth[cid] = len(depth)
-        for nxt in sorted(graph[cid]):
-            indegree[nxt] -= 1
-            if indegree[nxt] == 0:
-                ready.append(nxt)
-        ready.sort()
-    for cid in graph:
-        if cid not in depth:
-            depth[cid] = len(depth)
-
-    return sorted(transfers, key=lambda t: (depth[t.from_channel_id], t.id))
-
-
-def _format_amount(amount: float, symbol: str) -> str:
+def _money(amount: float, symbol: str) -> str:
     sign = "-" if amount < 0 else ""
     return f"{sign}{symbol}{abs(amount):,.2f}"
 
 
-def _transfer_note(
-    to_channel_id: int,
+def _short_date(value: date) -> str:
+    return f"{calendar.month_abbr[value.month]} {value.day}"
+
+
+def _long_date(value: date) -> str:
+    return f"{calendar.day_abbr[value.weekday()]}, {_short_date(value)}"
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def _focus_payout(
+    payouts: list[models.Payout], unsent: set[int], today: date
+) -> models.Payout | None:
+    """The payout being worked on: the latest one that has arrived while it
+    still has transfers to send (or arrives today), else the next one."""
+    arrived = [p for p in payouts if p.date <= today]
+    if arrived and (arrived[-1].date == today or arrived[-1].id in unsent):
+        return arrived[-1]
+    coming = [p for p in payouts if p.date > today]
+    if coming:
+        return coming[0]
+    return arrived[-1] if arrived else None
+
+
+def _unsent_counts(db: Session, user_id: int) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    transfers = select(models.Transfer.payout_id).where(
+        models.Transfer.user_id == user_id, models.Transfer.sent.is_(False)
+    )
+    contributions = select(models.GoalContribution.payout_id).where(
+        models.GoalContribution.user_id == user_id, models.GoalContribution.sent.is_(False)
+    )
+    for stmt in (transfers, contributions):
+        for payout_id in db.scalars(stmt):
+            counts[payout_id] = counts.get(payout_id, 0) + 1
+    return counts
+
+
+def pending_transfer_count(db: Session, user_id: int) -> int:
+    """The menu's count: transfers not yet sent on the upcoming payout. Never
+    creates boards."""
+    counts = _unsent_counts(db, user_id)
+    focus = _focus_payout(list_payouts(db, user_id), set(counts), today_for(db, user_id))
+    return counts.get(focus.id, 0) if focus is not None else 0
+
+
+def _paid_expense_ids(db: Session, user_id: int, year: int, month: int) -> set[int]:
+    stmt = select(models.ExpensePayment.expense_id).where(
+        models.ExpensePayment.year == year,
+        models.ExpensePayment.month == month,
+        models.ExpensePayment.expense_id.in_(
+            select(models.Expense.id).where(models.Expense.user_id == user_id)
+        ),
+    )
+    return set(db.scalars(stmt))
+
+
+def _next_date_after(
+    payouts: list[models.Payout], templates: list[models.PayoutTemplate], after: date
+) -> date | None:
+    """The first payout date after `after`, whether or not its board exists."""
+    later = [p.date for p in payouts if p.date > after]
+    occurrence = next_payout_occurrence(templates, after + timedelta(days=1))
+    if occurrence is not None:
+        later.append(occurrence[1])
+    return min(later, default=None)
+
+
+def _feeds_bills(
+    channel_id: int, bill_channels: set[int], edges: dict[int, set[int]], seen: set[int]
+) -> bool:
+    """Whether a bill is paid from this channel, or from one it sends on to."""
+    if channel_id in bill_channels:
+        return True
+    seen.add(channel_id)
+    return any(
+        _feeds_bills(nxt, bill_channels, edges, seen)
+        for nxt in edges.get(channel_id, ())
+        if nxt not in seen
+    )
+
+
+def _send_depth(channel_id: int, incoming: dict[int, set[int]], seen: frozenset[int]) -> int:
+    """How many transfers deep a channel sits, so money arrives before it is
+    sent on. A loop counts as its own start."""
+    if channel_id in seen:
+        return 0
+    before = incoming.get(channel_id, set())
+    return max(
+        (1 + _send_depth(source, incoming, seen | {channel_id}) for source in before), default=0
+    )
+
+
+def _board_moves(
+    db: Session, user_id: int, payout: models.Payout, template_count: int
+) -> list[dict[str, Any]]:
+    """A board's transfers and goal funding as one list."""
+    moves: list[dict[str, Any]] = [
+        {
+            "key": f"move-t-{t.id}",
+            "url": f"/transfers/{t.id}",
+            "from_id": t.from_channel_id,
+            "to_id": t.to_channel_id,
+            "goal": None,
+            "amount": float(t.amount),
+            "sent": t.sent,
+            "top_up": t.top_up,
+        }
+        for t in _transfers_for_payout(db, payout.id, user_id)
+    ]
+    moves += [
+        {
+            "key": f"move-g-{c.id}",
+            "url": f"/goal-contributions/{c.id}",
+            "from_id": c.channel_id,
+            "to_id": None,
+            "goal": c.goal,
+            "per_payout": goal_payout_amount(c.goal, template_count),
+            "amount": float(c.amount),
+            "sent": c.sent,
+            "top_up": False,
+        }
+        for c in sorted(_goal_contributions_for_payout(db, payout.id, user_id), key=lambda c: c.id)
+    ]
+    return moves
+
+
+def _board_bills(
     expenses: list[models.Expense | models.OneTimeExpense],
-    goals: list[models.Goal],
-    payout_template_count: int,
+    paid_ids: set[int],
+    checkable: bool,
+    past_month: bool,
+    overdue: bool,
+    due_chip: tuple[str, str],
+) -> list[dict[str, Any]]:
+    bills = []
+    for expense in expenses:
+        recurring = isinstance(expense, models.Expense)
+        paid = recurring and expense.id in paid_ids
+        if not recurring:
+            chip = (f"Spent {_short_date(expense.date)}", "gray")
+        elif paid:
+            chip = ("Paid", "gray")
+        elif past_month:
+            # No record isn't the same as unpaid (see CLAUDE.md, Calendar).
+            chip = ("No record", "gray")
+        elif overdue:
+            chip = ("Overdue", "red")
+        else:
+            chip = due_chip
+        bills.append(
+            {
+                "name": expense.name,
+                "channel": expense.channel,
+                "amount": float(expense.amount),
+                "expense_id": expense.id if recurring else None,
+                "paid": paid,
+                "checkable": recurring and checkable,
+                "chip": chip,
+            }
+        )
+    return bills
+
+
+def _why(
+    move: dict[str, Any],
+    channels: dict[int, models.Channel],
+    bills_by_channel: dict[int, list[dict[str, Any]]],
+    onward: dict[int, list[str]],
     symbol: str,
-) -> str:
-    parts = [
-        f"{e.name} ({_format_amount(float(e.amount), symbol)})"
-        for e in expenses
-        if e.channel_id == to_channel_id
+) -> tuple[str, bool]:
+    """Why a transfer is needed, and whether to call it out."""
+    amount = _money(move["amount"], symbol)
+    if move["goal"] is not None:
+        per_payout = move["per_payout"]
+        text = f"Set aside · {amount} of {_money(per_payout, symbol)} for this payout"
+        return text, move["amount"] < per_payout
+    to = channels[move["to_id"]]
+    if move["top_up"]:
+        return f"Top-up so {to.name} does not end short", False
+    own = bills_by_channel.get(to.id, [])
+    if own:
+        total = _money(sum(b["amount"] for b in own), symbol)
+        if len(own) > 2:
+            return f"Covers {len(own)} bills ({total})", False
+        return f"Covers {' and '.join(b['name'] for b in own)} ({total})", False
+    if onward.get(to.id):
+        return f"Then moves on to {', '.join(onward[to.id])}", False
+    return ("Pays down the card" if to.channel_type == "Credit Card" else "Savings"), False
+
+
+def _steps(
+    moves: list[dict[str, Any]], channels: dict[int, models.Channel]
+) -> list[dict[str, Any]]:
+    """Moves grouped by the account that sends them, in the order to do them."""
+    incoming: dict[int, set[int]] = {}
+    for move in moves:
+        if move["to_id"] is not None:
+            incoming.setdefault(move["to_id"], set()).add(move["from_id"])
+    rows = {
+        source: sorted(
+            (m for m in moves if m["from_id"] == source),
+            key=lambda m: (m["goal"] is not None, not m["urgent"]),
+        )
+        for source in dict.fromkeys(m["from_id"] for m in moves)
+    }
+    depth = {source: _send_depth(source, incoming, frozenset()) for source in rows}
+    # Accounts at the same depth follow the rows that fund them, so step 2 is
+    # the first account step 1 sends to.
+    funded: dict[int, int] = {}
+    sources: list[int] = []
+    for level in sorted(set(depth.values())):
+        here = sorted(
+            (i for i in rows if depth[i] == level),
+            key=lambda i: (funded.get(i, len(funded)), channels[i].name),
+        )
+        for source in here:
+            sources.append(source)
+            for move in rows[source]:
+                if move["to_id"] is not None:
+                    funded.setdefault(move["to_id"], len(funded))
+    number = {source: n for n, source in enumerate(sources, 1)}
+    steps = []
+    for source in sources:
+        mine = rows[source]
+        sent = sum(m["sent"] for m in mine)
+        waits = sorted(
+            {number[m["from_id"]] for m in moves if m["to_id"] == source and not m["sent"]}
+        )
+        all_sent = sent == len(mine)
+        steps.append(
+            {
+                "number": number[source],
+                "channel": channels[source],
+                "moves": mine,
+                "count": len(mine),
+                "total": sum(m["amount"] for m in mine),
+                "sent": sent,
+                "all_sent": all_sent,
+                "waits": [] if all_sent else [n for n in waits if n != number[source]],
+            }
+        )
+    return steps
+
+
+class _MapNode(NamedTuple):
+    channel_id: int
+    column: int
+    row: int
+
+
+def _map_layout(
+    start: int | None,
+    ids: list[int],
+    pairs: dict[tuple[int, int], float],
+    needs_money: set[int],
+    order: dict[int, int],
+) -> tuple[list[_MapNode], dict[int, int]]:
+    """A left-to-right tree from the receiving account: each account hangs off
+    the one that sends it the most. Returns the nodes (with their grid column
+    and row) and each node's parent. Siblings keep the user's own order, else
+    the ones a bill depends on come first."""
+    parent: dict[int, int] = {}
+
+    def above(ancestor: int, node: int | None) -> bool:
+        while node is not None:
+            if node == ancestor:
+                return True
+            node = parent.get(node)
+        return False
+
+    for (source, target), _ in sorted(pairs.items(), key=lambda item: -item[1]):
+        if target != start and target not in parent and not above(target, source):
+            parent[target] = source
+
+    def children(node: int) -> list[int]:
+        found = [i for i in ids if parent.get(i) == node]
+        found.sort(key=lambda i: (i not in needs_money, -pairs.get((node, i), 0.0)))
+        found.sort(key=lambda i: order.get(i, len(ids)))
+        return found
+
+    nodes: list[_MapNode] = []
+
+    def walk(node: int, column: int, row: int) -> int:
+        nodes.append(_MapNode(node, column, row))
+        last = row
+        for position, child in enumerate(children(node)):
+            last = walk(child, column + 1, row if position == 0 else last + 1)
+        return last
+
+    next_row = 0
+    for root in sorted((i for i in ids if i not in parent), key=lambda i: i != start):
+        next_row = walk(root, 0, next_row) + 1
+    return nodes, parent
+
+
+def _board_map(
+    payout: models.Payout,
+    moves: list[dict[str, Any]],
+    bills: list[dict[str, Any]],
+    steps: list[dict[str, Any]],
+    channels: dict[int, models.Channel],
+    balances: dict[int, float],
+    needs_money: set[int],
+    order: dict[int, int],
+) -> dict[str, Any]:
+    start = payout.receiving_channel_id
+    pairs: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for move in moves:
+        if move["to_id"] is not None:
+            pairs.setdefault((move["from_id"], move["to_id"]), []).append(move)
+    ids = list(
+        dict.fromkeys(
+            [
+                *([start] if start is not None else []),
+                *(i for pair in pairs for i in pair),
+                *(m["from_id"] for m in moves),
+                *(b["channel"].id for b in bills),
+            ]
+        )
+    )
+    totals = {pair: sum(m["amount"] for m in found) for pair, found in pairs.items()}
+    placed, parent = _map_layout(start, ids, totals, needs_money, order)
+    step_of = {step["channel"].id: step["number"] for step in steps}
+    siblings: dict[int, list[int]] = {}
+    for node in placed:
+        if node.channel_id in parent:
+            siblings.setdefault(parent[node.channel_id], []).append(node.channel_id)
+
+    def edge(pair: tuple[int, int]) -> dict[str, Any]:
+        found = pairs[pair]
+        sent = all(m["sent"] for m in found)
+        return {
+            "key": f"{pair[0]}-{pair[1]}",
+            "source": channels[pair[0]],
+            "target": channels[pair[1]],
+            "amount": totals[pair],
+            "sent": sent,
+            "urgent": not sent and any(m["urgent"] for m in found),
+            "moves": found,
+        }
+
+    nodes = []
+    for node in placed:
+        cid = node.channel_id
+        above = parent.get(cid)
+        leaves_root = above is None and cid not in parent.values()
+        nodes.append(
+            {
+                "channel": channels[cid],
+                "column": node.column,
+                "row": node.row,
+                "parent": above,
+                "siblings": len(siblings.get(above, [])) if above is not None else 0,
+                "net": balances.get(cid, 0.0),
+                "step": step_of.get(cid),
+                "payday": float(payout.income_amount) if cid == start else 0.0,
+                "also_from": [edge(p) for p in pairs if p[1] == cid and p[0] != above],
+                "sends_to": [edge(p) for p in pairs if leaves_root and p[0] == cid],
+                "bills": [b for b in bills if b["channel"].id == cid],
+                "goals": [m for m in moves if m["from_id"] == cid and m["goal"] is not None],
+            }
+        )
+    return {
+        "nodes": nodes,
+        "edges": [edge(pair) for pair in pairs],
+        "tree": [edge((above, child)) for child, above in parent.items()],
+        "goals": [m for m in moves if m["goal"] is not None],
+        "columns": 1 + max((n.column for n in placed), default=0),
+        "idle": [
+            {"channel": c, "net": balances.get(c.id, 0.0)}
+            for c in channels.values()
+            if c.id not in ids
+        ],
+        "reordered": bool(order),
+    }
+
+
+def _board_view(
+    db: Session,
+    user_id: int,
+    payout: models.Payout,
+    ledger: BoardLedger,
+    channels: list[models.Channel],
+    templates: list[models.PayoutTemplate],
+    today: date,
+    symbol: str,
+) -> dict[str, Any]:
+    """Everything one payout's tab of the Cash Flow page renders."""
+    by_id = {c.id: c for c in channels}
+    month = (payout.date.year, payout.date.month)
+    current_month = (today.year, today.month)
+    following = _next_date_after(ledger.payouts, templates, payout.date)
+    arrived = payout.date <= today
+    past = following is not None and following <= today
+    late = payout.date < today
+
+    expenses = ledger.expenses.get(payout.id, [])
+    paid_ids = _paid_expense_ids(db, user_id, *month)
+    if month == current_month:
+        paid_ids |= {
+            e.id for e in expenses if isinstance(e, models.Expense) and expense_is_paid(e, today)
+        }
+    by_date = f"By {_short_date(payout.date)}"
+    if payout.date == today:
+        by_date = "Due today"
+    due_chip = (f"Late · due {_short_date(payout.date)}", "red") if late else (by_date, "gold")
+    bills = _board_bills(
+        expenses,
+        paid_ids,
+        checkable=month <= current_month,
+        past_month=month < current_month,
+        overdue=past,
+        due_chip=due_chip,
+    )
+
+    moves = _board_moves(db, user_id, payout, len(templates))
+    edges: dict[int, set[int]] = {}
+    for move in moves:
+        if move["to_id"] is not None:
+            edges.setdefault(move["from_id"], set()).add(move["to_id"])
+    bill_channels = {b["channel"].id for b in bills}
+    needs_money = {i for i in by_id if _feeds_bills(i, bill_channels, edges, set())}
+    bills_by_channel: dict[int, list[dict[str, Any]]] = {}
+    for bill in bills:
+        bills_by_channel.setdefault(bill["channel"].id, []).append(bill)
+
+    before = f"Before {_short_date(following)}" if following is not None else "No deadline"
+    # Where each account's money goes next, goals included, in row order.
+    onward: dict[int, list[str]] = {}
+    for move in moves:
+        name = move["goal"].name if move["goal"] is not None else by_id[move["to_id"]].name
+        names = onward.setdefault(move["from_id"], [])
+        if name not in names:
+            names.append(name)
+    for move in moves:
+        move["source"] = by_id[move["from_id"]]
+        move["target"] = by_id[move["to_id"]] if move["to_id"] is not None else None
+        move["name"] = move["goal"].name if move["goal"] is not None else move["target"].name
+        move["urgent"] = move["to_id"] in needs_money
+        move["why"], move["why_warn"] = _why(move, by_id, bills_by_channel, onward, symbol)
+        if move["sent"]:
+            move["chip"] = ("Sent", "gray")
+        elif move["urgent"]:
+            move["chip"] = due_chip
+        else:
+            move["chip"] = (before, "gray")
+
+    balances = ledger.balances.get(payout.id, [])
+    balance_by_id = {c.id: net for c, net in balances}
+    steps = _steps(moves, by_id)
+    total = len(moves)
+    sent = sum(m["sent"] for m in moves)
+    unpaid = [b for b in bills if b["expense_id"] is not None and not b["paid"]]
+    late_moves = sum(1 for m in moves if not m["sent"] and m["urgent"]) if late else 0
+
+    income = _money(float(payout.income_amount), symbol)
+    receiving = payout.receiving_channel.name if payout.receiving_channel else "your account"
+    days = (payout.date - today).days
+    urgent_line = ""
+    tone = ""
+    if past:
+        eyebrow = "Past payout"
+        line = (
+            "All transfers were sent."
+            if sent == total
+            else f"{_plural(total - sent, 'transfer')} never marked sent."
+        )
+    elif payout.date == today:
+        eyebrow, line, tone = (
+            "Today is payday",
+            f"{income} is in {receiving}. Work down the steps.",
+            "payday",
+        )
+    elif arrived:
+        eyebrow = f"Payday was {_plural(-days, 'day')} ago"
+        line = "Finish the transfers that bills depend on first."
+        if not late_moves:
+            line = "Pay the bills below." if unpaid else "Finish the transfers that are left."
+        late_parts = [
+            _plural(count, word)
+            for count, word in ((late_moves, "transfer"), (len(unpaid), "bill"))
+            if count
+        ]
+        if late_parts:
+            urgent_line = f"{' and '.join(late_parts)} past due"
+            tone = "late"
+        elif not total:
+            line = "Nothing is left to do on this payout."
+    else:
+        eyebrow = "Coming payout"
+        next_board = next((p for p in ledger.payouts if p.date > today), None)
+        if next_board is not None and next_board.date == payout.date:
+            eyebrow = f"Next payout · {'tomorrow' if days == 1 else f'in {days} days'}"
+        line = f"{income} lands in {receiving}. Send your transfers that day."
+    if total and sent == total and not past:
+        left = f" {_plural(len(unpaid), 'bill')} left to pay." if unpaid else " Bills are paid too."
+        line = "All transfers are sent." + left
+
+    progress = f"{sent} of {_plural(total, 'transfer')} sent" if total else "No transfers yet"
+    if unpaid and month >= current_month:
+        progress += f" · {_plural(len(unpaid), 'bill')} {'overdue' if past else 'to pay'}"
+    elif bills and not unpaid:
+        progress += " · bills paid"
+
+    if total and sent == total:
+        state = "✓ All sent"
+    elif total and days in (0, 1):
+        state = f"{'Tomorrow' if days else 'Today'} · {total - sent} to send"
+    elif total:
+        state = f"{sent} of {total} sent"
+    else:
+        state = "No transfers"
+
+    source = payout.receiving_channel
+    short = (
+        []
+        if past or source is None
+        else [(c, -net) for c, net in balances if round(net, 2) < 0 and c.id != source.id]
+    )
+    # The receiving account can't top itself up, so it gets its own warning.
+    source_short = 0.0
+    if not past and source is not None:
+        source_short = max(0.0, -round(sum(net for c, net in balances if c.id == source.id), 2))
+    top_ups = sum(1 for m in moves if m["top_up"] and not m["sent"])
+    order = {
+        p.channel_id: p.sort_order
+        for p in _channel_placements_for_payout(db, payout.id, user_id)
+        if p.sort_order is not None
+    }
+    return {
+        "payout_id": payout.id,
+        "title": ordinal_label(payout.payout_template.payout_day),
+        "date": payout.date,
+        "date_label": _long_date(payout.date),
+        "receiving_channel": source,
+        "state": state,
+        "all_sent": bool(total) and sent == total,
+        "eyebrow": eyebrow,
+        "line": line,
+        "urgent_line": urgent_line,
+        "tone": tone,
+        "pct": round(sent / total * 100) if total else 0,
+        "progress": progress,
+        "moves": moves,
+        "steps": steps,
+        "bills": bills,
+        "bills_total": sum(b["amount"] for b in bills),
+        "bills_left": f"{len(unpaid)} {'overdue' if past else 'to pay'}" if unpaid else "All paid",
+        "short": short,
+        "short_total": sum(amount for _, amount in short),
+        "source_short": source_short,
+        "top_ups": top_ups if not short else 0,
+        "balance_rows": _balance_rows(payout, ledger, expenses, moves),
+        "map": _board_map(payout, moves, bills, steps, by_id, balance_by_id, needs_money, order),
+    }
+
+
+def _balance_rows(
+    payout: models.Payout,
+    ledger: BoardLedger,
+    expenses: list[models.Expense | models.OneTimeExpense],
+    moves: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """ "After this payout": every channel this board moves or carries money
+    in, lowest ending balance first."""
+    carry_in = ledger.carry_in.get(payout.id, {})
+    touched = {m["from_id"] for m in moves} | {m["to_id"] for m in moves}
+    touched |= {e.channel_id for e in expenses}
+    if payout.receiving_channel_id is not None and payout.income_amount:
+        touched.add(payout.receiving_channel_id)
+    rows = [
+        {"channel": channel, "net": net}
+        for channel, net in ledger.balances.get(payout.id, [])
+        if channel.id in touched or carry_in.get(channel.id)
     ]
-    parts += [
-        f"{g.name} goal ({_format_amount(goal_payout_amount(g, payout_template_count), symbol)})"
-        for g in goals
-        if g.channel_id == to_channel_id
-    ]
-    if not parts:
-        return "No expenses or goals tagged to this channel for this payout yet."
-    return "Covers: " + ", ".join(parts)
+    return sorted(rows, key=lambda row: row["net"])
+
+
+def _coming_up(
+    views: dict[int, dict[str, Any]],
+    ledger: BoardLedger,
+    templates: list[models.PayoutTemplate],
+    expenses: list[models.Expense],
+    start: date,
+    symbol: str,
+) -> list[dict[str, Any]]:
+    """The next three payout dates from `start`, without creating boards."""
+    rows: list[dict[str, Any]] = []
+    day: date | None = start
+    while day is not None and len(rows) < 3:
+        boards = [p for p in ledger.payouts if p.date == day]
+        if boards:
+            arriving = [(float(p.income_amount), p.receiving_channel) for p in boards]
+        else:
+            occurrence = next_payout_occurrence(templates, day)
+            if occurrence is None:
+                break
+            arriving = [(float(t.income_amount), t.receiving_channel) for t in occurrence[0]]
+        for index, (amount, channel) in enumerate(arriving):
+            view = views.get(boards[index].id) if boards else None
+            if boards and view is None:
+                bill_count = len(ledger.expenses.get(boards[index].id, []))
+                moves = 0
+            elif view is not None:
+                bill_count, moves = len(view["bills"]), len(view["moves"])
+            else:
+                ids = {t.id for t in next_payout_occurrence(templates, day)[0]}  # type: ignore[index]
+                bill_count = sum(1 for e in expenses if e.payout_template_id in ids)
+                moves = 0
+            note = f"{_plural(bill_count, 'bill')} due"
+            if moves:
+                note = f"{_plural(moves, 'transfer')} · {note}"
+            rows.append(
+                {
+                    "date_label": _long_date(day),
+                    "what": _money(amount, symbol) + (f" to {channel.name}" if channel else ""),
+                    "note": note,
+                }
+            )
+        day = _next_date_after(ledger.payouts, templates, day)
+    return rows[:3]
 
 
 def cashflow_page_data(
     db: Session, user_id: int, year: int | None = None, month: int | None = None
 ) -> dict:
-    """One board per payout of the viewed month (default: the current one),
-    creating any that don't exist yet. A month before the first board stays
-    empty: a board there would add its income to every later balance."""
+    """One tab per payout of the viewed month (default: the current one),
+    creating any boards that don't exist yet. A month before the first board
+    stays empty: a board there would add its income to every later balance."""
     user = get_user(db, user_id)
-    currency_symbol = currency_symbol_for(user)
+    symbol = currency_symbol_for(user)
     today = today_for(db, user_id)
     year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
@@ -2555,14 +2863,7 @@ def cashflow_page_data(
         db.commit()
 
     channels = list_channels(db, user_id)
-    goals = list_goals(db, user_id)
-    payout_template_count = len(list_payout_templates(db, user_id))
-    goal_entries: list[dict[str, Any]] = [
-        {"goal": g, "per_payout": goal_payout_amount(g, payout_template_count)} for g in goals
-    ]
-    # #209: a Goal with a channel_id is auto-attached under that channel, like
-    # an expense; only goals without one use the toolbox and GoalPlacement.
-    toolbox_goal_entries = [e for e in goal_entries if e["goal"].channel_id is None]
+    templates = list_payout_templates(db, user_id)
     ledger = _board_ledger(db, user_id)
 
     prev_year, prev_month = _shift_month(target_year, target_month, -1)
@@ -2578,26 +2879,25 @@ def cashflow_page_data(
     }
 
     payout_data = [
-        _board_view(
-            db,
-            user_id,
-            payout,
-            ledger,
-            channels,
-            goals,
-            goal_entries,
-            toolbox_goal_entries,
-            currency_symbol,
-        )
+        _board_view(db, user_id, payout, ledger, channels, templates, today, symbol)
         for payout in ledger.payouts
         if (payout.date.year, payout.date.month) == (target_year, target_month)
     ]
-    _split_short_channels(payout_data)
+    focus = _focus_payout(ledger.payouts, set(_unsent_counts(db, user_id)), today)
+    selected = None
+    if payout_data:
+        ids = [d["payout_id"] for d in payout_data]
+        selected = focus.id if focus is not None and focus.id in ids else ids[0]
+    active = [e for e in list_expenses(db, user_id) if e.active]
+    views = {d["payout_id"]: d for d in payout_data}
+    start = focus.date if focus is not None else today
     return {
         "channels": channels,
-        "goals": goal_entries,
+        "goals": list_goals(db, user_id),
         "payout_data": payout_data,
-        "has_payout_templates": payout_template_count > 0,
+        "selected_payout": selected,
+        "coming_up": _coming_up(views, ledger, templates, active, start, symbol),
+        "has_payout_templates": bool(templates),
         "nav": nav,
         # Page-level: "empty" means no transfers anywhere yet.
         "show_nudge": needs_nudge(
@@ -2607,256 +2907,118 @@ def cashflow_page_data(
     }
 
 
-def _free_position(
-    wanted: tuple[float, float], taken: list[tuple[float, float]]
-) -> tuple[float, float]:
-    """`wanted`, moved down a row at a time until it covers no other node."""
-    x, y = wanted
-    while any(
-        abs(x - other_x) < _LAYOUT_COLUMN_WIDTH / 2 and abs(y - other_y) < _LAYOUT_ROW_HEIGHT / 2
-        for other_x, other_y in taken
-    ):
-        y += _LAYOUT_ROW_HEIGHT
-    return x, y
-
-
-def _position_every_node(
-    position_by_channel: dict[int, tuple[float, float]],
-    position_by_goal: dict[int, tuple[float, float]],
-    goals: list[models.Goal],
-    transfers: list[models.Transfer],
-    goal_contributions: list[models.GoalContribution],
-) -> None:
-    """Adds a position, in place, for every node a transfer or goal funding
-    needs and the board has no placement for. Saving the canvas rebuilds the
-    board from the edges it drew, so one it couldn't draw would be deleted:
-    this must hold however the row got there (the phone layout, a goal moved
-    to another channel, older data). Nothing is stored until a save."""
-    endpoints = {i for t in transfers for i in (t.from_channel_id, t.to_channel_id)}
-    endpoints |= {c.channel_id for c in goal_contributions}
-    on_board = set(position_by_channel) | endpoints
-    channel_of_goal = {g.id: g.channel_id for g in goals}
-    # A goal is drawn under its own channel when that is on the board, and
-    # needs a node of its own otherwise.
-    own_node = {
-        c.goal_id for c in goal_contributions if channel_of_goal.get(c.goal_id) not in on_board
-    }
-
-    channel_positions, goal_positions = _layered_canvas_positions(
-        sorted(on_board),
-        sorted(set(position_by_goal) | own_node),
-        transfers,
-        goal_contributions,
-    )
-    taken = [*position_by_channel.values(), *position_by_goal.values()]
-    for channel_id in sorted(on_board - set(position_by_channel)):
-        position_by_channel[channel_id] = _free_position(channel_positions[channel_id], taken)
-        taken.append(position_by_channel[channel_id])
-    for goal_id in sorted(own_node - set(position_by_goal)):
-        position_by_goal[goal_id] = _free_position(goal_positions[goal_id], taken)
-        taken.append(position_by_goal[goal_id])
-
-
-def _board_view(
+def set_move_sent(
     db: Session,
+    model: type[models.Transfer] | type[models.GoalContribution],
+    row_id: int,
     user_id: int,
-    payout: models.Payout,
-    ledger: BoardLedger,
-    channels: list[models.Channel],
-    goals: list[models.Goal],
-    goal_entries: list[dict[str, Any]],
-    toolbox_goal_entries: list[dict[str, Any]],
-    currency_symbol: str,
-) -> dict[str, Any]:
-    """Everything one board's section of the Cash Flow page renders."""
-    payout_template_count = len(list_payout_templates(db, user_id))
-    expenses = ledger.expenses.get(payout.id, [])
-    transfers = _order_transfers(channels, _transfers_for_payout(db, payout.id, user_id))
-    goal_contributions = _goal_contributions_for_payout(db, payout.id, user_id)
-    balances = ledger.balances.get(payout.id, [])
-    contributed_by_goal = _contributed_by_goal(goal_contributions)
+    sent: bool,
+) -> int:
+    """Ticks a transfer or goal funding off. Returns its board."""
+    row = _owned(db, model, row_id, user_id)
+    if row is None:
+        raise OwnershipError("Transfer not found.")
+    row.sent = sent
+    db.commit()
+    payout_id: int = row.payout_id
+    return payout_id
 
-    channel_placements = _channel_placements_for_payout(db, payout.id, user_id)
-    goal_placements = _goal_placements_for_payout(db, payout.id, user_id)
-    position_by_channel = {p.channel_id: (p.x, p.y) for p in channel_placements}
-    position_by_goal = {p.goal_id: (p.x, p.y) for p in goal_placements}
-    _position_every_node(
-        position_by_channel, position_by_goal, goals, transfers, goal_contributions
+
+def set_step_sent(db: Session, payout_id: int, channel_id: int, user_id: int) -> None:
+    """ "Mark all sent": everything one account sends on one board."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    _require_owned(db, models.Channel, channel_id, user_id, "Channel")
+    for transfer in _transfers_for_payout(db, payout_id, user_id):
+        if transfer.from_channel_id == channel_id:
+            transfer.sent = True
+    for contribution in _goal_contributions_for_payout(db, payout_id, user_id):
+        if contribution.channel_id == channel_id:
+            contribution.sent = True
+    db.commit()
+
+
+def add_top_ups(db: Session, payout_id: int, user_id: int) -> None:
+    """Sends each account that would end short what it needs from the board's
+    receiving account."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    source = _owned(db, models.Payout, payout_id, user_id).receiving_channel_id
+    if source is None:
+        return
+    for channel, net in channel_balances(db, payout_id, user_id):
+        if channel.id != source and round(net, 2) < 0:
+            amount = min(round(-net, 2), schemas.MAX_MONEY)
+            db.add(
+                models.Transfer(
+                    payout_id=payout_id,
+                    from_channel_id=source,
+                    to_channel_id=channel.id,
+                    amount=amount,
+                    top_up=True,
+                    user_id=user_id,
+                )
+            )
+    db.commit()
+
+
+def remove_top_ups(db: Session, payout_id: int, user_id: int) -> None:
+    """Undo for add_top_ups; a top-up already marked sent is kept."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    for transfer in _transfers_for_payout(db, payout_id, user_id):
+        if transfer.top_up and not transfer.sent:
+            db.delete(transfer)
+    db.commit()
+
+
+def set_bill_paid(db: Session, payout_id: int, expense_id: int, user_id: int, paid: bool) -> None:
+    """The Pay bills checklist: marks the bill for the board's own month."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    _require_owned(db, models.Expense, expense_id, user_id, "Expense")
+    payout = _owned(db, models.Payout, payout_id, user_id)
+    today = today_for(db, user_id)
+    year, month = payout.date.year, payout.date.month
+    if (year, month) == (today.year, today.month):
+        set_expense_paid(db, expense_id, user_id, paid)
+        return
+    if (year, month) > (today.year, today.month):
+        return
+    record = db.scalar(
+        select(models.ExpensePayment).where(
+            models.ExpensePayment.expense_id == expense_id,
+            models.ExpensePayment.year == year,
+            models.ExpensePayment.month == month,
+        )
     )
-    placed_channel_ids = set(position_by_channel)
-    placed_goal_ids = set(position_by_goal)
-
-    goals_by_channel: dict[int, list[dict[str, Any]]] = {}
-    for entry in goal_entries:
-        goal = entry["goal"]
-        if goal.channel_id is None:
-            continue
-        goals_by_channel.setdefault(goal.channel_id, []).append(
-            {
-                "goal": goal,
-                "per_payout": entry["per_payout"],
-                "contributed": contributed_by_goal.get(goal.id, 0.0),
-            }
+    if paid and record is None:
+        db.add(
+            models.ExpensePayment(expense_id=expense_id, year=year, month=month, user_id=user_id)
         )
-    # A contribution edge is drawn once its goal is on the canvas: manually
-    # placed, or auto-attached to a placed channel.
-    goal_node_ids = placed_goal_ids | {
-        g.id for g in goals if g.channel_id is not None and g.channel_id in placed_channel_ids
-    }
-    # A goal funded here while its own channel is off the board has no channel
-    # to sit under, so it is drawn as a node of its own like an unchanneled one.
-    detached_goal_entries = [
-        e
-        for e in goal_entries
-        if e["goal"].channel_id is not None
-        and e["goal"].channel_id not in placed_channel_ids
-        and e["goal"].id in contributed_by_goal
-    ]
-
-    # One read-only "Expenses" node per channel, listing only this board's
-    # expenses. items_json lets the browser build the node for a channel
-    # that's dragged in from the toolbox but not saved yet.
-    expenses_by_channel: dict[int, dict[str, Any]] = {}
-    for expense in expenses:
-        node = expenses_by_channel.setdefault(expense.channel_id, {"total": 0.0, "items": []})
-        node["total"] += float(expense.amount)
-        node["items"].append(expense)
-    for node in expenses_by_channel.values():
-        node["items_json"] = json.dumps(
-            [{"name": item.name, "amount": float(item.amount)} for item in node["items"]]
-        )
-
-    return {
-        "payout_id": payout.id,
-        "title": ordinal_label(payout.payout_template.payout_day),
-        "receiving_channel_id": payout.receiving_channel_id,
-        "balance_rows": _balance_rows(payout, ledger, expenses, transfers, goal_contributions),
-        "moves": _board_moves(channels, goals, transfers, goal_contributions),
-        "transfers": [
-            {
-                "transfer": t,
-                "note": _transfer_note(
-                    t.to_channel_id, expenses, goals, payout_template_count, currency_symbol
-                ),
-            }
-            for t in transfers
-        ],
-        "goal_contributions": goal_contributions,
-        "balances": balances,
-        "balance_by_channel": {c.id: net for c, net in balances},
-        "contributed_by_goal": contributed_by_goal,
-        "carry_in": ledger.carry_in.get(payout.id, {}),
-        "warnings": _cashflow_warnings_from_balances(
-            balances, goals, payout_template_count, contributed_by_goal
-        ),
-        "expenses_by_channel": expenses_by_channel,
-        "goals_by_channel": goals_by_channel,
-        "position_by_channel": position_by_channel,
-        "position_by_goal": position_by_goal,
-        "saved_channel_ids": {p.channel_id for p in channel_placements if p.saved_by_user},
-        "saved_goal_ids": {p.goal_id for p in goal_placements if p.saved_by_user},
-        "expense_positions": {
-            p.channel_id: (p.expense_x, p.expense_y)
-            for p in channel_placements
-            if p.expense_x is not None and p.expense_y is not None
-        },
-        "goal_node_ids": goal_node_ids,
-        "placed_channels": [c for c in channels if c.id in placed_channel_ids],
-        "placed_goals": [
-            e
-            for e in [*toolbox_goal_entries, *detached_goal_entries]
-            if e["goal"].id in placed_goal_ids
-        ],
-        "available_channels": [c for c in channels if c.id not in placed_channel_ids],
-        "available_goals": [e for e in toolbox_goal_entries if e["goal"].id not in placed_goal_ids],
-    }
+    elif not paid and record is not None:
+        db.delete(record)
+    db.commit()
 
 
-def _balance_rows(
-    payout: models.Payout,
-    ledger: BoardLedger,
-    expenses: list[models.Expense | models.OneTimeExpense],
-    transfers: list[models.Transfer],
-    goal_contributions: list[models.GoalContribution],
-) -> list[dict[str, Any]]:
-    """The phone layout's "After this payout" list: every channel this board
-    moves or carries money in, lowest ending balance first."""
-    carry_in = ledger.carry_in.get(payout.id, {})
-    money_in: dict[int, float] = {}
-    money_out: dict[int, float] = {}
-
-    def add(totals: dict[int, float], channel_id: int, amount: float) -> None:
-        totals[channel_id] = totals.get(channel_id, 0.0) + float(amount)
-
-    if payout.receiving_channel_id is not None and payout.income_amount:
-        add(money_in, payout.receiving_channel_id, payout.income_amount)
-    for transfer in transfers:
-        add(money_in, transfer.to_channel_id, transfer.amount)
-        add(money_out, transfer.from_channel_id, transfer.amount)
-    for expense in expenses:
-        add(money_out, expense.channel_id, expense.amount)
-    for contribution in goal_contributions:
-        add(money_out, contribution.channel_id, contribution.amount)
-
-    rows = [
-        {
-            "channel": channel,
-            "net": net,
-            "money_in": money_in.get(channel.id, 0.0),
-            "money_out": money_out.get(channel.id, 0.0),
-            "carried": carry_in.get(channel.id, 0.0),
-        }
-        for channel, net in ledger.balances.get(payout.id, [])
-        if channel.id in money_in or channel.id in money_out or carry_in.get(channel.id)
-    ]
-    return sorted(rows, key=lambda row: row["net"])
+def set_map_order(db: Session, payout_id: int, channel_ids: list[int], user_id: int) -> None:
+    """Saves the order of some accounts that sit side by side on the map."""
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    for channel_id in channel_ids:
+        _require_owned(db, models.Channel, channel_id, user_id, "Channel")
+    existing = {p.channel_id: p for p in _channel_placements_for_payout(db, payout_id, user_id)}
+    for position, channel_id in enumerate(dict.fromkeys(channel_ids)):
+        placement = existing.get(channel_id)
+        if placement is None:
+            placement = models.ChannelPlacement(
+                payout_id=payout_id, channel_id=channel_id, x=0, y=0, user_id=user_id
+            )
+            db.add(placement)
+        placement.sort_order = position
+    db.commit()
 
 
-def _board_moves(
-    channels: list[models.Channel],
-    goals: list[models.Goal],
-    transfers: list[models.Transfer],
-    goal_contributions: list[models.GoalContribution],
-) -> list[dict[str, Any]]:
-    """Transfers and goal funding as one list, for the phone layout."""
-    channel_names = {c.id: c.name for c in channels}
-    goal_names = {g.id: g.name for g in goals}
-    moves = [
-        {
-            "key": f"move-t-{t.id}",
-            "url": f"/transfers/{t.id}",
-            "source": channel_names[t.from_channel_id],
-            "destination": channel_names[t.to_channel_id],
-            "is_goal": False,
-            "amount": float(t.amount),
-        }
-        for t in transfers
-    ]
-    moves += [
-        {
-            "key": f"move-g-{c.id}",
-            "url": f"/goal-contributions/{c.id}",
-            "source": channel_names[c.channel_id],
-            "destination": goal_names[c.goal_id],
-            "is_goal": True,
-            "amount": float(c.amount),
-        }
-        for c in sorted(goal_contributions, key=lambda c: c.id)
-    ]
-    return moves
-
-
-def _split_short_channels(payout_data: list[dict[str, Any]]) -> None:
-    """Names each board's negative channels for the phone's warnings, apart
-    into those short on every board of the month and the rest."""
-    short = [
-        {row["channel"].id for row in d["balance_rows"] if row["net"] < 0} for d in payout_data
-    ]
-    always = set.intersection(*short) if len(short) > 1 else set()
-    for data, ids in zip(payout_data, short, strict=True):
-        rows = [r["channel"] for r in data["balance_rows"] if r["channel"].id in ids]
-        data["short_always"] = [c.name for c in rows if c.id in always]
-        data["short_now"] = [c.name for c in rows if c.id not in always]
+def reset_map_order(db: Session, payout_id: int, user_id: int) -> None:
+    _require_owned(db, models.Payout, payout_id, user_id, "Payout")
+    for placement in _channel_placements_for_payout(db, payout_id, user_id):
+        placement.sort_order = None
+    db.commit()
 
 
 def dismiss_payout_notice(db: Session, user: models.User) -> None:

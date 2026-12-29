@@ -321,6 +321,10 @@ class Transfer(Base):
     from_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     to_channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    # Ticked off on Cash Flow once the user has moved the money.
+    sent: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Added by "top up" for an account ending short, so Undo can take it back.
+    top_up: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     payout: Mapped[Payout] = relationship()
     from_channel: Mapped[Channel] = relationship(foreign_keys=[from_channel_id])
@@ -361,6 +365,7 @@ class GoalContribution(Base):
     channel_id: Mapped[int] = mapped_column(ForeignKey("channels.id"), nullable=False)
     payout_id: Mapped[int] = mapped_column(ForeignKey("payouts.id"), nullable=False)
     amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    sent: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     goal: Mapped[Goal] = relationship()
     channel: Mapped[Channel] = relationship()
@@ -368,10 +373,8 @@ class GoalContribution(Base):
 
 
 class ChannelPlacement(Base):
-    """A channel's presence + position on one payout's board.
-
-    No row for a given (payout_id, channel_id) means that channel
-    isn't on that board's canvas -- it shows up in the toolbox instead."""
+    """A channel's saved place on one payout's map (`sort_order`). The position
+    columns are left over from the old drag-and-drop canvas."""
 
     __tablename__ = "channel_placements"
     __table_args__ = (UniqueConstraint("payout_id", "channel_id"),)
@@ -389,6 +392,8 @@ class ChannelPlacement(Base):
     # the channel.
     expense_x: Mapped[float | None] = mapped_column()
     expense_y: Mapped[float | None] = mapped_column()
+    # Place among the accounts beside it on the map, once the user reorders.
+    sort_order: Mapped[int | None] = mapped_column()
 
     channel: Mapped[Channel] = relationship()
 

@@ -58,7 +58,9 @@
       </colgroup>
       <thead>
         <tr>
-          {% for _, header, _ in columns %}<th>{{ header }}</th>{% endfor %}
+          {% for _, header, cell_class in columns %}
+            <th {% if "col-right" in cell_class %}class="col-right"{% endif %}>{{ header }}</th>
+          {% endfor %}
         </tr>
       </thead>
       <tbody>
@@ -72,15 +74,30 @@
             {% for _, header, cell_class in columns %}
               <td {% if cell_class %}class="{{ cell_class }}"{% endif %}
                   {% if header %}data-label="{{ header }}"{% endif %}>
-                {% if not header %}
+                {% if not header and row_class in ("row-bill", "row-goal") %}
+                  {# Room for the row's actions, three to a card. #}
+                  {% if row_class == "row-goal" %}<span class="card-only card-foot">{{ bar("h-3 w-24") }}</span>{% endif %}
+                  <span class="skel-actions">{% for _ in range(3) %}{{ bar("h-4 w-4") }}{% endfor %}</span>
+                {% elif not header %}
                   {{ bar("h-3 w-12") }}
                 {% elif header in ("Progress", "Utilization") %}
                   {{ bar("h-1.5 w-full rounded-full") }}
+                  {% if row_class == "row-goal" %}
+                    <div class="card-only card-split">{{ bar("h-3 w-14") }}{{ bar("h-3 w-14") }}</div>
+                  {% endif %}
+                {% elif header == "Paid" %}
+                  {{ bar("inline-block h-5 w-5 mx-2") }}
+                {% elif loop.first and row_class in ("row-holding", "row-channel") %}
+                  {# The phone's badge sits beside the row's lines. #}
+                  <span class="view-skel">{{ bar("badge rounded-full w-4 h-4") }} {{ bar("inline-block h-3 w-3/4 max-w-32") }}</span>
                 {% else %}
                   {{ bar("inline-block h-3 w-3/4 max-w-32") }}
                   {# The second line a phone's card has under the first cell. #}
                   {% if loop.first and row_class in ("row-upcoming", "row-key") %}
                     <span class="row-meta">{{ bar("inline-block align-middle h-2.5 w-24") }}</span>
+                  {% endif %}
+                  {% if loop.first and row_class == "row-goal" %}
+                    <span class="card-only card-sub">{{ bar("inline-block align-middle h-2.5 w-28") }}</span>
                   {% endif %}
                 {% endif %}
               </td>
@@ -163,22 +180,16 @@
 {% endmacro %}
 {# Each table's columns, mirroring its page. djlint off keeps one per line. #}
 {# djlint:off #}
-{% set upcoming_columns = [
-  ("min-w-28", "Expense", ""),
-  ("w-36", "Channel", ""),
-  ("w-24", "Due", ""),
-  ("w-24", "Amount", "num")
-] %}
 {% set channels_columns = [
   ("col-name", "Name", "led-inline led-inline-2"),
   ("", "Type", "led-inline led-inline-2"),
-  ("col-num", "Actual balance", "num"),
+  ("col-num", "Actual balance", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set payouts_columns = [
   ("col-name", "Payout day", "num"),
-  ("col-num", "Income", "num"),
   ("", "Receiving channel", ""),
+  ("col-num", "Income", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set categories_columns = [
@@ -192,7 +203,7 @@
   ("", "Category", "led-inline led-inline-2"),
   ("col-short", "Due", "led-inline led-inline-2"),
   ("col-short", "Paid", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2 col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set one_time_columns = [
@@ -201,14 +212,14 @@
   ("col-short", "Payout", "led-inline led-inline-2"),
   ("", "Category", "led-inline led-inline-2"),
   ("col-date", "Date", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2 col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set goals_columns = [
   ("col-name-wide", "Name", ""),
   ("col-channel", "Channel", ""),
-  ("col-num", "Target", "num led-inline led-inline-3"),
-  ("col-num", "Allocated", "num led-inline led-inline-3"),
+  ("col-num", "Target", "num led-inline led-inline-3 col-right"),
+  ("col-num", "Allocated", "num led-inline led-inline-3 col-right"),
   ("col-short", "Months", "num led-inline led-inline-3"),
   ("", "Progress", ""),
   ("col-actions", "", "led-actions")
@@ -216,23 +227,29 @@
 {% set credit_columns = [
   ("col-name-wide", "Name", "led-inline led-inline-2"),
   ("col-channel", "Channel", "led-inline led-inline-2"),
-  ("col-num", "Limit", "num led-inline led-inline-2"),
-  ("col-num", "Used", "num led-inline led-inline-2"),
+  ("col-num", "Limit", "num led-inline led-inline-2 col-right"),
+  ("col-num", "Used", "num led-inline led-inline-2 col-right"),
   ("", "Utilization", ""),
   ("col-actions", "", "led-actions")
 ] %}
 {% set assets_columns = [
   ("col-name-wide", "Name", "led-inline led-inline-2"),
   ("", "Channel", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num"),
+  ("col-num", "Amount", "num col-right"),
+  ("col-actions", "", "led-actions")
+] %}
+{% set holdings_columns = [
+  ("col-name-wide", "Channel", ""),
+  ("", "Type", ""),
+  ("col-num", "Balance", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set users_columns = [
   ("min-w-40", "Email", ""),
   ("w-32", "Signed up", ""),
-  ("w-24", "Providers", ""),
-  ("w-24", "Channels", "num"),
-  ("w-24", "Expenses", "num"),
+  ("w-24", "Providers", " col-right"),
+  ("w-24", "Channels", "num col-right"),
+  ("w-24", "Expenses", "num col-right"),
   ("w-20", "", "led-actions")
 ] %}
 {% set signup_keys_columns = [
@@ -245,50 +262,81 @@
 {# djlint:on #}
 <div class="skel-route" data-skel-route="/">
   {{ head("overview") }}
-  <div class="flex flex-wrap gap-4 mb-5 worth">
-    {% for label in ["Total assets", "Total liabilities", "Net worth"] %}
-      {{ stat_card(label, "flex-1 min-w-[10rem]" ~ (" worth-net" if loop.last else "") ) }}
+  <div class="worth">
+    {% for noun in ["assets", "liabilities"] %}
+      {% set label %}<span class="max-md:hidden">Total</span> <span class="max-md:capitalize">{{ noun }}</span>{% endset %}
+      {{ stat_card(label, "") }}
+    {% endfor %}
+    {{ stat_card('Net worth', 'worth-net') }}
+  </div>
+  <div class="phone-only">
+    {% for _ in range(2) %}
+      <div class="skel-warn">{{ bar("h-3 w-2/3") }}{{ bar("h-2.5 w-1/2 mt-2") }}</div>
     {% endfor %}
   </div>
-  <div class="section">
-    <div class="section-title">
-      <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
-      {{ bar("h-4 w-14 rounded-full") }}
+  <div class="ov-row">
+    <div class="section max-md:hidden">
+      <div class="flex justify-between mb-4">{{ bar("h-4 w-36") }}{{ bar("h-4 w-16 rounded-full") }}</div>
+      {% for _ in range(4) %}
+        <div class="ov-warn">{{ bar("h-4 w-full") }}</div>
+      {% endfor %}
     </div>
-    {{ table(upcoming_columns, row_class="row-upcoming") }}
+    <div class="section">
+      <div class="section-title">
+        <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
+        {{ bar("h-4 w-14 rounded-full") }}
+      </div>
+      {% for _ in range(4) %}
+        <div class="ov-up">
+          {{ bar("h-7 w-7 rounded-full") }}
+          <span class="ov-up-text">{{ bar("h-3 w-2/5") }}{{ bar("h-2.5 w-1/3 mt-2") }}</span>
+          {{ bar("h-3 w-16") }}
+        </div>
+      {% endfor %}
+      <div class="ov-total">
+        <span>Total</span>{{ bar("h-3 w-20") }}
+      </div>
+    </div>
   </div>
-  <div class="section">
-    <div class="section-title">
-      Expense breakdown<span class="pill">by category</span>
-    </div>
-    <div class="pie-total phone-only">
-      <span>Monthly</span>
-      {{ bar("h-3 w-20") }}
-    </div>
-    <div class="pie-row">
-      <div class="skel-bar pie-chart rounded-full"></div>
-      <div class="legend">
-        {% for _ in range(4) %}
-          <div class="legend-row">
-            {{ bar("h-3 w-full") }}
-            {{ bar("legend-bar h-1.5 w-full rounded-full") }}
+  <div class="ov-row">
+    <div class="section">
+      <div class="section-title">
+        Expense breakdown<span class="pill">by category</span>
+      </div>
+      <div class="ov-donut max-md:hidden">
+        <div class="donut skel-bar rounded-full"></div>
+      </div>
+      <div class="ov-split phone-only">
+        <div class="ov-split-total">
+          <span>Monthly</span>{{ bar("h-4 w-24") }}
+        </div>
+        <div class="ov-split-bar">{{ bar("h-full w-full rounded-full") }}</div>
+        {% for _ in range(5) %}
+          <div class="ov-split-row">
+            {{ bar("h-2 w-2 rounded-full") }}
+            <span class="ov-split-name">{{ bar("inline-block align-middle h-3 w-24") }}</span>
+            {{ bar("h-3 w-16") }}
           </div>
         {% endfor %}
       </div>
     </div>
-  </div>
-  <div class="section">
-    {{ section_title("Goals") }}
-    {{ item_cards() }}
-  </div>
-  <div class="section">
-    {{ section_title("Credit") }}
-    {{ item_cards() }}
+    {% for title in ["Goals", "Credit"] %}
+      <div class="section">
+        {{ section_title(title) }}
+        {% for _ in range(3) %}
+          <div class="meter">
+            {{ bar("h-3 w-1/2") }}
+            {{ bar("h-1.5 w-full rounded-full my-2") }}
+            {{ bar("h-2.5 w-full") }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
   </div>
 </div>
 <div class="skel-route expenses-lists" data-skel-route="/expenses">
   {{ head('expenses', ['Bills', 'One-time', 'Payouts', 'Channels', 'Categories']) }}
-  <div class="section segment-off">
+  <div class="section section-cards section-list segment-off">
     {{ section_title("Channels", filtered=true) }}
     {{ table(channels_columns, table_class="led-ledger", add_row=true, row_class="row-channel") }}
     {{ pager() }}
@@ -305,7 +353,7 @@
     {{ table(payouts_columns, table_class="led-ledger", add_row=true, row_class="row-payout") }}
     {{ pager() }}
   </div>
-  <div class="section segment-off">
+  <div class="section section-cards section-list segment-off">
     {{ section_title("Categories", filtered=true) }}
     {{ table(categories_columns, add_row=true, row_class="row-category") }}
     {{ pager() }}
@@ -315,7 +363,7 @@
     {{ table(expenses_columns, table_class="led-expenses", add_row=true, row_class="row-bill") }}
     {{ pager() }}
   </div>
-  <div class="section segment-off">
+  <div class="section section-cards section-list segment-off">
     <div class="section-title">
       <span>One-time expenses{{ bar("inline-block align-middle h-4 w-14 rounded-full ml-2") }}</span>
       {{ filter() }}
@@ -325,78 +373,52 @@
   </div>
   {{ add_bar("+ Add expense") }}
 </div>
-<div class="skel-route card-lists" data-skel-route="/cashflow">
-  {{ head("cashflow", [bar("h-3 w-9") , bar("h-3 w-9")]) }}
-  {{ month_nav() }}
-  <div class="phone-only">
-    <div class="section">
-      <h2 class="cf-title">After this payout</h2>
-      {% for _ in range(4) %}
-        <div class="cf-balance">
-          {{ bar("h-5 w-5 rounded-full") }}
-          <div class="cf-balance-body">
-            <div class="cf-balance-head">{{ bar("h-3 w-28") }}{{ bar("h-3 w-20") }}</div>
-            {{ bar("h-2.5 w-32 mt-2") }}
+<div class="skel-route" data-skel-route="/cashflow">
+  <div class="page-head cf-head">
+    <div>{{ macros.page_title("cashflow", interactive=false) }}</div>
+    <div class="phone-only">{{ bar("h-5 w-32") }}</div>
+    <div class="max-md:hidden">
+      <div class="segments">
+        <span class="segment segment-on">Steps</span><span class="segment">Map</span>
+      </div>
+    </div>
+    <div class="phone-only cf-head-tabs">
+      <div class="segments">
+        {% for _ in range(3) %}<span class="segment">{{ bar("h-3 w-9") }}</span>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="month-nav max-md:hidden">{{ bar("h-8 w-40") }}{{ bar("h-8 flex-1") }}</div>
+  <div class="cf-layout">
+    <div class="cf-main">
+      <div class="section">{{ bar("h-3 w-36") }}{{ bar("h-6 w-32 my-2") }}{{ bar("h-3 w-full") }}{{ bar("h-3 w-3/5 mt-2") }}{{ bar("h-1.5 w-full rounded-full mt-4") }}{{ bar("h-2.5 w-48 mt-2") }}</div>
+      <div class="section">
+        <div class="cf-step-head">
+          {{ bar("h-7 w-7 rounded-full shrink-0") }}
+          <div class="flex-1">{{ bar("h-3.5 w-32") }}{{ bar("h-2.5 w-40 mt-2") }}</div>
+          {{ bar("h-9 w-24") }}
+        </div>
+        {% for width in ["w-2/5", "w-1/3", "w-1/2", "w-5/12"] %}
+          <div class="cf-bill">
+            {{ bar("h-5 w-5 shrink-0") }}
+            {{ bar("h-7 w-7 rounded-full shrink-0") }}
+            <div class="flex-1 min-w-0">{{ bar("h-3 " ~ width) }}{{ bar("h-2.5 w-3/4 mt-2") }}</div>
+            {{ bar("h-3 w-16") }}
           </div>
+        {% endfor %}
+      </div>
+      <table class="led cf-add-table">
+      </table>
+    </div>
+    <div class="cf-aside">
+      {% for title in ["Coming up", "After this payout"] %}
+        <div class="section">
+          <h2 class="cf-title">{{ title }}</h2>
+          {% for _ in range(3) %}<div class="cf-balance">{{ bar("h-4 w-full") }}</div>{% endfor %}
         </div>
       {% endfor %}
     </div>
-    <div class="section">
-      <h2 class="cf-title">Transfers</h2>
-      {{ table([("", "Name", "") , ("", "Amount", "num"), ("", "", "led-actions")], table_class="led-moves", row_class="row-move") }}
-    </div>
   </div>
-  {% for _ in range(2) %}
-    <div class="section max-md:hidden">
-      <div class="section-title">
-        <span>{{ bar("inline-block align-middle h-4 w-10 mr-1") }}cash flow</span>
-      </div>
-      <div class="toolbox">{% for _ in range(4) %}{{ bar("h-7 w-24 rounded-full") }}{% endfor %}</div>
-      <div class="skel-canvas">
-        <div class="flex flex-wrap content-start gap-4 p-6">
-          {% for _ in range(3) %}{{ bar("h-20 w-40 rounded-lg") }}{% endfor %}
-        </div>
-        <span class="canvas-recenter-btn">
-          <svg viewBox="0 0 20 20"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="1.7"
-               stroke-linecap="round">
-            <circle cx="10" cy="10" r="2.1" fill="currentColor" stroke="none"></circle>
-            <path d="M10 2.5v3M10 14.5v3M17.5 10h-3M5.5 10h-3"></path>
-          </svg>
-        </span>
-        <div class="canvas-zoom-control">
-          <span class="canvas-zoom-btn">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M6 10h8"></path>
-            </svg>
-          </span>
-          <span class="canvas-zoom-level">100%</span>
-          <span class="canvas-zoom-btn">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M10 6v8M6 10h8"></path>
-            </svg>
-          </span>
-        </div>
-      </div>
-      <div class="canvas-save-bar">
-        <span class="canvas-save-status">All changes saved</span>
-        <div class="flex items-center gap-2">
-          <span class="btn-secondary opacity-40">Undo</span>
-          <span class="add-btn mt-0 opacity-40">Save changes</span>
-        </div>
-      </div>
-    </div>
-  {% endfor %}
 </div>
 <div class="skel-route card-lists" data-skel-route="/goals">
   {{ head("goals") }}
@@ -420,9 +442,29 @@
 </div>
 <div class="skel-route card-lists" data-skel-route="/assets">
   {{ head("assets") }}
-  {{ stat_card('Total assets', 'summary-card mb-5 max-w-xs', note=true) }}
+  <div class="card holdings-summary phone-only">
+    <div class="card-label">Total assets</div>
+    {{ bar("h-7 w-40") }}
+    <div class="holdings-split">
+      {% for label in ["In channels", "Other"] %}
+        <div>
+          <div class="card-label">{{ label }}</div>
+          {{ bar("h-4 w-24") }}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="holdings-cards max-md:hidden">
+    {% for label in ["Total assets", "In your channels", "Other assets"] %}{{ stat_card(label, "") }}{% endfor %}
+  </div>
+  <p class="holdings-note max-md:hidden">Credit cards are debt, so they aren't counted here.</p>
+  <div class="section section-cards skel-holdings">
+    {{ section_title("In your channels", filtered=true) }}
+    {{ table(holdings_columns, table_class="led-ledger", row_class="row-holding") }}
+    {{ pager() }}
+  </div>
   <div class="section section-cards">
-    {{ section_title("Assets", filtered=true) }}
+    {{ section_title("Other assets", filtered=true) }}
     {{ table(assets_columns, table_class="led-ledger", add_row=true, row_class="row-asset") }}
     {{ pager() }}
   </div>
@@ -457,7 +499,7 @@
   {{ head("account") }}
   <div class="account-fill">
     <div class="card">
-      <p class="text-sm font-bold text-ink mb-0.5">Profile</p>
+      <p class="account-heading text-sm font-bold text-ink mb-0.5">Profile</p>
       <p class="text-xs text-ink-soft mb-4">Your name and photo.</p>
       <div class="flex flex-col sm:flex-row items-start gap-4 account-id">
         <div class="shrink-0 flex flex-col items-center gap-2 account-photo">
@@ -472,7 +514,7 @@
     </div>
     <div class="card account-prefs">
       <div class="account-prefs-main">
-        <p class="text-sm font-bold text-ink mb-0.5">Preferences</p>
+        <p class="account-heading text-sm font-bold text-ink mb-0.5">Preferences</p>
         <p class="text-xs text-ink-soft mb-4">Currency, timezone, and notifications.</p>
         <div class="flex flex-col gap-3.5">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -500,15 +542,16 @@
         </div>
       </div>
       <div class="pt-3.5 mt-3.5 border-t border-line account-palette">
-        <p class="text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
+        <p class="account-palette-label text-[11px] font-bold uppercase tracking-wide text-ink-soft mb-1.5">Palette</p>
         <p class="text-xs text-ink-soft mb-3">
-          Choose an accent palette for the app. Saved to your account, so it follows you across devices.
+          Choose an accent palette for the app.
+          <span class="max-md:hidden">Saved to your account, so it follows you across devices.</span>
         </p>
         <div class="palette-grid">{% for _ in range(4) %}{{ bar("h-16 w-full rounded-lg") }}{% endfor %}</div>
       </div>
     </div>
     <div class="card account-export">
-      <p class="text-sm font-bold text-ink mb-0.5">Export</p>
+      <p class="account-heading text-sm font-bold text-ink mb-0.5">Export</p>
       <p class="text-xs text-ink-soft mb-4">Download your data as CSV files.</p>
       <div class="flex flex-wrap gap-2">
         {% for label in ["Channels", "Payouts", "Recurring expenses", "One-time expenses", "Transfers"] %}
@@ -517,9 +560,9 @@
       </div>
     </div>
     <div class="card border-rust/40">
-      <p class="text-sm font-bold text-rust mb-0.5">Danger zone</p>
+      <p class="account-heading text-sm font-bold text-rust mb-0.5">Danger zone</p>
       <p class="text-xs text-ink-soft mb-4">
-        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected, and you'll stay signed in -- a blank slate to start fresh.
+        Permanently wipe every channel, payout, expense, transfer, goal, credit line, and asset on your account. Your login and profile aren't affected.
       </p>
       <span class="add-btn bg-rust text-on-rust mt-0">Reset all my data</span>
     </div>

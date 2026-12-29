@@ -108,7 +108,7 @@ def test_paid_mark_is_written_and_read_in_the_same_month(
 
 
 @BOTH
-def test_default_date_and_one_time_list_cutoff(
+def test_one_time_list_cutoff_and_empty_date(
     client: TestClient, timezone: str, today: date
 ) -> None:
     _set_timezone(timezone)
@@ -125,7 +125,8 @@ def test_default_date_and_one_time_list_cutoff(
 
     page = client.get("/expenses", headers=FRAGMENT).text
 
-    assert f'value="{today.isoformat()}"' in page
+    # The add form starts with no date (#334).
+    assert f'value="{today.isoformat()}"' not in page
     assert ("Fireworks" in page) == (today.month == 12)
 
 
@@ -140,7 +141,7 @@ def test_cash_flow_and_calendar_open_on_the_local_month(
     calendar = client.get("/calendar", headers=FRAGMENT).text
 
     label = crud.month_label(today.year, today.month)
-    assert label in cashflow and "This month" in cashflow
+    assert label in cashflow and "Jump to today" not in cashflow
     assert label in calendar
     with TestingSessionLocal() as db:
         data = crud.calendar_page_data(db, TEST_USER_ID)

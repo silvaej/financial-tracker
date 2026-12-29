@@ -53,7 +53,8 @@ def test_bills_are_grouped_and_ordered_by_payout_day(client: TestClient) -> None
     html = _bill(client, "Phone", "7", early)
 
     assert _bill_rows(html) == ["Power", "Phone", "Rent", "Water"]
-    assert re.findall(r'data-order="(\d+)"', html) == ["1", "2", "3", "4"]
+    # Today is the 20th, so the phone lists the 30th's bills first.
+    assert re.findall(r'data-order="(\d+)"', html) == ["3", "4", "1", "2"]
     heads = _group_heads(html)
     assert len(heads) == 2
     assert heads[0].startswith("5th payout")
@@ -73,9 +74,8 @@ def test_group_total_covers_every_page_and_leaves_out_paused_bills(client: TestC
     html = client.patch(f"/expenses/{first[1]}/active", data={"active": "false"}).text
 
     [head] = _group_heads(html)
-    assert "Active total, 1 paused left out" in head
     assert head.endswith("110.00")
-    assert '<span class="pill pill-gold">Paused</span>' in html
+    assert '<span class="phone-only">· Paused</span>' in html
 
 
 def test_each_list_sits_behind_its_segment(client: TestClient) -> None:

@@ -60,6 +60,15 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="{{ icon_path }}" />
             </svg>
             <span class="tab-label">{{ label }}</span>
+            {% if href == "/cashflow" %}
+              <span class="nav-count"
+                    title="Transfers left to send"
+                    hx-get="/cashflow/pending"
+                    hx-trigger="load, pendingChanged from:body"
+                    hx-target="this"
+                    hx-swap="innerHTML"
+                    hx-push-url="false"></span>
+            {% endif %}
           </a>
         {% endfor %}
         <a class="tab mt-auto{{ ' tab-active' if request.url.path == '/account' else '' }}"
@@ -176,6 +185,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="{{ tabbar_icons[href] }}" />
           </svg>
           <span>{{ label }}</span>
+          {% if href == "/cashflow" %}<span class="nav-count nav-count-tab" id="tabbar-pending"></span>{% endif %}
         </a>
       {% endfor %}
       {# Every page in the More sheet below, Admin included. #}
@@ -313,7 +323,8 @@
         <p id="delete-user-modal-title"
            class="text-sm font-semibold text-ink mb-2">Delete user account</p>
         <p id="delete-user-modal-desc" class="text-sm text-ink mb-3">
-          This permanently deletes <strong id="delete-user-modal-email" class="font-mono"></strong> and every row they own. This can't be undone.
+          This permanently deletes <strong id="delete-user-modal-email"
+                                           class="font-mono"></strong> and every row they own. This can't be undone.
         </p>
         <label class="text-[11px] uppercase tracking-wide text-ink-soft font-semibold block mb-1"
                for="delete-user-modal-input">Type the email above to confirm</label>
@@ -373,8 +384,8 @@
     <!--
       Shared QR-code viewer (#243) -- one instance here rather than per-page,
       same reasoning as the modals above: reused from the Expenses Channels
-      table, recurring/one-time expense rows, and the Cash Flow canvas/
-      toolbox, via a single delegated .js-qr-trigger click handler below so
+      table, recurring/one-time expense rows, and the Cash Flow steps and
+      map, via a single delegated .js-qr-trigger click handler below so
       every call site just needs the button (see macros.qr_button), not its
       own copy of the open/close logic. White card background is
       intentional and NOT theme-driven (unlike .card) -- a QR code needs a
@@ -389,7 +400,7 @@
         <button type="button"
                 id="qr-viewer-close"
                 class="qr-viewer-close"
-                aria-label="Close">&times;</button>
+                aria-label="Close">×</button>
         <img id="qr-viewer-image" class="qr-viewer-image" src="" alt="">
         <p id="qr-viewer-name" class="qr-viewer-name"></p>
       </div>
@@ -587,21 +598,30 @@
       // per CLAUDE.md's "Fragment contract" note) -- so gating on the swap
       // target here, rather than tracking which specific click started
       // which request, is enough to only ever affect nav requests.
+      // Calendar's and Cash Flow's month links swap only their own page, but
+      // are navigation too, so they get the same skeleton. Saves swap those
+      // same targets, so only a request a link started counts.
       function isPageContentRequest(evt) {
-        return !!(evt.detail && evt.detail.target && evt.detail.target.id === "page-content");
+        const id = evt.detail && evt.detail.target && evt.detail.target.id;
+        if (id === "page-content") return true;
+        if (id !== "calendar-page" && id !== "cashflow-page") return false;
+        return evt.detail.requestConfig?.elt?.tagName === "A";
       }
 
-      // Scoped to clicks on an <a> inside the rail, the mobile tabbar, or
-      // the "More" sheet specifically -- real top-level nav links only, not
-      // any other htmx-powered element on the page (forms, edit/delete
-      // buttons, the calendar/cash-flow month-nav arrows, ...). Deliberately
+      // Scoped to clicks on an <a> inside the rail, the mobile tabbar, the
+      // "More" sheet or the month links on Calendar and Cash Flow --
+      // navigation only, not any other htmx-powered element on the page
+      // (forms, edit/delete buttons, ...). Deliberately
       // only ever started from this click handler, never from a generic
       // htmx:beforeRequest hook -- a hook that broad would also fire when
       // htmx restores a page from its history cache on browser Back/
       // Forward, which must never show a skeleton.
       document.body.addEventListener("click", (evt) => {
-        const link = evt.target.closest('#rail a[href], #tabbar a[href], #more-sheet-overlay a[href]');
-        if (!link) return;
+        const link = evt.target.closest(
+          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
+        );
+        // A modified click opens a new tab, so nothing loads here.
+        if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) return;
         const path = new URL(link.href, location.href).pathname;
         // Mark the clicked item active immediately, ahead of the real
         // response -- reuses updateActiveTab() (defined below) rather than
@@ -824,8 +844,8 @@
       });
 
       // Shared QR-code viewer (#243) -- opened from any .js-qr-trigger
-      // button (Expenses' Channels table/expense rows, Cash Flow's canvas
-      // nodes/toolbox items), via delegated click since those live inside
+      // button (Expenses' Channels table/expense rows, Cash Flow's steps
+      // and map), via delegated click since those live inside
       // pages htmx replaces wholesale, same reasoning as
       // .js-delete-user-trigger above.
       const qrViewerModal = document.getElementById("qr-viewer-modal");
@@ -962,6 +982,7 @@
             const original = Array.from(el.options).findIndex((option) => option.defaultSelected);
             return el.selectedIndex !== Math.max(0, original);
           }
+          if (el.type === "checkbox") return el.checked !== el.defaultChecked;
           return el.tagName === "INPUT" && el.value !== el.defaultValue;
         });
       }
@@ -1032,7 +1053,6 @@
       });
 
       function toggleEditMode(id) {
-        // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);
         const row = marker && marker.closest(".led tr");
         if (row && !row.classList.contains("row-editing")) closeOpenRows();
@@ -1071,8 +1091,6 @@
         // has its own check and cancel buttons (see cancelAddRow).
         buttonEl.classList.toggle("hidden", visible);
         if (visible) {
-          const toSelect = row.querySelector('select[name="to_channel_id"]');
-          if (toSelect) prefillTransferAmount(toSelect);
           syncRowSubmits();
           // Bring the newly-revealed row into view smoothly instead of
           // letting the page's height jump and the scrollbar pop abruptly.
@@ -1135,6 +1153,11 @@
       function placePresetPopover() {
         const popover = document.querySelector(".preset-popover:not(.hidden)");
         if (!popover) return;
+        // In a phone's sheet it opens in place and pushes the form down.
+        if (window.matchMedia("(max-width: 767px)").matches && popover.closest("tr.row-editing:not([data-inline])")) {
+          popover.style.cssText = "";
+          return;
+        }
         const button = popover.previousElementSibling.getBoundingClientRect();
         popover.style.position = "fixed";
         popover.style.margin = "0";
@@ -1192,13 +1215,6 @@
         button.textContent = all ? "Show fewer" : button.dataset.more;
       }
 
-      function prefillTransferAmount(selectEl) {
-        const opt = selectEl.selectedOptions[0];
-        if (!opt || !opt.dataset.needed) return;
-        const amountInput = selectEl.closest("tr").querySelector('input[name="amount"]');
-        if (amountInput) amountInput.value = opt.dataset.needed;
-      }
-
       // `path` override lets the nav-click handler below (#247) mark the
       // clicked item active immediately, before hx-push-url has actually
       // updated location.pathname -- the existing htmx:afterSettle call
@@ -1236,7 +1252,7 @@
       });
 
       document.body.addEventListener("htmx:afterSettle", (evt) => {
-        if (evt.detail.target && evt.detail.target.id === "page-content") {
+        if (isPageContentRequest(evt)) {
           updateActiveTab();
           updateWarnOverflow();
           // The real content just landed in #page-content -- clear the
@@ -1261,7 +1277,7 @@
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
     <script src="{{ url_for('static', path='js/badges.js') }}"></script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=32"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=33"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
     <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}

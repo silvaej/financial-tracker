@@ -180,27 +180,6 @@ def _canvas(amount: float, kind: str) -> tuple[str, dict]:
     return board, {"goal_contributions": [edge]}
 
 
-@pytest.mark.parametrize("action", ["save", "preview"])
-@pytest.mark.parametrize("kind", ["transfer", "goal"])
-def test_canvas_refuses_negative_amounts(client: TestClient, action: str, kind: str) -> None:
-    board, payload = _canvas(-0.01, kind)
-
-    response = client.post(f"/cashflow/{board}/{action}", json=payload)
-
-    assert response.status_code == 422
-    assert "can't be negative" in response.json()["detail"]
-    with TestingSessionLocal() as db:
-        assert not list(db.scalars(select(models.Transfer)))
-        assert not list(db.scalars(select(models.GoalContribution)))
-
-
-@pytest.mark.parametrize("action", ["save", "preview"])
-def test_canvas_accepts_a_connection_with_no_amount_yet(client: TestClient, action: str) -> None:
-    board, payload = _canvas(0, "transfer")
-
-    assert client.post(f"/cashflow/{board}/{action}", json=payload).status_code == 200
-
-
 @pytest.mark.parametrize("day,first", [(1, date(2027, 1, 1)), (15, date(2026, 12, 15))])
 def test_first_board_is_dated_by_the_same_clock_as_the_pages(
     client: TestClient, freeze_today: Callable[[date], None], day: int, first: date

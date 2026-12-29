@@ -50,6 +50,27 @@
   });
   phoneLayout.addEventListener("change", sync);
 
+  // The sheet's payout buttons stand in for the cell's <select> (#334).
+  function syncPayoutButtons() {
+    document.querySelectorAll(".payout-buttons").forEach((group) => {
+      const select = group.parentElement.querySelector("select");
+      group.querySelectorAll("[data-pick]").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.pick === select.value));
+      });
+    });
+  }
+  document.addEventListener("click", (evt) => {
+    const button = evt.target.closest(".payout-buttons [data-pick]");
+    if (!button) return;
+    const select = button.closest("td").querySelector("select");
+    select.value = button.dataset.pick;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    syncPayoutButtons();
+  });
+  // The select only takes its old value after the reset event.
+  document.addEventListener("reset", () => setTimeout(syncPayoutButtons), true);
+
   // Closing discards an edit like Cancel does; a new row keeps what was typed.
   document.addEventListener("click", (evt) => {
     if (evt.target.closest("[data-sheet-backdrop]")) closeOpenRows();

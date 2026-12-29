@@ -11,16 +11,117 @@
     <div>{{ macros.page_title("assets") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/assets/nudge/dismiss", "#assets-page", "See your real net worth", "Track what you own outside your day-to-day channels — savings, investments, property — and Overview's net worth figure follows automatically.") }}
-  <div class="card summary-card mb-5 max-w-xs"
-       title="Sum of everything below — doesn't include money sitting in your channels/accounts.">
+  <div class="card holdings-summary phone-only">
     <div class="card-label">Total assets</div>
-    <div class="card-value">{{ macros.peso(total_assets) }}</div>
-    <div class="summary-note phone-only">Doesn't include money in your channels</div>
+    <div class="card-value">{{ macros.peso(totals.total) }}</div>
+    <div class="holdings-split">
+      <div>
+        <div class="card-label">In channels</div>
+        {{ macros.peso(totals.in_channels) }}
+      </div>
+      <div>
+        <div class="card-label">Other</div>
+        {{ macros.peso(totals.other) }}
+      </div>
+    </div>
+    <div class="summary-note">Credit cards are debt, so they aren't counted</div>
+  </div>
+  <div class="max-md:hidden">
+    <div class="holdings-cards">
+      <div class="card" title="Money in your channels plus your other assets">
+        <div class="card-label">Total assets</div>
+        <div class="card-value">{{ macros.peso(totals.total) }}</div>
+      </div>
+      <div class="card" title="The actual balance of each channel">
+        <div class="card-label">In your channels</div>
+        <div class="card-value">{{ macros.peso(totals.in_channels) }}</div>
+      </div>
+      <div class="card" title="Things you own outside your channels">
+        <div class="card-label">Other assets</div>
+        <div class="card-value">{{ macros.peso(totals.other) }}</div>
+      </div>
+    </div>
+    <p class="holdings-note">Credit cards are debt, so they aren't counted here.</p>
+  </div>
+  <div class="section section-cards" data-list="holdings">
+    <div class="section-title">
+      <span>In your channels{{ macros.count_pill(holdings|length) }}</span>
+      {{ macros.filter_button('holdings', 'channels') }}
+    </div>
+    <div class="table-wrap">
+      <table class="led led-ledger">
+        <colgroup>
+          <col class="col-name-wide">
+          <col>
+          <col class="col-num">
+          <col class="col-actions">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Channel</th>
+            <th>Type</th>
+            <th class="col-right">Balance</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for channel in holdings %}
+            <tr data-row
+                class="row-card row-holding"
+                data-sheet-title="Edit {{ channel.name }} balance"
+                data-key="{{ channel.id }}"
+                data-f-name="{{ channel.name }}"
+                data-f-type="{{ channel.channel_type or '' }}"
+                data-f-balance="{{ channel.current_amount }}">
+              <td data-label="Channel">
+                <span class="inline-flex items-center gap-1.5">{{ macros.channel_label(channel, size=18) }}</span>
+              </td>
+              <td data-label="Type">{{ channel.channel_type or "" }}</td>
+              <td class="num col-right" data-label="Balance">
+                <span class="view-holding-{{ channel.id }}">{{ macros.peso(channel.current_amount) }}</span>
+                <div class="edit-holding-{{ channel.id }} hidden items-center justify-end gap-1">
+                  {{ macros.money_input(name="current_amount", value=channel.current_amount, form="holding-form-" ~ channel.id, label=channel.name ~ " balance", placeholder="0.00", required=true, negative=true) }}
+                </div>
+                <form id="holding-form-{{ channel.id }}"
+                      hx-patch="/assets/channels/{{ channel.id }}"
+                      hx-target="#assets-page"
+                      hx-swap="outerHTML"
+                      autocomplete="off">
+                </form>
+              </td>
+              <td class="led-actions">
+                <div class="view-holding-{{ channel.id }} flex items-center gap-1">
+                  <button type="button"
+                          class="icon-btn hover:bg-accent/15 hover:text-accent"
+                          title="Edit balance"
+                          aria-label="Edit {{ channel.name }} balance"
+                          onclick="toggleEditMode('holding-{{ channel.id }}')">{{ macros.icon_edit() }}</button>
+                </div>
+                {{ macros.edit_actions('holding-' ~ channel.id, 'holding-form-' ~ channel.id) }}
+              </td>
+            </tr>
+          {% else %}
+            {{ macros.empty_row(4, 'channels') }}
+          {% endfor %}
+          {{ macros.nomatch_row(4, 'channels') }}
+        </tbody>
+      </table>
+    </div>
+    {{ macros.pager(holdings|length) }}
+    {% set holding_types = [] %}
+    {% for type in holdings|map(attribute="channel_type")|reject("none")|unique|sort %}
+      {% set _ = holding_types.append((type, type)) %}
+    {% endfor %}
+    {{ macros.filter_dialog("holdings", "channels", [
+      {"key": "name", "label": "Name contains", "type": "text"},
+      {"key": "type", "label": "Type", "type": "chips", "options": holding_types},
+      {"key": "balance", "label": "Balance", "type": "range", "money": true}
+    ]) }}
   </div>
   <div class="section section-cards" data-list="assets">
     <div class="section-title">
-      <span>Assets{{ macros.count_pill(assets|length, "items") }}</span>
-      {{ macros.filter_button('assets', 'assets') }}
+      <span>Other assets{{ macros.count_pill(assets|length) }}</span>
+      {{ macros.filter_button('assets', 'other assets') }}
     </div>
     <form id="add-asset-form"
           autocomplete="off"
@@ -40,7 +141,7 @@
           <tr>
             <th>Name</th>
             <th>Channel</th>
-            <th>Amount</th>
+            <th class="col-right">Amount</th>
             <th></th>
           </tr>
         </thead>
@@ -81,12 +182,12 @@
                           name="channel_id"
                           form="asset-edit-form-{{ asset.id }}"
                           aria-label="Channel">
-                    <option value="">No channel</option>
+                    <option value="">None</option>
                     {% for channel in channels %}{{ macros.channel_option(channel, asset.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
-              <td class="num" data-label="Amount">
+              <td class="num col-right" data-label="Amount">
                 <span class="view-asset-{{ asset.id }}">{{ macros.peso(asset.amount) }}</span>
                 <div class="edit-asset-{{ asset.id }} hidden items-center justify-end gap-1">
                   {{ macros.money_input(name="amount", value=asset.amount, form="asset-edit-form-" ~ asset.id, label="Amount", required=true) }}
@@ -132,7 +233,7 @@
                      name="name"
                      maxlength="255"
                      form="add-asset-form"
-                     placeholder="Asset name"
+                     placeholder="Name"
                      aria-label="Asset name"
                      required>
             </td>
@@ -141,13 +242,13 @@
                       name="channel_id"
                       form="add-asset-form"
                       aria-label="Channel">
-                <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
+                <option value="">None</option>
+                {% for channel in channels %}{{ macros.channel_option(channel, channel.id == default_channel_id) }}{% endfor %}
               </select>
             </td>
-            <td class="num" data-label="Amount">
+            <td class="num col-right" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="amount", form="add-asset-form", label="Amount", placeholder="Amount", required=true) }}
+                {{ macros.money_input(name="amount", form="add-asset-form", label="Amount", placeholder="0.00", required=true) }}
               </div>
             </td>
             {{ macros.add_actions('asset', 'Add asset') }}
@@ -157,10 +258,10 @@
     </div>
     {{ macros.pager(assets|length) }}
     {{ macros.filter_dialog("assets", "assets", [
-        {"key": "name", "label": "Name contains", "type": "text"},
-        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
-        {"key": "amount", "label": "Amount", "type": "range", "money": true}
-        ]) }}
+      {"key": "name", "label": "Name contains", "type": "text"},
+      {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+      {"key": "amount", "label": "Amount", "type": "range", "money": true}
+    ]) }}
   </div>
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>
   {{ macros.add_bar('Add asset', {'data-add-row': 'add-asset-row', 'data-add-trigger': 'add-asset-trigger'}) }}

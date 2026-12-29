@@ -46,21 +46,11 @@ def _board_id(client: TestClient) -> str:
     return match.group(1)
 
 
-def _place_channel(client: TestClient, board_id: str, channel_id: str) -> None:
-    response = client.post(
-        f"/channels/{channel_id}/placement",
-        data={"payout_id": board_id, "x": "0", "y": "0"},
-    )
-    assert response.status_code == 200
-
-
 def test_create_update_delete_transfer(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
     _create_payout_template(client, 15, "1000", a)
     board_id = _board_id(client)
-    _place_channel(client, board_id, a)
-    _place_channel(client, board_id, b)
 
     create = client.post(
         "/transfers",
@@ -72,7 +62,7 @@ def test_create_update_delete_transfer(client: TestClient) -> None:
         },
     )
     assert create.status_code == 200
-    match = re.search(r'data-edge-id="transfer-(\d+)"', create.text)
+    match = re.search(r'hx-patch="/transfers/(\d+)"', create.text)
     assert match is not None
     transfer_id = match.group(1)
 
@@ -88,8 +78,6 @@ def test_create_transfer_rejects_zero_or_negative_amount(client: TestClient) -> 
     b = _create_channel(client, "Channel B")
     _create_payout_template(client, 15, "1000", a)
     board_id = _board_id(client)
-    _place_channel(client, board_id, a)
-    _place_channel(client, board_id, b)
 
     for amount in ("0", "-300"):
         response = client.post(
@@ -109,8 +97,6 @@ def test_update_transfer_rejects_zero_or_negative_amount(client: TestClient) -> 
     b = _create_channel(client, "Channel B")
     _create_payout_template(client, 15, "1000", a)
     board_id = _board_id(client)
-    _place_channel(client, board_id, a)
-    _place_channel(client, board_id, b)
 
     create = client.post(
         "/transfers",
@@ -121,7 +107,7 @@ def test_update_transfer_rejects_zero_or_negative_amount(client: TestClient) -> 
             "amount": "300",
         },
     )
-    match = re.search(r'data-edge-id="transfer-(\d+)"', create.text)
+    match = re.search(r'hx-patch="/transfers/(\d+)"', create.text)
     assert match is not None
     transfer_id = match.group(1)
 
@@ -139,8 +125,6 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
     # Day 1: the first board is always in the month Cash Flow opens on.
     _create_payout_template(client, 1, "1000", a)
     board_id = _board_id(client)
-    _place_channel(client, board_id, a)
-    _place_channel(client, board_id, b)
 
     client.post(
         "/transfers",
@@ -176,19 +160,17 @@ def test_channel_balances_reflect_income_transfers_and_expenses(client: TestClie
     assert "250.00" in response.text
 
 
-def test_cashflow_canvas_shows_channel_nodes_with_balances(
+def test_cashflow_map_shows_accounts_with_balances(
     client: TestClient,
 ) -> None:
-    """B has a 500 expense and no income/transfers yet, so its canvas node
+    """B has a 500 expense and no income/transfers yet, so its map card
     should show a -500.00 balance; A (the receiving channel) should show
     its untouched 1000 income.
     """
     a = _create_channel(client, "Channel A")
     b = _create_channel(client, "Channel B")
     _create_payout_template(client, 15, "1000", a)
-    board_id = _board_id(client)
-    _place_channel(client, board_id, a)
-    _place_channel(client, board_id, b)
+    _board_id(client)
 
     client.post(
         "/expenses",
@@ -202,8 +184,8 @@ def test_cashflow_canvas_shows_channel_nodes_with_balances(
 
     response = client.get("/cashflow")
     assert response.status_code == 200
-    assert f'data-node-id="channel-{a}"' in response.text
-    assert f'data-node-id="channel-{b}"' in response.text
+    assert f'data-node="{a}"' in response.text
+    assert f'data-node="{b}"' in response.text
     assert "1,000.00" in response.text
     assert "-₱500.00" in response.text
 
@@ -323,18 +305,12 @@ def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
             assert balances[channel_a.id] == pytest.approx(expected[i][0])
             assert balances[channel_b.id] == pytest.approx(expected[i][1])
 
-        # cashflow_page_data for this specific last month -- its
-        # balance_by_channel/carry_in must agree with that last month's
-        # channel_balances() and the second-to-last month's ending balance,
-        # respectively -- both code paths share the same O(n) internal
-        # computation.
+        # The page's own figures for the last month agree.
         page_data = crud.cashflow_page_data(db, TEST_USER_ID, year=2026, month=month_count)
         assert len(page_data["payout_data"]) == 1
-        entry = page_data["payout_data"][0]
-        assert entry["balance_by_channel"][channel_a.id] == pytest.approx(expected[-1][0])
-        assert entry["balance_by_channel"][channel_b.id] == pytest.approx(expected[-1][1])
-        assert entry["carry_in"][channel_a.id] == pytest.approx(expected[-2][0])
-        assert entry["carry_in"][channel_b.id] == pytest.approx(expected[-2][1])
+        rows = {r["channel"].id: r["net"] for r in page_data["payout_data"][0]["balance_rows"]}
+        assert rows[channel_a.id] == pytest.approx(expected[-1][0])
+        assert rows[channel_b.id] == pytest.approx(expected[-1][1])
     finally:
         db.close()
 

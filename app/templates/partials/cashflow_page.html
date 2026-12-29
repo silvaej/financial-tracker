@@ -1,23 +1,13 @@
 {% import "macros.html" as macros with context %}
-{# Phone layout (#276): one payout's list at a time, in place of the canvas. #}
-{% set payout_segments = [] %}
-{% for data in payout_data %}
-  {% set _ = payout_segments.append((data.title, data.title)) %}
-{% endfor %}
-<div id="cashflow-page" class="card-lists">
-  <div class="page-head">
-    <div>{{ macros.page_title("cashflow") }}</div>
-    {% if payout_data %}{{ macros.segmented_control("cashflow", payout_segments, label="Payout") }}{% endif %}
-  </div>
-  {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
-  {{ macros.nudge_banner(show_payout_notice, "/cashflow/notice/dismiss?year=" ~ nav.year ~ "&month=" ~ nav.month, "#cashflow-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
-  <div class="month-nav">
-    <div class="month-nav-controls">
+{% macro month_nav() %}
+  <div class="month-nav-controls">
+    {% for label, y, m, d in [("Previous month", nav.prev_year, nav.prev_month, "M12 4l-6 6 6 6"), ("Next month", nav.next_year, nav.next_month, "M8 4l6 6-6 6")] %}
+      {% if loop.last %}<span class="month-nav-label">{{ month_label(nav.year, nav.month) }}</span>{% endif %}
       <a class="icon-btn"
-         aria-label="Previous month"
-         title="Previous month"
-         href="/cashflow?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
-         hx-get="/cashflow?year={{ nav.prev_year }}&amp;month={{ nav.prev_month }}"
+         aria-label="{{ label }}"
+         title="{{ label }}"
+         href="/cashflow?year={{ y }}&amp;month={{ m }}"
+         hx-get="/cashflow?year={{ y }}&amp;month={{ m }}"
          hx-target="#cashflow-page"
          hx-swap="outerHTML"
          hx-push-url="true">
@@ -28,32 +18,11 @@
              stroke-width="2"
              stroke-linecap="round"
              stroke-linejoin="round">
-          <path d="M12 4l-6 6 6 6"></path>
+          <path d="{{ d }}"></path>
         </svg>
       </a>
-      <span class="month-nav-label">{{ month_label(nav.year, nav.month) }}</span>
-      <a class="icon-btn"
-         aria-label="Next month"
-         title="Next month"
-         href="/cashflow?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
-         hx-get="/cashflow?year={{ nav.next_year }}&amp;month={{ nav.next_month }}"
-         hx-target="#cashflow-page"
-         hx-swap="outerHTML"
-         hx-push-url="true">
-        <svg class="w-3.5 h-3.5"
-             viewBox="0 0 20 20"
-             fill="none"
-             stroke="currentColor"
-             stroke-width="2"
-             stroke-linecap="round"
-             stroke-linejoin="round">
-          <path d="M8 4l6 6-6 6"></path>
-        </svg>
-      </a>
-    </div>
-    {% if nav.is_current_month %}
-      <span class="pill">This month</span>
-    {% else %}
+    {% endfor %}
+    {% if not nav.is_current_month %}
       <a class="pill cursor-pointer"
          href="/cashflow"
          hx-get="/cashflow"
@@ -62,443 +31,577 @@
          hx-push-url="true">Jump to today</a>
     {% endif %}
   </div>
-  {% for data in payout_data %}
-    <div class="phone-only{{ '' if loop.first else ' segment-off' }}"
-         data-segment-group="cashflow"
-         data-segment-panel="{{ data.title }}">
-      {% for names, when in [(data.short_always, "on every payout"), (data.short_now, "this payout")] %}
-        {% if names %}
-          <div class="cf-warn warn-red">
-            <span class="cf-dot"></span>
-            <div>
-              <strong>{{ names[0] ~ " is" if names|length == 1 else names|length ~ " channels are" }} short {{ when }}</strong>
-              {% if names|length > 1 %}<div class="cf-warn-names">{{ names|join(", ") }}</div>{% endif %}
-            </div>
-          </div>
-        {% endif %}
-      {% endfor %}
-      {% set unfunded = data.warnings.underfunded_goals %}
-      {% if unfunded %}
-        <div class="cf-warn warn-amber">
-          <span class="cf-dot"></span>
-          <div>
-            <strong>{{ unfunded[0] ~ " isn't" if unfunded|length == 1 else unfunded|length ~ " goals aren't" }} fully funded this payout</strong>
-            {% if unfunded|length > 1 %}<div class="cf-warn-names">{{ unfunded|join(", ") }}</div>{% endif %}
-          </div>
-        </div>
-      {% endif %}
-      <div class="section">
-        <h2 class="cf-title">After this payout</h2>
-        {% for row in data.balance_rows %}
-          <div class="cf-balance">
-            {{ macros.channel_badge(row.channel) }}
-            <div class="cf-balance-body">
-              <div class="cf-balance-head">
-                <span>{{ row.channel.name }}</span>
-                <span class="num cf-net{{ ' card-value-neg' if row.net < 0 }}">{{ macros.peso(row.net) }}</span>
-              </div>
-              <div class="cf-flow">
-                {{ macros.peso(row.money_in) }} in &middot; {{ macros.peso(row.money_out) }} out
-                {% if row.carried %}
-                  <br>
-                  {{ macros.peso(row.carried) }} carried over
-                {% endif %}
-              </div>
-            </div>
-          </div>
+{% endmacro %}
+{# Sends the change and swaps the page for the server's answer. #}
+{% macro swaps() -%}
+  hx-target="#cashflow-page" hx-swap="outerHTML"
+{%- endmacro %}
+{% macro chip(value) -%}
+  <span class="cf-chip cf-chip-{{ value[1] }}">{{ value[0] }}</span>
+{%- endmacro %}
+{# Choose a channel or goal to send to, and how much. #}
+{% macro destination_select(form=none, chosen=none) %}
+  <select class="field"
+          name="destination"
+          {% if form %}form="{{ form }}"{% endif %}
+          aria-label="To"
+          required>
+    <option value="">Choose a channel or goal</option>
+    <optgroup label="Channels">
+      {% for channel in channels %}{{ macros.channel_option(channel, channel.id == chosen, value="channel-" ~ channel.id) }}{% endfor %}
+    </optgroup>
+    {% if goals %}
+      <optgroup label="Goals">
+        {% for goal in goals %}<option value="goal-{{ goal.id }}">{{ goal.name }}</option>{% endfor %}
+      </optgroup>
+    {% endif %}
+  </select>
+{% endmacro %}
+{% macro move_row(move, payout_id) %}
+  <tr class="row-card row-move cf-row{{ ' cf-sent' if move.sent }}"
+      data-sheet-title="Edit transfer"
+      data-return-focus="#add-move-{{ payout_id }}-trigger">
+    <td data-label="Sent">
+      <label class="cf-tick">
+        <input type="checkbox"
+               {{ "checked" if move.sent }}
+               aria-label="Mark {{ macros.peso(move.amount) }} to {{ move.name }} as sent"
+               hx-patch="{{ move.url }}/sent"
+               hx-vals='{"sent": "{{ "false" if move.sent else "true" }}"}'
+               {{ swaps() }}>
+      </label>
+    </td>
+    <td data-label="Name">
+      <div class="view-{{ move.key }} cf-to">
+        <span class="cf-arrow" aria-hidden="true">→</span>
+        {% if move.goal %}
+          <span class="badge badge-md cf-star" aria-hidden="true">★</span>
         {% else %}
-          <p class="cf-empty">Nothing moves on this payout yet.</p>
-        {% endfor %}
+          {{ macros.channel_badge(move.target) }}
+        {% endif %}
+        <span class="cf-to-text">
+          <span class="cf-to-name">{{ move.name }}</span>
+          <span class="cf-why{{ ' cf-why-warn' if move.why_warn }}">{{ move.why }}</span>
+        </span>
       </div>
-      <div class="section">
-        <h2 class="cf-title">Transfers</h2>
-        <form id="add-move-{{ data.payout_id }}-form"
-              autocomplete="off"
-              hx-post="/transfers"
-              hx-target="#cashflow-page"
-              hx-swap="outerHTML">
-          <input type="hidden" name="payout_id" value="{{ data.payout_id }}">
-        </form>
-        <div class="table-wrap">
-          <table class="led led-moves">
-            <colgroup>
-              <col>
-              <col>
-              <col>
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Amount</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for move in data.moves %}
-                <tr class="row-card row-move"
-                    data-sheet-title="Edit transfer"
-                    data-return-focus="#add-move-{{ data.payout_id }}-trigger">
-                  <td data-label="Name">
-                    <button type="button"
-                            class="view-{{ move.key }} cf-move"
-                            onclick="toggleEditMode('{{ move.key }}')">
-                      <span class="cf-move-names">
-                        <span>{{ move.destination }}</span>
-                        <span class="cf-move-from">from {{ move.source }}{{ " · goal" if move.is_goal }}</span>
-                      </span>
-                      <span class="num">{{ macros.peso(move.amount) }}</span>
-                    </button>
-                    <div class="edit-{{ move.key }} hidden">
-                      <p class="cf-route">From {{ move.source }} to {{ move.destination }}{{ " (goal)" if move.is_goal }}</p>
-                      <button type="button"
-                              class="ed-link ed-link-danger sheet-only"
-                              hx-delete="{{ move.url }}"
-                              hx-target="#cashflow-page"
-                              hx-swap="outerHTML"
-                              hx-confirm="Remove this transfer?">Remove transfer</button>
-                    </div>
-                  </td>
-                  <td class="num" data-label="Amount">
-                    <div class="edit-{{ move.key }} hidden items-center gap-1">
-                      {{ macros.money_input(name="amount", value=move.amount, form=move.key ~ "-form", label="Amount", required=true, width="w-full") }}
-                    </div>
-                  </td>
-                  <td class="led-actions">
-                    <div class="view-{{ move.key }}"></div>
-                    <form id="{{ move.key }}-form"
-                          autocomplete="off"
-                          hx-patch="{{ move.url }}"
-                          hx-target="#cashflow-page"
-                          hx-swap="outerHTML">
-                    </form>
-                    {{ macros.edit_actions(move.key, move.key ~ '-form') }}
-                  </td>
-                </tr>
-              {% else %}
-                <tr>
-                  <td colspan="3" class="cf-empty">No transfers yet</td>
-                </tr>
-              {% endfor %}
-              <tr id="add-move-{{ data.payout_id }}-row"
-                  class="row-editing row-move hidden"
-                  data-sheet-title="Add transfer"
-                  data-add-trigger="add-move-{{ data.payout_id }}-trigger">
-                <td data-label="From">
-                  <select class="field"
-                          name="from_channel_id"
-                          form="add-move-{{ data.payout_id }}-form"
-                          aria-label="From"
-                          required>
-                    {% for channel in channels %}{{ macros.channel_option(channel, channel.id == data.receiving_channel_id) }}{% endfor %}
-                  </select>
-                </td>
-                <td data-label="To">
-                  <select class="field"
-                          name="destination"
-                          form="add-move-{{ data.payout_id }}-form"
-                          aria-label="To"
-                          required>
-                    <option value="">Choose a channel or goal</option>
-                    <optgroup label="Channels">
-                      {% for channel in channels %}{{ macros.channel_option(channel, value="channel-" ~ channel.id) }}{% endfor %}
-                    </optgroup>
-                    {% if goals %}
-                      <optgroup label="Goals">
-                        {% for entry in goals %}<option value="goal-{{ entry.goal.id }}">{{ entry.goal.name }}</option>{% endfor %}
-                      </optgroup>
-                    {% endif %}
-                  </select>
-                </td>
-                <td class="num" data-label="Amount">
-                  <div class="flex items-center gap-1">
-                    {{ macros.money_input(name="amount", form="add-move-" ~ data.payout_id ~ "-form", label="Amount", required=true, width="w-full") }}
-                  </div>
-                </td>
-                {{ macros.add_actions('move-' ~ data.payout_id, 'Add transfer') }}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <div class="edit-{{ move.key }} hidden">
+        <p class="cf-route">From {{ move.source.name }} to {{ move.name }}</p>
         <button type="button"
-                id="add-move-{{ data.payout_id }}-trigger"
-                class="add-bar-btn cf-add"
-                data-add-row="add-move-{{ data.payout_id }}-row"
-                data-add-trigger="add-move-{{ data.payout_id }}-trigger">+ Add transfer</button>
+                class="ed-link ed-link-danger sheet-only"
+                hx-delete="{{ move.url }}"
+                {{ swaps() }}
+                hx-confirm="Remove this transfer?">Remove transfer</button>
+      </div>
+    </td>
+    <td data-label="Due">{{ chip(move.chip) }}</td>
+    <td class="num" data-label="Amount">
+      <span class="view-{{ move.key }} cf-amount">
+        {{ macros.peso(move.amount) }}
+        <button type="button"
+                class="icon-btn max-md:hidden"
+                title="Copy amount"
+                aria-label="Copy amount"
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
+      </span>
+      <div class="edit-{{ move.key }} hidden items-center gap-1">
+        {{ macros.money_input(name="amount", value=move.amount, form=move.key ~ "-form", label="Amount", required=true, width="w-full") }}
+      </div>
+    </td>
+    <td class="led-actions">
+      <div class="view-{{ move.key }} flex items-center justify-end gap-1">
+        {# A phone has copy with the row's other actions, not beside the amount. #}
+        <button type="button"
+                class="icon-btn md:hidden"
+                title="Copy amount"
+                aria-label="Copy amount"
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
+        {% if move.target %}{{ macros.qr_button(move.target) }}{% endif %}
+        <button type="button"
+                class="icon-btn hover:bg-accent/15 hover:text-accent"
+                title="Edit transfer"
+                aria-label="Edit transfer to {{ move.name }}"
+                onclick="toggleEditMode('{{ move.key }}')">{{ macros.icon_edit() }}</button>
+      </div>
+      <form id="{{ move.key }}-form"
+            autocomplete="off"
+            hx-patch="{{ move.url }}"
+            {{ swaps() }}>
+      </form>
+      {{ macros.edit_actions(move.key, move.key ~ '-form') }}
+      <button type="button"
+              class="edit-{{ move.key }} hidden icon-btn icon-btn-danger max-md:!hidden"
+              title="Remove transfer"
+              aria-label="Remove transfer to {{ move.name }}"
+              hx-delete="{{ move.url }}"
+              {{ swaps() }}
+              hx-confirm="Remove this transfer?">{{ macros.icon_delete() }}</button>
+    </td>
+  </tr>
+{% endmacro %}
+{% macro shortfall(data) %}
+  {% if data.short %}
+    <div class="cf-short">
+      <div class="flex-1 min-w-0">
+        <strong>{{ data.short|length }} bank{{ '' if data.short|length == 1 else 's' }} will still be short</strong>
+        <div class="cf-short-list">
+          {% for channel, amount in data.short %}
+            {{ channel.name }} {{ macros.peso(amount) }}{{ " · " if not loop.last }}
+          {% endfor %}
+        </div>
+      </div>
+      <button type="button"
+              class="add-btn"
+              hx-post="/cashflow/{{ data.payout_id }}/top-up"
+              {{ swaps() }}>Add {{ macros.peso(data.short_total) }} from {{ data.receiving_channel.name }}</button>
+    </div>
+  {% elif data.top_ups %}
+    <div class="cf-topped">
+      <span>{{ data.top_ups }} top-up{{ '' if data.top_ups == 1 else 's' }} added from {{ data.receiving_channel.name }}</span>
+      <button type="button"
+              class="btn-secondary"
+              hx-delete="/cashflow/{{ data.payout_id }}/top-up"
+              {{ swaps() }}>Undo</button>
+    </div>
+  {% endif %}
+  {% if data.source_short %}
+    <div class="cf-short">
+      <div>
+        <strong>{{ data.receiving_channel.name }} will be short</strong>
+        <div class="cf-short-list">This payout needs {{ macros.peso(data.source_short) }} more than it has.</div>
       </div>
     </div>
-    <div class="section max-md:hidden">
-      <div class="section-title">{{ data.title }} cash flow</div>
-      {% if data.warnings.unfunded_channels or data.warnings.underfunded_goals %}
-        <div class="warn-banner">
-          {% for name in data.warnings.unfunded_channels %}
-            <span class="warn-pill warn-red">{{ name }} is short this payout</span>
-          {% endfor %}
-          {% for name in data.warnings.underfunded_goals %}
-            <span class="warn-pill warn-amber">{{ name }} isn't fully funded this payout</span>
-          {% endfor %}
+  {% endif %}
+{% endmacro %}
+{# One map popover: amounts to edit or mark sent. #}
+{% macro edge_pop(id, title, moves) %}
+  <div class="map-pop hidden"
+       id="{{ id }}"
+       role="dialog"
+       aria-label="{{ title }}">
+    <div class="map-pop-title">{{ title }}</div>
+    {% for move in moves %}
+      <div class="map-pop-move">
+        <form class="flex items-center gap-1"
+              autocomplete="off"
+              hx-patch="{{ move.url }}"
+              {{ swaps() }}>
+          {{ macros.money_input(name="amount", value=move.amount, label="Amount", required=true, width="w-full") }}
+          <button type="submit" class="icon-btn" title="Save" aria-label="Save">{{ macros.icon_check() }}</button>
+        </form>
+        <div class="flex items-center justify-between">
+          <label class="map-pop-sent">
+            <input type="checkbox"
+                   {{ "checked" if move.sent }}
+                   hx-patch="{{ move.url }}/sent"
+                   hx-vals='{"sent": "{{ "false" if move.sent else "true" }}"}'
+                   {{ swaps() }}>
+            Sent
+          </label>
+          <button type="button"
+                  class="icon-btn icon-btn-danger"
+                  title="Remove transfer"
+                  aria-label="Remove transfer"
+                  hx-delete="{{ move.url }}"
+                  {{ swaps() }}
+                  hx-confirm="Remove this transfer?">{{ macros.icon_delete() }}</button>
         </div>
-      {% endif %}
-      <div class="toolbox">
-        {% for channel in data.available_channels %}
-          {% set exp = data.expenses_by_channel.get(channel.id) %}
-          <div class="toolbox-item"
-               data-node-id="channel-{{ channel.id }}"
-               data-node-kind="channel"
-               {% if exp %}data-expenses="{{ exp.items_json }}"{% endif %}>
-            {{ macros.channel_badge(channel) }}
-            <span class="text-xs font-semibold">{{ macros.channel_name(channel) }}</span>
-            {{ macros.qr_button(channel) }}
-          </div>
-        {% endfor %}
-        {% for entry in data.available_goals %}
-          <div class="toolbox-item toolbox-item-goal"
-               data-node-id="goal-{{ entry.goal.id }}"
-               data-node-kind="goal"
-               data-per-payout="{{ entry.per_payout }}">
-            <span class="text-xs font-semibold">{{ entry.goal.name }}</span>
-          </div>
-        {% endfor %}
-        {% if not data.available_channels and not data.available_goals %}
-          <span class="toolbox-empty text-xs text-ink-soft py-1">Everything is already on the canvas.</span>
-        {% endif %}
       </div>
-      <div class="canvas" data-payout-id="{{ data.payout_id }}">
-        <div class="canvas-inner">
-          <svg class="canvas-edges">
-            {% for item in data.transfers %}
-              {% set transfer = item.transfer %}
-              {% if transfer.from_channel_id in data.position_by_channel and transfer.to_channel_id in data.position_by_channel %}
-                <path class="canvas-edge-line" data-edge-id="transfer-{{ transfer.id }}" data-from="channel-{{ transfer.from_channel_id }}" data-to="channel-{{ transfer.to_channel_id }}">
-                </path>
-              {% endif %}
-            {% endfor %}
-            {% for gc in data.goal_contributions %}
-              {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.goal_node_ids %}
-                <path class="canvas-edge-line" data-edge-id="goal-contribution-{{ gc.id }}" data-from="channel-{{ gc.channel_id }}" data-to="goal-{{ gc.goal_id }}">
-                </path>
-              {% endif %}
-            {% endfor %}
-            {% for channel_id, entry in data.expenses_by_channel.items() %}
-              {% if channel_id in data.position_by_channel %}
-                <path class="canvas-edge-line" data-edge-id="expense-{{ channel_id }}" data-from="channel-{{ channel_id }}" data-to="expense-{{ channel_id }}">
-                </path>
-              {% endif %}
-            {% endfor %}
+    {% endfor %}
+    <button type="button" class="btn-secondary" data-pop-close>Close</button>
+  </div>
+{% endmacro %}
+{% macro add_pop(id, title, payout_id, source_id, chosen=none) %}
+  <div class="map-pop hidden"
+       id="{{ id }}"
+       role="dialog"
+       aria-label="{{ title }}">
+    <div class="map-pop-title">{{ title }}</div>
+    <form class="map-pop-move"
+          autocomplete="off"
+          hx-post="/transfers"
+          {{ swaps() }}>
+      <input type="hidden" name="payout_id" value="{{ payout_id }}">
+      <input type="hidden" name="from_channel_id" value="{{ source_id }}">
+      {{ destination_select(chosen=chosen) }}
+      {{ macros.money_input(name="amount", label="Amount", placeholder="0.00", required=true, width="w-full") }}
+      <div class="flex justify-end gap-1">
+        <button type="button" class="btn-secondary" data-pop-close>Cancel</button>
+        <button type="submit" class="add-btn">Add transfer</button>
+      </div>
+    </form>
+  </div>
+{% endmacro %}
+{% macro map_view(data) %}
+  {% set map = data.map %}
+  <section class="section map-card"
+           aria-label="Map"
+           data-map="{{ data.payout_id }}">
+    <div class="map-bar">
+      <div class="map-legend">
+        <span><span class="map-dot" aria-hidden="true"></span>A bill depends on it</span>
+        <span><span class="map-sent-key" aria-hidden="true"></span>Sent</span>
+        <span>Drag a bank up or down to reorder</span>
+      </div>
+      <span class="map-saved" role="status">Saved</span>
+      <button type="button" class="btn-secondary" data-map-undo disabled>Undo</button>
+      <button type="button"
+              class="btn-secondary"
+              data-map-reset
+              hx-delete="/cashflow/{{ data.payout_id }}/order"
+              {{ swaps() }}
+              {{ "disabled" if not map.reordered }}>Reset order</button>
+      <div class="map-zoom">
+        <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
+        <button type="button" data-zoom="fit" aria-label="Fit to width">100%</button>
+        <button type="button" data-zoom="in" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="map-viewport">
+      <div class="map-sizer">
+        <div class="map-stage" data-columns="{{ map.columns }}">
+          <svg class="map-lines" aria-hidden="true">
           </svg>
-          {% for channel in data.placed_channels %}
-            {% set pos = data.position_by_channel[channel.id] %}
-            <div class="canvas-node {{ 'canvas-node-warn' if channel.name in data.warnings.unfunded_channels else '' }}"
-                 data-node-id="channel-{{ channel.id }}"
-                 data-node-kind="channel"
-                 data-position-url="/channels/{{ channel.id }}/placement"
-                 {% if channel.id in data.saved_channel_ids %}data-saved="true"{% endif %}
-                 data-x="{{ pos[0] }}"
-                 data-y="{{ pos[1] }}"
-                 style="--rail: {{ channel.color }}">
-              <button type="button" class="canvas-node-remove" title="Remove from canvas">&times;</button>
-              <div class="flex items-center gap-1.5">
-                {{ macros.channel_badge(channel) }}
-                <span class="text-sm font-semibold">{{ macros.channel_name(channel) }}</span>
-                {{ macros.qr_button(channel) }}
+          {% for node in map.nodes %}
+            {% set cid = node.channel.id %}
+            <div class="map-node{{ ' map-node-short' if node.net < 0 }}"
+                 data-node="{{ cid }}"
+                 data-col="{{ node.column }}"
+                 data-row="{{ node.row }}"
+                 {% if node.parent is not none %}data-parent="{{ node.parent }}"{% endif %}>
+              <div class="map-node-head">
+                {% if node.siblings > 1 %}
+                  <button type="button"
+                          class="map-grip"
+                          data-grip
+                          title="Move {{ node.channel.name }} up or down"
+                          aria-label="Move {{ node.channel.name }} up or down">⋮</button>
+                {% endif %}
+                {{ macros.channel_badge(node.channel) }}
+                <span class="map-node-name">{{ node.channel.name }}</span>
+                {{ macros.qr_button(node.channel) }}
+                <button type="button"
+                        class="icon-btn"
+                        data-pop="add-{{ data.payout_id }}-{{ cid }}"
+                        title="Add transfer from {{ node.channel.name }}"
+                        aria-label="Add transfer from {{ node.channel.name }}">+</button>
               </div>
-              <div class="num text-sm mt-1 {{ 'card-value-neg' if data.balance_by_channel.get(channel.id, 0) < 0 else '' }}"
-                   data-role="node-balance">{{ macros.peso(data.balance_by_channel.get(channel.id, 0) ) }}</div>
-              {% if data.carry_in.get(channel.id) %}
-                <div class="text-[10px] text-ink-soft">{{ macros.peso(data.carry_in.get(channel.id) ) }} carried in</div>
+              <div class="map-row map-net">
+                <span>{{ "Ends short" if node.net < 0 else "Ends with" }}</span>
+                <span class="num">{{ macros.peso(node.net) }}</span>
+              </div>
+              {% if node.payday %}
+                <div class="map-row map-payday">
+                  <span>Payday</span><span class="num">+{{ macros.peso(node.payday) }}</span>
+                </div>
               {% endif %}
-              <span class="canvas-node-warn-badge">
-                <svg viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 2 1 17h18L10 2Zm0 5.5c.5 0 .9.4.9.9v4a.9.9 0 0 1-1.8 0v-4c0-.5.4-.9.9-.9Zm0 8.4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
-                </svg>
-              </span>
+              {% for edge in node.also_from %}
+                <button type="button"
+                        class="map-row"
+                        data-pop="edge-{{ data.payout_id }}-{{ edge.key }}">
+                  <span>Also from {{ edge.source.name }}</span><span class="num">{{ macros.peso(edge.amount) }}</span>
+                </button>
+              {% endfor %}
+              {% for edge in node.sends_to %}
+                <button type="button"
+                        class="map-row"
+                        data-pop="edge-{{ data.payout_id }}-{{ edge.key }}">
+                  <span>Sends to {{ edge.target.name }}</span><span class="num">{{ macros.peso(edge.amount) }}</span>
+                </button>
+              {% endfor %}
+              {% if node.bills %}
+                <button type="button" class="map-row" data-bills aria-expanded="false">
+                  <span>{{ node.bills|length }} bill{{ '' if node.bills|length == 1 else 's' }} ▾</span>
+                  <span class="num">{{ macros.peso(node.bills|sum(attribute="amount")) }}</span>
+                </button>
+                {% for bill in node.bills %}
+                  <div class="map-row map-bill" hidden>
+                    <span>{{ bill.name }}</span><span class="num">{{ macros.peso(bill.amount) }}</span>
+                  </div>
+                {% endfor %}
+              {% endif %}
+              {% for move in node.goals %}
+                <button type="button" class="map-row map-goal" data-pop="goal-{{ move.key }}">
+                  <span>★ {{ move.name }}</span>
+                  <span class="num">{{ "✓ " if move.sent }}{{ macros.peso(move.amount) }}</span>
+                </button>
+              {% endfor %}
+              {% if node.step %}<span class="map-step"
+                                      aria-label="Step {{ node.step }}">{{ node.step }}</span>{% endif %}
             </div>
           {% endfor %}
-          {% for channel_id, entry in data.expenses_by_channel.items() %}
-            {% if channel_id in data.position_by_channel %}
-              {% set dragged_to = data.expense_positions.get(channel_id) %}
-              {% set pos = dragged_to or data.position_by_channel[channel_id] %}
-              <div class="canvas-node canvas-node-expense"
-                   data-node-id="expense-{{ channel_id }}"
-                   data-node-kind="expense"
-                   {% if dragged_to %}data-manually-positioned="true"{% endif %}
-                   data-x="{{ pos[0] }}"
-                   data-y="{{ pos[1] }}">
-                <div class="canvas-node-expense-card">
-                  <div class="text-sm font-semibold">Expenses</div>
-                  <div class="num text-sm mt-1 card-value-neg" data-role="node-balance">{{ macros.peso(entry.total) }}</div>
-                </div>
-                <div class="canvas-expense-detail">
-                  <div class="canvas-expense-detail-title">Breakdown</div>
-                  <ul>
-                    {% for item in entry['items'] %}
-                      <li><span>{{ item.name }}</span><span class="num">{{ macros.peso(item.amount) }}</span></li>
-                    {% endfor %}
-                  </ul>
-                </div>
-              </div>
-            {% endif %}
+          {% for edge in map.tree %}
+            <button type="button"
+                    class="map-chip{{ ' map-chip-sent' if edge.sent }}"
+                    data-chip
+                    data-from="{{ edge.source.id }}"
+                    data-to="{{ edge.target.id }}"
+                    data-pop="edge-{{ data.payout_id }}-{{ edge.key }}"
+                    aria-label="{{ edge.source.name }} to {{ edge.target.name }}, {{ macros.peso(edge.amount) }}{{ ', sent' if edge.sent }}">
+              {% if edge.urgent %}<span class="map-dot" aria-hidden="true"></span>{% endif %}
+              {% if edge.sent %}<span aria-hidden="true">✓</span>{% endif %}
+              {{ macros.peso(edge.amount) }}
+            </button>
           {% endfor %}
-          {% for channel_id, entries in data.goals_by_channel.items() %}
-            {% if channel_id in data.position_by_channel %}
-              {% set channel_pos = data.position_by_channel[channel_id] %}
-              {% for g in entries %}
-                {% set goal = g.goal %}
-                {% set contributed = g.contributed %}
-                {% set pct = ((100 * contributed / g.per_payout) if g.per_payout else 100) | round(1) %}
-                {% set pct = [pct, 100] | min %}
-                {% set pct = [pct, 0] | max %}
-                <div class="canvas-node canvas-node-goal {{ 'canvas-node-warn' if goal.name in data.warnings.underfunded_goals else '' }}"
-                     data-node-id="goal-{{ goal.id }}"
-                     data-node-kind="goal"
-                     data-auto-attached="true"
-                     data-channel-id="{{ channel_id }}"
-                     data-per-payout="{{ g.per_payout }}"
-                     data-x="{{ channel_pos[0] }}"
-                     data-y="{{ channel_pos[1] }}">
-                  <div class="text-sm font-semibold">{{ goal.name }}</div>
-                  <div class="num text-sm mt-1" data-role="node-balance">
-                    {{ macros.peso(contributed) }} / {{ macros.peso(g.per_payout) }}
+          {% for edge in map.edges %}
+            {{ edge_pop("edge-" ~ data.payout_id ~ "-" ~ edge.key, edge.source.name ~ " → " ~ edge.target.name, edge.moves) }}
+          {% endfor %}
+          {% for move in map.goals %}
+            {{ edge_pop("goal-" ~ move.key, move.source.name ~ " → " ~ move.name, [move]) }}
+          {% endfor %}
+          {% for node in map.nodes %}
+            {{ add_pop("add-" ~ data.payout_id ~ "-" ~ node.channel.id, "Send from " ~ node.channel.name, data.payout_id, node.channel.id) }}
+          {% endfor %}
+          {% if data.receiving_channel %}
+            {% for idle in map.idle %}
+              {{ add_pop("idle-" ~ data.payout_id ~ "-" ~ idle.channel.id, "Send to " ~ idle.channel.name, data.payout_id, data.receiving_channel.id, idle.channel.id) }}
+            {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% if map.idle %}
+      <div class="map-idle">
+        <span>Not moving this payout</span>
+        {% for idle in map.idle %}
+          <button type="button"
+                  class="map-idle-item"
+                  {% if data.receiving_channel %} data-pop="idle-{{ data.payout_id }}-{{ idle.channel.id }}" aria-label="Send to {{ idle.channel.name }}" {% else %} disabled {% endif %}>
+            {{ macros.channel_badge(idle.channel) }}
+            <span>{{ idle.channel.name }}</span>
+            <span class="num">{{ macros.peso(idle.net) }}</span>
+            <span aria-hidden="true">+</span>
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </section>
+{% endmacro %}
+<div id="cashflow-page" class="card-lists">
+  <div class="page-head cf-head">
+    <div>{{ macros.page_title("cashflow") }}</div>
+    <div class="phone-only">{{ month_nav() }}</div>
+    {% if payout_data %}
+      <div class="max-md:hidden">
+        {{ macros.segmented_control("cfview", [("steps", "Steps"), ("map", "Map")], label="View") }}
+      </div>
+      <div class="phone-only cf-head-tabs">
+        <div class="segments"
+             role="group"
+             aria-label="Payout"
+             data-segments="cashflow"
+             {% if request.method == "GET" %}data-segment-default="{{ selected_payout }}"{% endif %}>
+          {% for data in payout_data %}
+            <button type="button"
+                    class="segment"
+                    data-segment="{{ data.payout_id }}"
+                    aria-pressed="{{ 'true' if data.payout_id == selected_payout else 'false' }}">
+              {{- data.title }}{{ " ✓" if data.all_sent -}}
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+  {{ macros.nudge_banner(show_nudge, "/cashflow/nudge/dismiss", "#cashflow-page", "Route your money onward", "Income lands in one channel first — add a Transfer to move it from there to wherever it actually needs to end up, like a savings account or the wallet you pay bills from.") }}
+  {{ macros.nudge_banner(show_payout_notice, "/cashflow/notice/dismiss?year=" ~ nav.year ~ "&month=" ~ nav.month, "#cashflow-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
+  <div class="month-nav cf-bar max-md:hidden">
+    {{ month_nav() }}
+    {% if payout_data %}
+      <div class="cf-tabs"
+           role="group"
+           aria-label="Payout"
+           data-segments="cashflow"
+           {% if request.method == "GET" %}data-segment-default="{{ selected_payout }}"{% endif %}>
+        {% for data in payout_data %}
+          <button type="button"
+                  class="cf-tab"
+                  data-segment="{{ data.payout_id }}"
+                  aria-pressed="{{ 'true' if data.payout_id == selected_payout else 'false' }}">
+            <span class="cf-tab-date">{{ data.date_label }}</span>
+            <span class="cf-tab-state">{{ data.state }}</span>
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  {% for data in payout_data %}
+    <div data-segment-group="cashflow"
+         data-segment-panel="{{ data.payout_id }}"
+         data-payout-id="{{ data.payout_id }}"
+         class="{{ '' if data.payout_id == selected_payout else 'segment-off' }}">
+      <div data-segment-group="cfview"
+           data-segment-panel="steps"
+           class="cf-layout">
+        <div class="cf-main">
+          <section class="section cf-hero{{ ' cf-hero-' ~ data.tone if data.tone }}"
+                   aria-label="Next step">
+            <div class="cf-eyebrow">{{ data.eyebrow }}</div>
+            <h2>{{ data.date_label }}</h2>
+            <div>{{ data.line }}</div>
+            {% if data.urgent_line %}<div class="cf-urgent">{{ data.urgent_line }}</div>{% endif %}
+            <div class="bar-track" aria-hidden="true">
+              <div class="bar-fill" style="width: {{ data.pct }}%"></div>
+            </div>
+            <div class="cf-progress">{{ data.progress }}</div>
+          </section>
+          {{ shortfall(data) }}
+          {% for step in data.steps %}
+            <section class="section cf-step{{ ' cf-step-done' if step.all_sent }}">
+              <div class="cf-step-head">
+                <span class="cf-mark" aria-hidden="true">{{ "✓" if step.all_sent else step.number }}</span>
+                {{ macros.channel_badge(step.channel) }}
+                <div class="flex-1 min-w-0">
+                  <h3>From {{ step.channel.name }}</h3>
+                  <div class="cf-sub">
+                    {{ step.count }} transfer{{ '' if step.count == 1 else 's' }} · {{ macros.peso(step.total) }}
+                    {% if step.waits %}
+                      · <span class="cf-waits">After step {{ step.waits|join(" and ") }}</span>
+                    {% endif %}
                   </div>
-                  <div class="canvas-node-progress bar-track">
-                    <div class="bar-fill"
-                         data-role="node-progress-fill"
-                         style="width: {{ pct }}%"></div>
-                  </div>
-                  <span class="canvas-node-warn-badge">
-                    <svg viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M10 2 1 17h18L10 2Zm0 5.5c.5 0 .9.4.9.9v4a.9.9 0 0 1-1.8 0v-4c0-.5.4-.9.9-.9Zm0 8.4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
-                    </svg>
+                </div>
+                {% if step.all_sent %}
+                  <span class="cf-sub">All sent</span>
+                  <button type="button"
+                          class="btn-secondary"
+                          data-step-toggle
+                          aria-expanded="false">Show</button>
+                {% else %}
+                  <span class="cf-sub max-md:hidden">{{ step.sent }} of {{ step.count }} sent</span>
+                  <button type="button"
+                          class="btn-secondary"
+                          hx-post="/cashflow/{{ data.payout_id }}/steps/{{ step.channel.id }}/sent"
+                          {{ swaps() }}>Mark all sent</button>
+                {% endif %}
+              </div>
+              <div class="table-wrap">
+                <table class="led cf-table">
+                  <colgroup>
+                    <col class="cf-col-tick">
+                    <col>
+                    <col class="cf-col-due">
+                    <col class="cf-col-amount">
+                    <col class="cf-col-actions">
+                  </colgroup>
+                  <tbody>
+                    {% for move in step.moves %}{{ move_row(move, data.payout_id) }}{% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          {% else %}
+            <p class="section cf-empty">Nothing moves on this payout yet.</p>
+          {% endfor %}
+          <form id="add-move-{{ data.payout_id }}-form"
+                autocomplete="off"
+                hx-post="/transfers"
+                {{ swaps() }}>
+            <input type="hidden" name="payout_id" value="{{ data.payout_id }}">
+          </form>
+          <div class="table-wrap cf-add-wrap">
+            <table class="led cf-add-table">
+              <tbody>
+                <tr id="add-move-{{ data.payout_id }}-row"
+                    class="row-editing row-move hidden"
+                    data-sheet-title="Add transfer"
+                    data-add-trigger="add-move-{{ data.payout_id }}-trigger">
+                  <td data-label="From">
+                    <select class="field"
+                            name="from_channel_id"
+                            form="add-move-{{ data.payout_id }}-form"
+                            aria-label="From"
+                            required>
+                      {% for channel in channels %}
+                        {{ macros.channel_option(channel, data.receiving_channel and channel.id == data.receiving_channel.id) }}
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td data-label="To">{{ destination_select(form="add-move-" ~ data.payout_id ~ "-form") }}</td>
+                  <td class="num" data-label="Amount">
+                    <div class="flex items-center gap-1">
+                      {{ macros.money_input(name="amount", form="add-move-" ~ data.payout_id ~ "-form", label="Amount", placeholder="0.00", required=true, width="w-full") }}
+                    </div>
+                  </td>
+                  {{ macros.add_actions('move-' ~ data.payout_id, 'Add transfer') }}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <button type="button"
+                  id="add-move-{{ data.payout_id }}-trigger"
+                  class="cf-add-btn"
+                  data-add-row="add-move-{{ data.payout_id }}-row"
+                  data-add-trigger="add-move-{{ data.payout_id }}-trigger">+ Add transfer</button>
+          {% if data.bills %}
+            <section class="section cf-step">
+              <div class="cf-step-head">
+                <span class="cf-mark" aria-hidden="true">{{ data.steps|length + 1 }}</span>
+                <div class="flex-1 min-w-0">
+                  <h3>Pay bills</h3>
+                  <div class="cf-sub">{{ macros.peso(data.bills_total) }} · after the money arrives</div>
+                </div>
+                <span class="cf-sub">{{ data.bills_left }}</span>
+              </div>
+              {% for bill in data.bills %}
+                <label class="cf-bill{{ ' cf-sent' if bill.paid }}">
+                  {% if bill.checkable %}
+                    <input type="checkbox"
+                           {{ "checked" if bill.paid }}
+                           aria-label="Mark {{ bill.name }} as paid"
+                           hx-post="/cashflow/{{ data.payout_id }}/bills/{{ bill.expense_id }}/paid"
+                           hx-vals='{"paid": "{{ "false" if bill.paid else "true" }}"}'
+                           {{ swaps() }}>
+                  {% else %}
+                    <span class="cf-no-tick" aria-hidden="true"></span>
+                  {% endif %}
+                  {{ macros.channel_badge(bill.channel) }}
+                  <span class="cf-to-text">
+                    <span class="cf-to-name">{{ bill.name }}</span>
+                    <span class="cf-why">from {{ bill.channel.name }}</span>
                   </span>
+                  <span class="cf-bill-end">
+                    <span class="cf-bill-chip">{{ chip(bill.chip) }}</span>
+                    <span class="num cf-bill-amount">{{ macros.peso(bill.amount) }}</span>
+                  </span>
+                </label>
+              {% endfor %}
+            </section>
+          {% endif %}
+        </div>
+        <aside class="cf-aside">
+          {% if coming_up %}
+            <section class="section">
+              <h2 class="cf-title">Coming up</h2>
+              {% for row in coming_up %}
+                <div class="cf-soon">
+                  <span class="cf-soon-dot" aria-hidden="true"></span>
+                  <div>
+                    <div class="font-semibold">{{ row.date_label }}</div>
+                    <div>{{ row.what }}</div>
+                    <div class="cf-sub">{{ row.note }}</div>
+                  </div>
                 </div>
               {% endfor %}
-            {% endif %}
-          {% endfor %}
-          {% for entry in data.placed_goals %}
-            {% set goal = entry.goal %}
-            {% set pos = data.position_by_goal[goal.id] %}
-            {% set contributed = data.contributed_by_goal.get(goal.id, 0) %}
-            {% set pct = ((100 * contributed / entry.per_payout) if entry.per_payout else 100) | round(1) %}
-            {% set pct = [pct, 100] | min %}
-            {% set pct = [pct, 0] | max %}
-            <div class="canvas-node canvas-node-goal {{ 'canvas-node-warn' if goal.name in data.warnings.underfunded_goals else '' }}"
-                 data-node-id="goal-{{ goal.id }}"
-                 data-node-kind="goal"
-                 data-position-url="/goals/{{ goal.id }}/placement"
-                 {% if goal.id in data.saved_goal_ids %}data-saved="true"{% endif %}
-                 data-per-payout="{{ entry.per_payout }}"
-                 data-x="{{ pos[0] }}"
-                 data-y="{{ pos[1] }}">
-              <button type="button" class="canvas-node-remove" title="Remove from canvas">&times;</button>
-              <div class="text-sm font-semibold">{{ goal.name }}</div>
-              <div class="num text-sm mt-1" data-role="node-balance">
-                {{ macros.peso(contributed) }} / {{ macros.peso(entry.per_payout) }}
+            </section>
+          {% endif %}
+          <section class="section">
+            <h2 class="cf-title">After this payout</h2>
+            {% for row in data.balance_rows %}
+              <div class="cf-balance">
+                {{ macros.channel_badge(row.channel) }}
+                <span class="flex-1 min-w-0">{{ row.channel.name }}</span>
+                <span class="num{{ ' card-value-neg' if row.net < 0 }}">{{ macros.peso(row.net) }}</span>
               </div>
-              <div class="canvas-node-progress bar-track">
-                <div class="bar-fill"
-                     data-role="node-progress-fill"
-                     style="width: {{ pct }}%"></div>
-              </div>
-              <span class="canvas-node-warn-badge">
-                <svg viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 2 1 17h18L10 2Zm0 5.5c.5 0 .9.4.9.9v4a.9.9 0 0 1-1.8 0v-4c0-.5.4-.9.9-.9Zm0 8.4a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
-                </svg>
-              </span>
-            </div>
-          {% endfor %}
-          {% for item in data.transfers %}
-            {% set transfer = item.transfer %}
-            {% if transfer.from_channel_id in data.position_by_channel and transfer.to_channel_id in data.position_by_channel %}
-              <div class="canvas-edge-label"
-                   data-edge-id="transfer-{{ transfer.id }}"
-                   title="{{ item.note }}">
-                <span class="view-transfer-{{ transfer.id }}"
-                      onclick="toggleEditMode('transfer-{{ transfer.id }}')">{{ macros.peso(transfer.amount) }}</span>
-                <span class="edit-transfer-{{ transfer.id }} hidden">
-                  {{ macros.money_input(value=transfer.amount, label="Transfer amount", width="w-20", attrs={"data-role": "edge-amount"}) }}
-                </span>
-                <button type="button"
-                        class="icon-btn icon-btn-danger"
-                        data-role="edge-remove"
-                        title="Remove connection">&times;</button>
-              </div>
-            {% endif %}
-          {% endfor %}
-          {% for gc in data.goal_contributions %}
-            {% if gc.channel_id in data.position_by_channel and gc.goal_id in data.goal_node_ids %}
-              <div class="canvas-edge-label"
-                   data-edge-id="goal-contribution-{{ gc.id }}">
-                <span class="view-gc-{{ gc.id }}"
-                      onclick="toggleEditMode('gc-{{ gc.id }}')">{{ macros.peso(gc.amount) }}</span>
-                <span class="edit-gc-{{ gc.id }} hidden">
-                  {{ macros.money_input(value=gc.amount, label="Goal contribution amount", width="w-20", attrs={"data-role": "edge-amount"}) }}
-                </span>
-                <button type="button"
-                        class="icon-btn icon-btn-danger"
-                        data-role="edge-remove"
-                        title="Remove connection">&times;</button>
-              </div>
-            {% endif %}
-          {% endfor %}
-        </div>
-        <button type="button"
-                class="canvas-recenter-btn"
-                data-role="recenter"
-                title="Center the canvas"
-                aria-label="Center the canvas">
-          <svg viewBox="0 0 20 20"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="1.7"
-               stroke-linecap="round">
-            <circle cx="10" cy="10" r="2.1" fill="currentColor" stroke="none"></circle>
-            <path d="M10 2.5v3M10 14.5v3M17.5 10h-3M5.5 10h-3"></path>
-          </svg>
-        </button>
-        <div class="canvas-zoom-control">
-          <button type="button"
-                  class="canvas-zoom-btn"
-                  data-role="zoom-out"
-                  title="Zoom out"
-                  aria-label="Zoom out">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M6 10h8"></path>
-            </svg>
-          </button>
-          <button type="button"
-                  class="canvas-zoom-level"
-                  data-role="zoom-reset"
-                  title="Reset to 100%">100%</button>
-          <button type="button"
-                  class="canvas-zoom-btn"
-                  data-role="zoom-in"
-                  title="Zoom in"
-                  aria-label="Zoom in">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M10 6v8M6 10h8"></path>
-            </svg>
-          </button>
-        </div>
+            {% else %}
+              <p class="cf-empty">Nothing moves on this payout yet.</p>
+            {% endfor %}
+          </section>
+        </aside>
       </div>
-      <div class="canvas-save-bar">
-        <span class="canvas-save-status">All changes saved</span>
-        <div class="flex items-center gap-2">
-          <button type="button"
-                  class="btn-secondary canvas-undo-btn"
-                  data-role="undo"
-                  disabled>Undo</button>
-          <button type="button"
-                  class="add-btn canvas-save-btn"
-                  data-save-url="/cashflow/{{ data.payout_id }}/save"
-                  disabled>Save changes</button>
-        </div>
+      <div data-segment-group="cfview"
+           data-segment-panel="map"
+           class="segment-off cf-mapview max-md:hidden">
+        {{ shortfall(data) }}
+        {{ map_view(data) }}
       </div>
     </div>
   {% else %}
