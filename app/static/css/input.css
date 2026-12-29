@@ -3734,7 +3734,7 @@
     @apply block;
   }
   .cf-layout {
-    @apply flex flex-col lg:grid lg:items-start gap-4;
+    @apply flex flex-col xl:grid xl:items-start gap-4;
     grid-template-columns: minmax(0, 1fr) 20rem;
   }
   .cf-main,
@@ -3820,7 +3820,7 @@
     width: 10rem;
   }
   .cf-col-actions {
-    width: 7rem;
+    width: 8.5rem;
   }
   .cf-tick {
     @apply flex items-center justify-center cursor-pointer;
@@ -4088,7 +4088,7 @@
     height: 2.25rem;
   }
   /* Save, cancel and remove stay on one line. */
-  .cf-table tr:has(input[name="amount"]) td.led-actions > div:not(.hidden) {
+  .cf-table tr:has(input[name="amount"]) td.led-actions > :is(div, button):not(.hidden) {
     display: inline-flex;
     vertical-align: middle;
   }
@@ -4097,9 +4097,10 @@
     text-align: right;
   }
   /* The steps' own tables: no header, and no minimum width. */
-  .cf-table {
+  .led.cf-table {
     table-layout: fixed;
     width: 100%;
+    min-width: 0;
   }
 }
 @media (max-width: 767px) {
@@ -4182,5 +4183,32 @@
   }
   .cf-bill-amount {
     width: auto;
+  }
+}
+/* Tablet: the rail leaves little room, so the steps' columns close up. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .cf-col-tick {
+    width: 2rem;
+  }
+  .cf-col-due {
+    width: 7rem;
+  }
+  .cf-col-amount {
+    width: 7.5rem;
+  }
+  .cf-col-actions {
+    width: 6.5rem;
+  }
+  .led.cf-table td {
+    padding-inline: 0.125rem;
+  }
+  .cf-to {
+    gap: 0.375rem;
+  }
+  #cashflow-page .cf-bar {
+    flex-wrap: wrap;
+  }
+  .cf-tabs {
+    flex-basis: 100%;
   }
 }
