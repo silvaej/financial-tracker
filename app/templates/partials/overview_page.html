@@ -179,7 +179,7 @@
       <div class="section-title">Credit<span class="pill">{{ credit_lines|length }} total</span></div>
       {% for item in credit_lines %}
         {% set tag = {"amber": "Near limit", "red": "Over limit"}.get(item.level) %}
-        {{ meter(item.line.name, item.pct, item.line.used, item.line.limit, pct=item.pct, tag=tag, tag_class="warn-pill warn-" ~ item.level) }}
+        {{ meter(item.line.name, item.pct, item.line.used, item.line.limit, pct=item.pct, tag=tag, tag_class="warn-pill warn-pill-inline warn-" ~ item.level) }}
       {% else %}
         {{ macros.empty_state("credit lines") }}
       {% endfor %}

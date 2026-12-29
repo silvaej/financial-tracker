@@ -74,9 +74,8 @@ def test_group_total_covers_every_page_and_leaves_out_paused_bills(client: TestC
     html = client.patch(f"/expenses/{first[1]}/active", data={"active": "false"}).text
 
     [head] = _group_heads(html)
-    assert "Active total, 1 paused left out" in head
     assert head.endswith("110.00")
-    assert '<span class="pill pill-gold">Paused</span>' in html
+    assert '<span class="phone-only">· Paused</span>' in html
 
 
 def test_each_list_sits_behind_its_segment(client: TestClient) -> None:

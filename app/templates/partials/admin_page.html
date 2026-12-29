@@ -172,7 +172,10 @@
                             title="Copy signup link"
                             aria-label="Copy signup link"
                             data-copy-text="{{ request.base_url }}signup?invite_key={{ key.key }}">
-                      <span class="js-copy-icon">{{ macros.icon_link() }}</span>
+                      <span class="js-copy-icon">
+                        <span class="max-md:hidden">{{ macros.icon_link() }}</span>
+                        <span class="md:hidden">{{ macros.icon_copy() }}</span>
+                      </span>
                       <span class="js-copy-icon-done hidden">{{ macros.icon_check() }}</span>
                     </button>
                     <button class="icon-btn icon-btn-danger"

@@ -190,7 +190,7 @@
    swaps in the chosen file's name. #}
 {% macro file_link(name, label, form=None, accept="image/png,image/jpeg,image/webp,image/gif", title=None) %}
   <label class="ed-link ed-file"
-         data-caption="{{ label }} (optional)"
+         data-caption="{{ label }}"
          {% if title %}title="{{ title }}"{% endif %}>
     <span data-file-text="+ {{ label }}">+ {{ label }}</span>
     <input class="sr-only"
@@ -549,10 +549,20 @@
 {% endmacro %}
 {# add_bar: the full-width button fixed above the tab bar. attrs go on the
    button. With a segmented control, pass the group and panel it belongs to. #}
-{% macro add_bar(label, attrs={}, group=None, panel=None, plus=True) %}
+{% macro icon_copy() %}
+  <svg class="w-3.5 h-3.5"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="1.7">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M8 8h11v13H8zM5 16V3h11" />
+  </svg>
+{% endmacro %}
+{% macro add_bar(label, attrs={}, group=None, panel=None, caption=None) %}
   <div class="add-bar"
        {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
-    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}</button>
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>+ {{ label }}</button>
+    {% if caption %}<p class="add-bar-caption">{{ caption }}</p>{% endif %}
   </div>
 {% endmacro %}
 {# Options of a channel or category <select>. static/js/badges.js draws the

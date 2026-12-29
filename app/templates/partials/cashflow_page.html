@@ -36,15 +36,6 @@
 {% macro swaps() -%}
   hx-target="#cashflow-page" hx-swap="outerHTML"
 {%- endmacro %}
-{% macro icon_copy() %}
-  <svg class="w-3.5 h-3.5"
-       viewBox="0 0 24 24"
-       fill="none"
-       stroke="currentColor"
-       stroke-width="1.7">
-    <path stroke-linecap="round" stroke-linejoin="round" d="M8 8h11v13H8zM5 16V3h11" />
-  </svg>
-{% endmacro %}
 {% macro chip(value) -%}
   <span class="cf-chip cf-chip-{{ value[1] }}">{{ value[0] }}</span>
 {%- endmacro %}
@@ -82,6 +73,7 @@
     </td>
     <td data-label="Name">
       <div class="view-{{ move.key }} cf-to">
+        <span class="cf-arrow" aria-hidden="true">→</span>
         {% if move.goal %}
           <span class="badge badge-md cf-star" aria-hidden="true">★</span>
         {% else %}
@@ -106,10 +98,10 @@
       <span class="view-{{ move.key }} cf-amount">
         {{ macros.peso(move.amount) }}
         <button type="button"
-                class="icon-btn"
+                class="icon-btn max-md:hidden"
                 title="Copy amount"
                 aria-label="Copy amount"
-                data-copy="{{ '%.2f'|format(move.amount) }}">{{ icon_copy() }}</button>
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
       </span>
       <div class="edit-{{ move.key }} hidden items-center gap-1">
         {{ macros.money_input(name="amount", value=move.amount, form=move.key ~ "-form", label="Amount", required=true, width="w-full") }}
@@ -117,6 +109,12 @@
     </td>
     <td class="led-actions">
       <div class="view-{{ move.key }} flex items-center justify-end gap-1">
+        {# A phone has copy with the row's other actions, not beside the amount. #}
+        <button type="button"
+                class="icon-btn md:hidden"
+                title="Copy amount"
+                aria-label="Copy amount"
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
         {% if move.target %}{{ macros.qr_button(move.target) }}{% endif %}
         <button type="button"
                 class="icon-btn hover:bg-accent/15 hover:text-accent"
@@ -560,8 +558,10 @@
                     <span class="cf-to-name">{{ bill.name }}</span>
                     <span class="cf-why">from {{ bill.channel.name }}</span>
                   </span>
-                  <span class="cf-bill-chip">{{ chip(bill.chip) }}</span>
-                  <span class="num cf-bill-amount">{{ macros.peso(bill.amount) }}</span>
+                  <span class="cf-bill-end">
+                    <span class="cf-bill-chip">{{ chip(bill.chip) }}</span>
+                    <span class="num cf-bill-amount">{{ macros.peso(bill.amount) }}</span>
+                  </span>
                 </label>
               {% endfor %}
             </section>

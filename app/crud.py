@@ -180,9 +180,18 @@ CURRENCY_SYMBOLS: dict[str, str] = {
     "SGD": "$",
     "AUD": "$",
 }
+CURRENCY_NAMES: dict[str, str] = {
+    "PHP": "Philippine Peso",
+    "USD": "US Dollar",
+    "EUR": "Euro",
+    "JPY": "Japanese Yen",
+    "GBP": "British Pound",
+    "SGD": "Singapore Dollar",
+    "AUD": "Australian Dollar",
+}
 # (code, label) pairs for the Account page's currency <select>.
 CURRENCY_OPTIONS: tuple[tuple[str, str], ...] = tuple(
-    (code, f"{code} ({symbol})") for code, symbol in CURRENCY_SYMBOLS.items()
+    (code, f"{symbol} {code} — {CURRENCY_NAMES[code]}") for code, symbol in CURRENCY_SYMBOLS.items()
 )
 CURRENCY_CODES: frozenset[str] = frozenset(CURRENCY_SYMBOLS)
 DEFAULT_CURRENCY_SYMBOL = CURRENCY_SYMBOLS["PHP"]
@@ -1507,6 +1516,9 @@ def assets_page_data(db: Session, user_id: int) -> dict:
         "assets": assets,
         "totals": asset_totals(db, user_id),
         "holdings": channel_holdings(db, user_id),
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "assets", is_empty=not assets),
     }
@@ -1639,6 +1651,9 @@ def goals_page_data(db: Session, user_id: int) -> dict:
         ],
         "saved_total": sum(float(g.allocated) for g in goals),
         "target_total": sum(float(g.target) for g in goals),
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "goals", is_empty=not goals),
     }
@@ -1704,6 +1719,9 @@ def credit_page_data(db: Session, user_id: int) -> dict:
         "used_total": used_total,
         "limit_total": limit_total,
         "used_pct": used_total / limit_total * 100 if limit_total else 0.0,
+        **add_form_defaults(
+            list_channels(db, user_id), list_payout_templates(db, user_id), today_for(db, user_id)
+        ),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "credit", is_empty=not lines),
     }
@@ -1731,6 +1749,22 @@ def next_payout_occurrence(
         occurrences.append((template, on_date))
     soonest = min(on_date for _, on_date in occurrences)
     return [template for template, on_date in occurrences if on_date == soonest], soonest
+
+
+def add_form_defaults(
+    channels: list[models.Channel], payout_templates: list[models.PayoutTemplate], today: date
+) -> dict[str, int | None]:
+    """What an add form starts with: the next payout to arrive and the account
+    it lands in, rather than whatever happens to sort first."""
+    occurrence = next_payout_occurrence(payout_templates, today)
+    upcoming = occurrence[0][0] if occurrence else None
+    channel_id = upcoming.receiving_channel_id if upcoming else None
+    if channel_id is None and channels:
+        channel_id = channels[0].id
+    return {
+        "default_payout_id": upcoming.id if upcoming else None,
+        "default_channel_id": channel_id,
+    }
 
 
 class UpcomingExpenseEntry(NamedTuple):
@@ -1858,7 +1892,8 @@ def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
                 "red": False,
                 "subject": names[0] if single else f"{len(names)} goals",
                 "verb": "isn't fully funded" if single else "aren't fully funded",
-                "detail": "" if single else ", ".join(names),
+                # "4 goals" already says what these are, so "Fund" is dropped.
+                "detail": "" if single else ", ".join(n.removesuffix(" Fund") for n in names),
                 "days": tags(goal_days),
             }
         )
@@ -2155,6 +2190,7 @@ def expenses_page_data(
     one_time_months = dict.fromkeys((e.date.year, e.date.month) for e in one_time_expenses)
     expenses, bill_groups = _group_bills(list_expenses(db, user_id))
     return {
+        **add_form_defaults(channels, payout_templates, today),
         "bill_order": _upcoming_first(expenses, payout_templates, today),
         "channels": channels,
         "expense_categories": expense_categories,
@@ -2353,7 +2389,7 @@ def _why(
     move: dict[str, Any],
     channels: dict[int, models.Channel],
     bills_by_channel: dict[int, list[dict[str, Any]]],
-    edges: dict[int, set[int]],
+    onward: dict[int, list[str]],
     symbol: str,
 ) -> tuple[str, bool]:
     """Why a transfer is needed, and whether to call it out."""
@@ -2371,9 +2407,8 @@ def _why(
         if len(own) > 2:
             return f"Covers {len(own)} bills ({total})", False
         return f"Covers {' and '.join(b['name'] for b in own)} ({total})", False
-    onward = sorted(channels[i].name for i in edges.get(to.id, ()))
-    if onward:
-        return f"Then moves on to {', '.join(onward)}", False
+    if onward.get(to.id):
+        return f"Then moves on to {', '.join(onward[to.id])}", False
     return ("Pays down the card" if to.channel_type == "Credit Card" else "Savings"), False
 
 
@@ -2385,17 +2420,32 @@ def _steps(
     for move in moves:
         if move["to_id"] is not None:
             incoming.setdefault(move["to_id"], set()).add(move["from_id"])
-    sources = sorted(
-        dict.fromkeys(m["from_id"] for m in moves),
-        key=lambda i: (_send_depth(i, incoming, frozenset()), channels[i].name),
-    )
-    number = {source: n for n, source in enumerate(sources, 1)}
-    steps = []
-    for source in sources:
-        mine = sorted(
+    rows = {
+        source: sorted(
             (m for m in moves if m["from_id"] == source),
             key=lambda m: (m["goal"] is not None, not m["urgent"]),
         )
+        for source in dict.fromkeys(m["from_id"] for m in moves)
+    }
+    depth = {source: _send_depth(source, incoming, frozenset()) for source in rows}
+    # Accounts at the same depth follow the rows that fund them, so step 2 is
+    # the first account step 1 sends to.
+    funded: dict[int, int] = {}
+    sources: list[int] = []
+    for level in sorted(set(depth.values())):
+        here = sorted(
+            (i for i in rows if depth[i] == level),
+            key=lambda i: (funded.get(i, len(funded)), channels[i].name),
+        )
+        for source in here:
+            sources.append(source)
+            for move in rows[source]:
+                if move["to_id"] is not None:
+                    funded.setdefault(move["to_id"], len(funded))
+    number = {source: n for n, source in enumerate(sources, 1)}
+    steps = []
+    for source in sources:
+        mine = rows[source]
         sent = sum(m["sent"] for m in mine)
         waits = sorted(
             {number[m["from_id"]] for m in moves if m["to_id"] == source and not m["sent"]}
@@ -2599,12 +2649,19 @@ def _board_view(
         bills_by_channel.setdefault(bill["channel"].id, []).append(bill)
 
     before = f"Before {_short_date(following)}" if following is not None else "No deadline"
+    # Where each account's money goes next, goals included, in row order.
+    onward: dict[int, list[str]] = {}
+    for move in moves:
+        name = move["goal"].name if move["goal"] is not None else by_id[move["to_id"]].name
+        names = onward.setdefault(move["from_id"], [])
+        if name not in names:
+            names.append(name)
     for move in moves:
         move["source"] = by_id[move["from_id"]]
         move["target"] = by_id[move["to_id"]] if move["to_id"] is not None else None
         move["name"] = move["goal"].name if move["goal"] is not None else move["target"].name
         move["urgent"] = move["to_id"] in needs_money
-        move["why"], move["why_warn"] = _why(move, by_id, bills_by_channel, edges, symbol)
+        move["why"], move["why_warn"] = _why(move, by_id, bills_by_channel, onward, symbol)
         if move["sent"]:
             move["chip"] = ("Sent", "gray")
         elif move["urgent"]:
@@ -2641,11 +2698,18 @@ def _board_view(
     elif arrived:
         eyebrow = f"Payday was {_plural(-days, 'day')} ago"
         line = "Finish the transfers that bills depend on first."
-        if late_moves or unpaid:
-            urgent_line = (
-                f"{_plural(late_moves, 'transfer')} and {_plural(len(unpaid), 'bill')} past due"
-            )
+        if not late_moves:
+            line = "Pay the bills below." if unpaid else "Finish the transfers that are left."
+        late_parts = [
+            _plural(count, word)
+            for count, word in ((late_moves, "transfer"), (len(unpaid), "bill"))
+            if count
+        ]
+        if late_parts:
+            urgent_line = f"{' and '.join(late_parts)} past due"
             tone = "late"
+        elif not total:
+            line = "Nothing is left to do on this payout."
     else:
         eyebrow = "Coming payout"
         next_board = next((p for p in ledger.payouts if p.date > today), None)

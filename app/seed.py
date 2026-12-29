@@ -22,14 +22,14 @@ def _seed_channels(db: Session, user_id: int | None) -> None:
         user_id,
     )
     crud.create_channel(
-        db, schemas.ChannelCreate(name="GCash", channel_type="E-Wallet", color="#1e88e5"), user_id
+        db, schemas.ChannelCreate(name="GCash", channel_type="E-Wallet", color="#007DFE"), user_id
     )
     crud.create_channel(
-        db, schemas.ChannelCreate(name="Maya", channel_type="E-Wallet", color="#5a4fa0"), user_id
+        db, schemas.ChannelCreate(name="Maya", channel_type="E-Wallet", color="#00D66F"), user_id
     )
     crud.create_channel(
         db,
-        schemas.ChannelCreate(name="UnionBank UNO", channel_type="Digital Bank", color="#d97b29"),
+        schemas.ChannelCreate(name="UnionBank UNO", channel_type="Digital Bank", color="#F7941E"),
         user_id,
     )
     crud.create_channel(

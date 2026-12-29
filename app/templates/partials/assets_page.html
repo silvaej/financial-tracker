@@ -182,7 +182,7 @@
                           name="channel_id"
                           form="asset-edit-form-{{ asset.id }}"
                           aria-label="Channel">
-                    <option value="">No channel</option>
+                    <option value="">None</option>
                     {% for channel in channels %}{{ macros.channel_option(channel, asset.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
@@ -233,7 +233,7 @@
                      name="name"
                      maxlength="255"
                      form="add-asset-form"
-                     placeholder="Asset name"
+                     placeholder="Name"
                      aria-label="Asset name"
                      required>
             </td>
@@ -242,8 +242,8 @@
                       name="channel_id"
                       form="add-asset-form"
                       aria-label="Channel">
-                <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel, loop.first) }}{% endfor %}
+                <option value="">None</option>
+                {% for channel in channels %}{{ macros.channel_option(channel, channel.id == default_channel_id) }}{% endfor %}
               </select>
             </td>
             <td class="num col-right" data-label="Amount">
