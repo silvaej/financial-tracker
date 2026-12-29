@@ -24,7 +24,7 @@
   }
 
   const lists = () => document.querySelectorAll("[data-list]");
-  const rowsOf = (list) => Array.from(list.querySelectorAll("tr[data-row]"));
+  const rowsOf = (list) => Array.from(list.querySelectorAll("[data-row]"));
   const fieldsOf = (list) => Array.from(list.querySelectorAll("[data-filter-field]"));
 
   // A range bound as a number, or null when blank or unreadable. Money bounds

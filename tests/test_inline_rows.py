@@ -19,7 +19,8 @@ PAGES = {
 @pytest.mark.parametrize(("url", "slugs"), PAGES.items())
 def test_every_table_adds_in_the_table(client: TestClient, url: str, slugs: list[str]) -> None:
     page = client.get(url).text.split('id="page-skeleton-overlay"')[0]
-    tables = re.findall(r"<table.*?</table>", page, re.S)
+    # A channel's balance is edited, never added, on Assets.
+    tables = [t for t in re.findall(r"<table.*?</table>", page, re.S) if ">Balance</th>" not in t]
 
     assert len(tables) == len(slugs)
     for slug, table in zip(slugs, tables, strict=True):

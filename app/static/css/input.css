@@ -862,48 +862,6 @@
     @apply h-full rounded-full bg-accent;
   }
 
-  /* Pure-CSS conic-gradient pie chart (see issue #165) -- the gradient
-     itself is dynamic (per-category colors, computed percentages) so it's
-     set via an inline style, same as .bar-fill's width above; only the
-     donut-hole/sizing/layout is static and lives here. */
-  .pie-row {
-    @apply flex items-center gap-9 flex-wrap;
-  }
-  .pie-chart {
-    @apply w-[168px] h-[168px] rounded-full shrink-0 relative;
-  }
-  .pie-chart::after {
-    content: "";
-    @apply absolute inset-7 rounded-full bg-card;
-  }
-  .pie-center {
-    @apply absolute inset-7 flex flex-col items-center justify-center z-10;
-  }
-  .pie-center-label {
-    @apply text-[9.5px] uppercase tracking-wide text-ink-soft font-bold;
-  }
-  .pie-center-value {
-    @apply font-mono font-bold text-base mt-0.5;
-  }
-  .legend {
-    @apply flex-1 min-w-[220px] flex flex-col gap-2;
-  }
-  .legend-row {
-    @apply flex items-center gap-2.5 text-sm;
-  }
-  .swatch {
-    @apply w-2.5 h-2.5 rounded-sm shrink-0;
-  }
-  .legend-name {
-    @apply flex-1;
-  }
-  .legend-amount {
-    @apply font-mono text-[13px];
-  }
-  .legend-pct {
-    @apply font-mono text-xs text-ink-soft w-11 text-right;
-  }
-
   .warn-pill {
     @apply inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap;
   }
@@ -2798,59 +2756,10 @@
 }
 
 /* Overview, Calendar, Account and Admin on a phone (#276). */
-.pie-total,
-.legend-bar,
-.row-upcoming .row-meta,
 .row-key .row-meta {
   display: none;
 }
 @media (max-width: 767px) {
-  /* One card for the three totals: net worth, then assets and liabilities. */
-  .worth {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0 0.75rem;
-    margin-bottom: 0.75rem;
-    padding: 0.875rem 1rem;
-    background: var(--color-card);
-    border: 1px solid var(--color-line);
-    border-radius: 0.5rem;
-    overflow-wrap: anywhere;
-
-    & .card {
-      min-width: 0;
-      padding: 0;
-      background: none;
-      border: 0;
-    }
-    & .card-label {
-      margin-bottom: 0.25rem;
-    }
-    & .card-value {
-      /* Shrinks on narrow phones so a ten-figure total stays on one line. */
-      font-size: min(0.875rem, 3.7vw);
-      font-weight: 500;
-    }
-    & .worth-net {
-      order: -1;
-      grid-column: 1 / -1;
-      margin-bottom: 0.625rem;
-      padding-bottom: 0.625rem;
-      border-bottom: 1px solid var(--color-line);
-      border-radius: 0;
-    }
-    & .worth-net .card-value {
-      font-size: min(1.75rem, 7.8vw);
-      font-weight: 600;
-      line-height: 2.25rem;
-    }
-    & .skel-bar {
-      height: 1.25rem;
-    }
-    & .worth-net .skel-bar {
-      height: 2.25rem;
-    }
-  }
   a.cf-warn {
     min-height: 2.75rem;
   }
@@ -2859,36 +2768,6 @@
     line-height: 1;
     color: var(--color-ink);
   }
-
-  /* Upcoming: badge, name over "channel, due day", amount. */
-  .led tbody tr.row-card.row-upcoming:not(:has(.led-actions > .hidden[class*="view-"])) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    column-gap: 0.625rem;
-
-    & td[data-label="Channel"] {
-      grid-area: 1 / 1;
-      font-size: 0;
-    }
-    & td[data-label="Channel"] .badge {
-      width: 1.75rem;
-      height: 1.75rem;
-      font-size: 0.625rem;
-    }
-    & td[data-label="Channel"] span:not(.badge) {
-      display: none;
-    }
-    & td[data-label="Expense"] {
-      grid-area: 1 / 2;
-      overflow-wrap: anywhere;
-    }
-    & td[data-label="Due"] {
-      display: none;
-    }
-    & td[data-label="Amount"] {
-      grid-area: 1 / 3;
-    }
-  }
-  .row-upcoming .row-meta,
   .row-key .row-meta {
     display: block;
     font-family: var(--font-sans);
@@ -2897,108 +2776,7 @@
     color: var(--color-ink-soft);
     overflow-wrap: anywhere;
   }
-  .led tbody tr.row-card:is(.row-upcoming):not(.list-row-hidden) ~ tr.row-card {
-    border-top: 1px solid var(--color-line);
-  }
-  [data-skel-route="/"] .row-upcoming td[data-label="Channel"] .skel-bar {
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: 999px;
-  }
-  [data-skel-route="/"] .row-upcoming td[data-label="Amount"] .skel-bar {
-    width: 4.5rem;
-  }
-  /* The "nothing due" row is part of the card, not a card of its own. */
-  :is(#overview-page, [data-skel-route="/"]) .led tbody tr:not(.row-card) {
-    display: block;
-    margin: 0;
-    padding: 0.5rem 0;
-    background: none;
-    border: 0;
-  }
-  :is(#overview-page, [data-skel-route="/"]) .led tfoot td {
-    padding-inline: 0;
-  }
 
-  /* The breakdown is bars rather than a pie. */
-  .pie-total {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 0.5rem;
-    margin: -0.5rem 0 0.75rem;
-    color: var(--color-ink-soft);
-  }
-  .pie-total > span:last-child {
-    font-weight: 600;
-    color: var(--color-ink);
-  }
-  .pie-row > .pie-chart {
-    display: none;
-  }
-  .pie-row > .legend {
-    min-width: 0;
-    gap: 0.75rem;
-  }
-  .legend-row {
-    flex-wrap: wrap;
-    gap: 0 0.5rem;
-  }
-  .legend-row > .swatch {
-    display: none;
-  }
-  .legend-name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .legend-pct {
-    order: 1;
-    width: auto;
-  }
-  .legend-bar {
-    display: block;
-    order: 2;
-    flex: 0 0 100%;
-    height: 0.375rem;
-    margin: 0.375rem 0;
-  }
-  .legend-amount {
-    order: 3;
-    font-size: 0.6875rem;
-    color: var(--color-ink-soft);
-  }
-
-  /* Goals and Credit: a list in the section's card, not cards inside it. */
-  :is(#overview-page, [data-skel-route="/"]) {
-    & .item-grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.875rem;
-    }
-    & .item-card {
-      padding: 0;
-      background: none;
-      border: 0;
-      overflow-wrap: anywhere;
-    }
-    & .item-card-head {
-      margin-bottom: 0.375rem;
-    }
-    & .item-card-title {
-      flex: 1;
-      min-width: 0;
-      font-weight: 400;
-    }
-    /* A long name wraps; the percentage beside it doesn't. */
-    & .item-card-head > :last-child {
-      flex: none;
-      white-space: nowrap;
-    }
-    & .item-card .font-mono {
-      flex-wrap: wrap;
-      column-gap: 0.5rem;
-    }
-  }
 
   /* Calendar: dots in a short grid, and the picked day listed under it. */
   :is(#calendar-page, [data-skel-route="/calendar"]) {
@@ -4021,5 +3799,305 @@
   }
   .section-onboarding-active .preset-tile[data-preset="GrabPay"] {
     order: 2;
+  }
+}
+
+/* Overview (#332): totals, then warnings beside Upcoming, then breakdown,
+   goals and credit, fitting a 1440x900 window. */
+@layer components {
+  .worth {
+    @apply flex flex-wrap gap-4 mb-4;
+  }
+  .worth > .card {
+    @apply flex-1 min-w-[10rem];
+  }
+  .ov-row {
+    @apply flex flex-col lg:flex-row lg:items-stretch gap-4 mb-4;
+  }
+  .ov-row > .section {
+    @apply mb-0 min-w-0 lg:basis-0 lg:grow;
+  }
+  .ov-row:empty {
+    display: none;
+  }
+  .ov-warn {
+    @apply flex items-center gap-3 py-2 px-0.5 border-b border-line text-[13.5px] leading-5 text-ink;
+  }
+  .ov-warn:last-child {
+    @apply border-b-0;
+  }
+  .warn-row-red > .cf-dot {
+    @apply text-rust;
+  }
+  .warn-row-amber > .cf-dot {
+    @apply text-gold;
+  }
+  .ov-warn > .cf-dot {
+    @apply shrink-0 w-2 h-2 rounded-full bg-current;
+  }
+  .ov-warn-text {
+    @apply flex-1 min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .ov-warn-days {
+    @apply flex gap-1.5;
+  }
+  .ov-warn-days > .warn-pill {
+    @apply justify-center min-w-11;
+  }
+  .ov-sub {
+    @apply block text-xs leading-4 text-ink-soft;
+  }
+  .ov-up {
+    @apply flex items-center gap-3 py-1.5 px-0.5 border-b border-line text-[13.5px] leading-5;
+  }
+  .ov-up-badge .badge {
+    @apply w-7 h-7 text-[10px];
+  }
+  .ov-up-text {
+    @apply flex-1 min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .ov-total {
+    @apply flex justify-between pt-2.5 px-0.5 text-[13.5px] text-ink-soft;
+  }
+  .ov-total .num {
+    @apply text-ink font-bold;
+  }
+  .ov-donut {
+    @apply flex justify-center;
+  }
+  .donut {
+    @apply w-[220px] h-[220px] max-w-full;
+  }
+  .donut text {
+    text-anchor: middle;
+    fill: var(--color-ink);
+  }
+  .donut .donut-soft {
+    fill: var(--color-ink-soft);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .donut .donut-big {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .donut .slice {
+    outline: none;
+    cursor: pointer;
+  }
+  .donut .slice path {
+    fill: none;
+    stroke-width: 28;
+  }
+  .donut .slice:hover path,
+  .donut .slice:focus path {
+    stroke-width: 36;
+  }
+  .donut .donut-tip {
+    visibility: hidden;
+  }
+  .donut .donut-tip circle {
+    fill: var(--color-card);
+  }
+  .donut .slice:hover .donut-tip,
+  .donut .slice:focus .donut-tip {
+    visibility: visible;
+  }
+  .donut path.slice-other {
+    stroke: var(--color-line);
+  }
+  .ov-split-bar .slice-other,
+  .swatch.slice-other {
+    background: var(--color-line);
+  }
+  .swatch {
+    @apply w-2.5 h-2.5 rounded-[3px] shrink-0;
+  }
+  .ov-split-total {
+    @apply flex justify-between gap-2 text-ink-soft;
+  }
+  .ov-split-total > span:last-child {
+    @apply font-semibold text-ink;
+  }
+  .ov-split-bar {
+    @apply flex gap-0.5 h-2.5 rounded-full overflow-hidden my-2;
+  }
+  .ov-split-bar > span {
+    flex-basis: 0;
+  }
+  .ov-split-row {
+    @apply flex items-center gap-2 text-[13px] leading-[22px];
+  }
+  .ov-split-name {
+    @apply flex-1 min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .ov-split-pct {
+    @apply w-9 text-right text-xs text-ink-soft;
+  }
+  .meter + .meter {
+    @apply mt-3.5;
+  }
+  .meter-head {
+    @apply flex items-center gap-2 text-[13.5px] leading-5;
+  }
+  .meter-name {
+    @apply font-semibold min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .meter-pct {
+    @apply ml-auto text-[11px] text-ink-soft;
+  }
+  .meter-head > .pill:last-child {
+    @apply ml-auto;
+  }
+  .meter .bar-track {
+    @apply my-1;
+  }
+  .meter-figures {
+    @apply flex flex-wrap justify-between gap-x-2 text-[11px] leading-4 text-ink-soft font-mono;
+  }
+
+  /* Assets: three totals, then money in channels apart from the rest. */
+  .holdings-cards {
+    @apply flex flex-wrap gap-3 mb-2;
+  }
+  .holdings-cards > .card {
+    @apply flex-1 min-w-[10rem];
+  }
+  .holdings-note {
+    @apply mb-5 text-sm text-ink-soft;
+  }
+}
+@media (max-width: 767px) {
+  /* One card: net worth, with assets and liabilities beside it. */
+  .skel-warn {
+    margin-bottom: 0.5rem;
+    padding: 0.875rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+  }
+  .worth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 0.125rem 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 0.875rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+  }
+  .worth > .card {
+    display: flex;
+    grid-column: 2;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .worth .card-label {
+    margin: 0;
+  }
+  .worth .card-value {
+    font-size: min(0.8125rem, 3.4vw);
+    font-weight: 500;
+  }
+  .worth > .card.worth-net {
+    display: block;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .worth .worth-net .card-value {
+    font-size: min(1.5rem, 6.2vw);
+    font-weight: 600;
+    line-height: 2rem;
+    overflow-wrap: anywhere;
+  }
+  .worth .skel-bar {
+    width: 5rem;
+    height: 0.75rem;
+  }
+  .ov-row {
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+  }
+  .ov-split.phone-only {
+    display: block;
+  }
+
+  /* Assets: the three totals in one card. */
+  .holdings-summary .card-value {
+    font-size: 1.5rem;
+  }
+  .holdings-split {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin-top: 0.5rem;
+  }
+
+  /* Two lists on one page, so each keeps its heading. */
+  #assets-page .section-title > span:first-child {
+    display: flex;
+    align-items: center;
+    font-size: 1rem;
+  }
+  .holdings-summary {
+    margin-bottom: 0.75rem;
+  }
+
+  /* A channel's balance: badge, name over type, amount, edit. */
+  .led tbody tr.row-card.row-holding:not(:has(.led-actions > .hidden[class*="view-"])) {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    background: var(--color-card);
+    border: solid var(--color-line);
+    border-width: 0 1px;
+    border-radius: 0;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 0.625rem;
+
+    & td[data-label="Channel"] {
+      grid-area: 1 / 1;
+    }
+    & td[data-label="Type"] {
+      grid-area: 2 / 1;
+      padding-top: 0;
+      font-size: 0.75rem;
+      color: var(--color-ink-soft);
+    }
+    & td[data-label="Balance"] {
+      grid-area: 1 / 2 / span 2;
+    }
+    & td.led-actions {
+      grid-area: 1 / 3 / span 2;
+    }
+    & td::before {
+      display: none;
+    }
+  }
+  .led tbody tr.row-card.row-holding:not(.list-row-hidden) ~ tr.row-card:not(.list-row-hidden) {
+    border-top-width: 1px;
+  }
+  /* One card around the whole list. */
+  [data-list="holdings"] .table-wrap {
+    border-block: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+  /* Its sheet holds only the balance. */
+  .card-lists .led tbody tr.row-editing.row-holding:not(.hidden) td:is([data-label="Channel"], [data-label="Type"]) {
+    display: none;
+  }
+  .card-lists .led tbody tr.row-editing.row-holding:not(.hidden) td[data-label="Balance"] {
+    flex-basis: 100%;
   }
 }

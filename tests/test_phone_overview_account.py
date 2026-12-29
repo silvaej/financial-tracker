@@ -87,7 +87,7 @@ def test_overview_phone_pieces(client: TestClient) -> None:
     assert f"Wallet · due {today().day}" in _text(page)
     # No September board has been opened yet, so the warning names its month.
     assert "Wallet goes negative in August" in _text(page)
-    assert "legend-bar" in page
+    assert "ov-split-bar" in page
 
 
 def test_calendar_cells_count_their_items_as_dots(client: TestClient) -> None:

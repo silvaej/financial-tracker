@@ -1830,11 +1830,33 @@ def delete_asset(db: Session, asset_id: int, user_id: int) -> None:
     _delete_owned(db, models.Asset, asset_id, user_id)
 
 
+def channel_holdings(db: Session, user_id: int) -> list[models.Channel]:
+    """The channels holding money of the user's own: all but credit cards,
+    which are debt."""
+    return [c for c in list_channels(db, user_id) if c.channel_type != "Credit Card"]
+
+
+def asset_totals(db: Session, user_id: int) -> dict[str, float]:
+    """What the user has: money in channels, plus the Assets page's other ones."""
+    in_channels = sum(float(c.current_amount) for c in channel_holdings(db, user_id))
+    other = sum(float(a.amount) for a in list_assets(db, user_id))
+    return {"total": in_channels + other, "in_channels": in_channels, "other": other}
+
+
+def set_channel_balance(db: Session, channel_id: int, amount: float, user_id: int) -> None:
+    channel = _owned(db, models.Channel, channel_id, user_id)
+    if channel is None:
+        raise OwnershipError("Channel not found.")
+    channel.current_amount = amount
+    db.commit()
+
+
 def assets_page_data(db: Session, user_id: int) -> dict:
     assets = list_assets(db, user_id)
     return {
         "assets": assets,
-        "total_assets": sum(float(a.amount) for a in assets),
+        "totals": asset_totals(db, user_id),
+        "holdings": channel_holdings(db, user_id),
         "channels": list_channels(db, user_id),
         "show_nudge": needs_nudge(db, user_id, "assets", is_empty=not assets),
     }
@@ -2119,9 +2141,25 @@ class UpcomingExpenseEntry(NamedTuple):
 
 class ExpenseCategoryBreakdownEntry(NamedTuple):
     name: str
-    color: str
+    color: str | None
     total: float
     pct: int
+    path: str
+
+
+def _donut_arc(start: float, share: float) -> str:
+    """The SVG path for one slice of Overview's donut (centre 100, radius 80),
+    from `start` of the way round, clockwise from the top. A whole circle is
+    drawn as two halves, since an arc can't end where it began."""
+
+    def point(fraction: float) -> str:
+        angle = 2 * math.pi * fraction
+        return f"{100 + 80 * math.sin(angle):.2f} {100 - 80 * math.cos(angle):.2f}"
+
+    if share >= 0.9999:
+        return f"M{point(0)}A80 80 0 0 1 {point(0.5)}A80 80 0 0 1 {point(0)}"
+    large = int(share > 0.5)
+    return f"M{point(start)}A80 80 0 {large} 1 {point(start + share)}"
 
 
 def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | None:
@@ -2148,7 +2186,7 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
         return None
 
     categories = {c.id: c for c in list_expense_categories(db, user_id)}
-    rows: list[tuple[str, str, float]] = []
+    rows: list[tuple[str, str | None, float]] = []
     for category_id, total in totals.items():
         if category_id is None:
             continue
@@ -2160,37 +2198,70 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
     # than competing for a position among the real categories -- it's a
     # leftover bucket, not something the user chose to name/color.
     if totals.get(None, 0.0) > 0:
-        rows.append(("Uncategorized", "var(--color-line)", totals[None]))
+        rows.append(("Uncategorized", None, totals[None]))
 
-    entries = [
-        ExpenseCategoryBreakdownEntry(
-            name=name, color=color, total=total, pct=round(total / grand_total * 100)
-        )
-        for name, color, total in rows
-    ]
-
-    # The conic-gradient's own stops use the exact (unrounded) fractions --
-    # only the legend's displayed percentages are rounded for readability,
-    # so the pie itself never visibly drifts from the real proportions.
-    stops = []
+    entries = []
     cursor = 0.0
-    for _, color, total in rows:
-        start = cursor
-        cursor += total / grand_total * 100
-        stops.append(f"{color} {start:.4f}% {cursor:.4f}%")
+    for name, color, total in rows:
+        share = total / grand_total
+        entries.append(
+            ExpenseCategoryBreakdownEntry(
+                name, color, total, round(share * 100), _donut_arc(cursor, share)
+            )
+        )
+        cursor += share
 
-    return {
-        "entries": entries,
-        "total": grand_total,
-        "gradient": "conic-gradient(" + ", ".join(stops) + ")",
-    }
+    return {"entries": entries, "total": grand_total}
+
+
+def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
+    """Overview's warnings on a desktop: a row for each account that goes
+    negative and one for the underfunded goals, each tagged with the payout
+    days it happens on. `days` lines up across rows, None where not affected."""
+    columns = list(dict.fromkeys(e["payout_template"].payout_day for e in entries))
+    # By id: two channels or goals can share a name.
+    accounts: dict[int, tuple[str, set[int]]] = {}
+    goals: dict[int, str] = {}
+    goal_days: set[int] = set()
+    for entry in entries:
+        day = entry["payout_template"].payout_day
+        warnings = entry["warnings"]
+        for item_id, name in zip(
+            warnings["unfunded_channel_ids"], warnings["unfunded_channels"], strict=True
+        ):
+            accounts.setdefault(item_id, (name, set()))[1].add(day)
+        for item_id, name in zip(
+            warnings["underfunded_goal_ids"], warnings["underfunded_goals"], strict=True
+        ):
+            goals[item_id] = name
+            goal_days.add(day)
+
+    def tags(days: set[int]) -> list[str | None]:
+        return [ordinal_label(day) if day in days else None for day in columns]
+
+    rows = [
+        {"red": True, "subject": name, "verb": "goes negative", "detail": "", "days": tags(days)}
+        for name, days in accounts.values()
+    ]
+    if goals:
+        single = len(goals) == 1
+        names = list(goals.values())
+        rows.append(
+            {
+                "red": False,
+                "subject": names[0] if single else f"{len(names)} goals",
+                "verb": "isn't fully funded" if single else "aren't fully funded",
+                "detail": "" if single else ", ".join(names),
+                "days": tags(goal_days),
+            }
+        )
+    return {"rows": rows, "payouts": len(columns)}
 
 
 def overview_page_data(db: Session, user_id: int) -> dict:
     warnings = overview_warnings(db, user_id)
-    assets = list_assets(db, user_id)
     credit_lines = list_credit_lines(db, user_id)
-    total_assets = sum(float(a.amount) for a in assets)
+    total_assets = asset_totals(db, user_id)["total"]
     total_liabilities = sum(float(c.used) for c in credit_lines)
     today = today_for(db, user_id)
     payout_templates = list_payout_templates(db, user_id)
@@ -2233,7 +2304,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "next_payout_label": payout_label,
         "upcoming_expenses": upcoming_expenses,
         "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
-        "payout_template_warnings": warnings,
+        "warning_rows": overview_warning_rows(warnings),
         "phone_warnings": phone_warnings(warnings, today),
         "expense_breakdown": expense_category_breakdown(db, user_id),
     }

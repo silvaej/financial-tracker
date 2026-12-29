@@ -1,30 +1,51 @@
 {% import "macros.html" as macros with context %}
+{% macro meter(name, fill, low, high, pct=none, tag=none, tag_class="") %}
+  <div class="meter">
+    <div class="meter-head">
+      <span class="meter-name">{{ name }}</span>
+      {% if tag %}<span class="{{ tag_class }}">{{ tag }}</span>{% endif %}
+      {% if pct is not none %}<span class="meter-pct">{{ pct|round|int }}%</span>{% endif %}
+    </div>
+    <div class="bar-track">
+      <div class="bar-fill" style="width: {{ [fill, 100]|min }}%"></div>
+    </div>
+    <div class="meter-figures">
+      <span>{{ macros.peso(low) }}</span>
+      <span>{{ macros.peso(high) }}</span>
+    </div>
+  </div>
+{% endmacro %}
 <div id="overview-page">
   <div class="page-head">
     <div>{{ macros.page_title("overview") }}</div>
     <div class="page-head-brand">{{ macros.brand_wordmark() }}</div>
   </div>
-  <div class="flex flex-wrap gap-4 mb-5 worth">
-    <div class="card flex-1 min-w-[10rem]"
-         title="Sum of everything on the Assets page — doesn't include money sitting in your channels/accounts.">
-      <div class="card-label"><span class="max-md:hidden">Total</span> <span class="max-md:capitalize">assets</span></div>
+  <div class="worth">
+    <div class="card"
+         title="Sum of everything on the Assets page — includes the money in your channels, except credit cards.">
+      <div class="card-label">
+        <span class="max-md:hidden">Total</span> <span class="max-md:capitalize">assets</span>
+      </div>
       <div class="card-value">{{ macros.peso(total_assets) }}</div>
     </div>
-    <div class="card flex-1 min-w-[10rem]"
+    <div class="card"
          title="Sum of what's currently used on your Credit lines — doesn't include Goals or upcoming Expenses.">
-      <div class="card-label"><span class="max-md:hidden">Total</span> <span class="max-md:capitalize">liabilities</span></div>
+      <div class="card-label">
+        <span class="max-md:hidden">Total</span> <span class="max-md:capitalize">liabilities</span>
+      </div>
       <div class="card-value">{{ macros.peso(total_liabilities) }}</div>
     </div>
-    <div class="card flex-1 min-w-[10rem] worth-net"
+    <div class="card worth-net"
          title="Total assets minus total liabilities, as defined above.">
       <div class="card-label">Net worth</div>
       {# Rounded first so float noise around zero doesn't pick up a sign. #}
       {% set worth = net_worth|round(2) %}
-      <div class="card-value {{ 'card-value-pos' if worth > 0 else 'card-value-neg' if worth < 0 else '' }}">{{ '+' if worth > 0 else '' }}{{ macros.peso(worth) }}</div>
+      <div class="card-value {{ 'card-value-pos' if worth > 0 else 'card-value-neg' if worth < 0 else '' }}">
+        {{- '+' if worth > 0 else '' }}{{ macros.peso(worth) -}}
+      </div>
     </div>
   </div>
-  {% if payout_template_warnings %}
-    {# Phones get one block per kind of problem (#276), not a pill per payout. #}
+  {% if phone_warnings %}
     <div class="phone-only">
       {% for warning in phone_warnings %}
         <a class="cf-warn {{ 'warn-red' if warning.red else 'warn-amber' }}"
@@ -38,166 +59,130 @@
         </a>
       {% endfor %}
     </div>
-    <div class="section max-md:hidden">
-      <div class="section-title">
-        Cash flow warnings
-        <span class="pill">{{ payout_template_warnings|length }} payout{{ 's' if payout_template_warnings|length != 1 else '' }}</span>
-      </div>
-      <div class="warn-banner-wrap" id="overview-warn-wrap">
-        <div class="warn-banner">
-          {% for entry in payout_template_warnings %}
-            {% for name in entry.warnings.unfunded_channels %}
-              <span class="warn-pill warn-red">{{ name }} goes negative on the {{ ordinal_label(entry.payout_template.payout_day) }}</span>
-            {% endfor %}
-            {% for name in entry.warnings.underfunded_goals %}
-              <span class="warn-pill warn-amber">{{ name }} isn't fully funded on the {{ ordinal_label(entry.payout_template.payout_day) }}</span>
-            {% endfor %}
-          {% endfor %}
-        </div>
-        <div class="warn-fade"></div>
-        <a href="/cashflow"
-           class="warn-more"
-           title="See all warnings on Cash Flow"
-           aria-label="See all warnings on Cash Flow">…</a>
-      </div>
-    </div>
   {% endif %}
-  {% if next_payout_label %}
-    <div class="section">
-      <div class="section-title">
-        Upcoming — {{ next_payout_label }}<span class="pill">{{ upcoming_expenses|length }} due</span>
-      </div>
-      <div class="table-wrap">
-        <table class="led">
-          <colgroup>
-            <col class="min-w-28">
-            <col class="w-36">
-            <col class="w-24">
-            <col class="w-24">
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Expense</th>
-              <th>Channel</th>
-              <th>Due</th>
-              <th>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for expense in upcoming_expenses %}
-              <tr class="row-card row-upcoming">
-                <td data-label="Expense">
-                  {{ expense.name }}
-                  <span class="row-meta">{{ expense.channel.name ~ (" · due " ~ expense.due_day if expense.due_day else "") }}</span>
-                </td>
-                <td data-label="Channel">{{ macros.channel_label(expense.channel) }}</td>
-                <td data-label="Due">{{ expense.due_day or "—" }}</td>
-                <td class="num" data-label="Amount">{{ macros.peso(expense.amount) }}</td>
-              </tr>
-            {% else %}
-              {{ macros.empty_row(4, 'expenses due this period') }}
-            {% endfor %}
-          </tbody>
-          {% if upcoming_expenses %}
-            <tfoot>
-              <tr>
-                <td colspan="3" class="text-ink-soft">Total</td>
-                <td class="num">{{ macros.peso(upcoming_expenses_total) }}</td>
-              </tr>
-            </tfoot>
-          {% endif %}
-        </table>
-      </div>
-    </div>
-  {% endif %}
-  {% if expense_breakdown %}
-    <div class="section">
-      <div class="section-title">Expense breakdown<span class="pill">by category</span></div>
-      <div class="pie-total phone-only">
-        <span>Monthly</span>
-        <span>{{ macros.peso(expense_breakdown.total) }}</span>
-      </div>
-      <div class="pie-row">
-        <div class="pie-chart"
-             style="background: {{ expense_breakdown.gradient }}">
-          <div class="pie-center">
-            <span class="pie-center-label">Monthly</span>
-            <span class="pie-center-value">{{ macros.peso(expense_breakdown.total) }}</span>
-          </div>
+  <div class="ov-row">
+    {% if warning_rows.rows %}
+      <div class="section max-md:hidden">
+        <div class="section-title">
+          Cash flow warnings
+          <span class="pill">{{ warning_rows.payouts }} payout{{ 's' if warning_rows.payouts != 1 }}</span>
         </div>
-        <div class="legend">
-          {% for entry in expense_breakdown.entries %}
-            <div class="legend-row">
-              <span class="swatch" style="background: {{ entry.color }}"></span>
-              <span class="legend-name">{{ entry.name }}</span>
-              <span class="legend-amount">{{ macros.peso(entry.total) }}</span>
-              <span class="legend-pct">{{ entry.pct }}%</span>
-              <div class="bar-track legend-bar">
-                <div class="bar-fill" style="width: {{ entry.pct }}%"></div>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-  {% endif %}
-  <div class="section">
-    <div class="section-title">Goals<span class="pill">{{ goals|length }} total</span></div>
-    {% if goals %}
-      <div class="item-grid">
-        {% for item in goals %}
-          <div class="item-card">
-            <div class="item-card-head">
-              <span class="item-card-title">{{ item.goal.name }}</span>
-              {% if item.pct >= 100 %}
-                <span class="pill pill-gold">Funded</span>
-              {% else %}
-                <span class="text-[11px] text-ink-soft">{{ item.pct|round|int }}%</span>
-              {% endif %}
-            </div>
-            <div class="bar-track">
-              <div class="bar-fill" style="width: {{ item.pct }}%"></div>
-            </div>
-            <div class="text-[11px] text-ink-soft mt-1.5 flex items-center justify-between font-mono">
-              <span>{{ macros.peso(item.goal.allocated) }}</span>
-              <span>{{ macros.peso(item.goal.target) }}</span>
-            </div>
-          </div>
+        {% for row in warning_rows.rows %}
+          <a class="ov-warn {{ 'warn-row-red' if row.red else 'warn-row-amber' }}"
+             href="/cashflow">
+            <span class="cf-dot" aria-hidden="true"></span>
+            <span class="ov-warn-text">
+              <strong>{{ row.subject }}</strong> {{ row.verb }}
+              {% if row.detail %}<span class="ov-sub">{{ row.detail }}</span>{% endif %}
+            </span>
+            <span class="ov-warn-days">
+              {% for day in row.days %}
+                {% if day %}
+                  <span class="warn-pill {{ 'warn-red' if row.red else 'warn-amber' }}">{{ day }}</span>
+                {% else %}
+                  <span class="warn-pill invisible" aria-hidden="true"></span>
+                {% endif %}
+              {% endfor %}
+            </span>
+          </a>
         {% endfor %}
       </div>
-    {% else %}
-      {{ macros.empty_state("goals") }}
+    {% endif %}
+    {% if next_payout_label %}
+      <div class="section" data-list="upcoming">
+        <div class="section-title">
+          Upcoming — {{ next_payout_label }}
+          <span class="pill">{{ upcoming_expenses|length }} due</span>
+        </div>
+        {% for expense in upcoming_expenses %}
+          <div class="ov-up" data-row data-key="{{ loop.index }}">
+            <span class="ov-up-badge">{{ macros.channel_badge(expense.channel) }}</span>
+            <span class="ov-up-text">
+              <span>{{ expense.name }}</span>
+              <span class="ov-sub">
+                {{- expense.channel.name }}
+                {%- if expense.due_day %} · due {{ expense.due_day }}{% endif -%}
+              </span>
+            </span>
+            <span class="num">{{ macros.peso(expense.amount) }}</span>
+          </div>
+        {% else %}
+          {{ macros.empty_state("expenses due this period") }}
+        {% endfor %}
+        {% if upcoming_expenses %}
+          <div class="ov-total">
+            <span>Total</span>
+            <span class="num">{{ macros.peso(upcoming_expenses_total) }}</span>
+          </div>
+        {% endif %}
+        {% if upcoming_expenses|length > 10 %}{{ macros.pager(upcoming_expenses|length) }}{% endif %}
+      </div>
     {% endif %}
   </div>
-  <div class="section">
-    <div class="section-title">Credit<span class="pill">{{ credit_lines|length }} total</span></div>
-    {% if credit_lines %}
-      <div class="item-grid">
-        {% for item in credit_lines %}
-          <div class="item-card">
-            <div class="item-card-head">
-              <span class="item-card-title">{{ item.line.name }}</span>
-              <span class="flex items-center gap-1.5">
-                <span class="text-[11px] text-ink-soft">{{ item.pct|round|int }}%</span>
-                {% if item.level == "amber" %}
-                  <span class="warn-pill warn-amber">Near limit</span>
-                {% elif item.level == "red" %}
-                  <span class="warn-pill warn-red">Over limit</span>
-                {% endif %}
-              </span>
-            </div>
-            <div class="bar-track">
-              <div class="bar-fill" style="width: {{ [item.pct, 100]|min }}%"></div>
-            </div>
-            <div class="text-[11px] text-ink-soft mt-1.5 flex items-center justify-between font-mono">
-              <span>{{ macros.peso(item.line.used) }}</span>
-              <span>{{ macros.peso(item.line.limit) }}</span>
-            </div>
+  <div class="ov-row">
+    {% if expense_breakdown %}
+      <div class="section">
+        <div class="section-title">Expense breakdown<span class="pill">by category</span></div>
+        <div class="ov-donut max-md:hidden">
+          <svg class="donut"
+               viewBox="0 0 200 200"
+               role="group"
+               aria-label="Monthly expenses by category, {{ macros.peso(expense_breakdown.total) }}">
+            <text class="donut-soft" x="100" y="92">MONTHLY</text>
+            <text class="donut-big" x="100" y="114">{{ macros.peso(expense_breakdown.total) }}</text>
+            {% for entry in expense_breakdown.entries %}
+              <g class="slice" tabindex="0" role="img" aria-label="{{ entry.name }}, {{ macros.peso(entry.total) }}, {{ entry.pct }}%">
+              <path class="{{ 'slice-other' if not entry.color }}" {% if entry.color %}stroke="{{ entry.color }}"{% endif %} d="{{ entry.path }}" />
+              <g class="donut-tip" aria-hidden="true">
+              <circle cx="100" cy="100" r="60" />
+              <text class="donut-soft" x="100" y="84">{{ entry.name|truncate(18, True, '…') }}</text>
+              <text class="donut-big" x="100" y="106">{{ macros.peso(entry.total) }}</text>
+              <text class="donut-soft" x="100" y="124">{{ entry.pct }}%</text>
+              </g>
+              </g>
+            {% endfor %}
+          </svg>
+        </div>
+        <div class="ov-split phone-only">
+          <div class="ov-split-total">
+            <span>Monthly</span>
+            <span>{{ macros.peso(expense_breakdown.total) }}</span>
           </div>
-        {% endfor %}
+          <div class="ov-split-bar" aria-hidden="true">
+            {% for entry in expense_breakdown.entries %}
+              <span class="{{ 'slice-other' if not entry.color }}"
+                    style="flex-grow: {{ entry.total }}{% if entry.color %};
+                           background: {{ entry.color }}{% endif %}"></span>
+            {% endfor %}
+          </div>
+          {% for entry in expense_breakdown.entries %}
+            <div class="ov-split-row">
+              <span class="swatch {{ 'slice-other' if not entry.color }}"
+                    {% if entry.color %}style="background: {{ entry.color }}"{% endif %}></span>
+              <span class="ov-split-name">{{ entry.name }}</span>
+              <span class="num">{{ macros.peso(entry.total) }}</span>
+              <span class="ov-split-pct">{{ entry.pct }}%</span>
+            </div>
+          {% endfor %}
+        </div>
       </div>
-    {% else %}
-      {{ macros.empty_state("credit lines") }}
     {% endif %}
+    <div class="section">
+      <div class="section-title">Goals<span class="pill">{{ goals|length }} total</span></div>
+      {% for item in goals %}
+        {{ meter(item.goal.name, item.pct, item.goal.allocated, item.goal.target, pct=none if item.pct >= 100 else item.pct, tag="Funded" if item.pct >= 100, tag_class="pill pill-gold") }}
+      {% else %}
+        {{ macros.empty_state("goals") }}
+      {% endfor %}
+    </div>
+    <div class="section">
+      <div class="section-title">Credit<span class="pill">{{ credit_lines|length }} total</span></div>
+      {% for item in credit_lines %}
+        {% set tag = {"amber": "Near limit", "red": "Over limit"}.get(item.level) %}
+        {{ meter(item.line.name, item.pct, item.line.used, item.line.limit, pct=item.pct, tag=tag, tag_class="warn-pill warn-" ~ item.level) }}
+      {% else %}
+        {{ macros.empty_state("credit lines") }}
+      {% endfor %}
+    </div>
   </div>
 </div>

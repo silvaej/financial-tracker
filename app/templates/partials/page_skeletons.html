@@ -165,12 +165,6 @@
 {% endmacro %}
 {# Each table's columns, mirroring its page. djlint off keeps one per line. #}
 {# djlint:off #}
-{% set upcoming_columns = [
-  ("min-w-28", "Expense", ""),
-  ("w-36", "Channel", ""),
-  ("w-24", "Due", ""),
-  ("w-24", "Amount", "num col-right")
-] %}
 {% set channels_columns = [
   ("col-name", "Name", "led-inline led-inline-2"),
   ("", "Type", "led-inline led-inline-2"),
@@ -229,6 +223,12 @@
   ("col-num", "Amount", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
+{% set holdings_columns = [
+  ("col-name-wide", "Channel", ""),
+  ("", "Type", ""),
+  ("col-num", "Balance", "num col-right"),
+  ("col-actions", "", "led-actions")
+] %}
 {% set users_columns = [
   ("min-w-40", "Email", ""),
   ("w-32", "Signed up", ""),
@@ -247,45 +247,61 @@
 {# djlint:on #}
 <div class="skel-route" data-skel-route="/">
   {{ head("overview") }}
-  <div class="flex flex-wrap gap-4 mb-5 worth">
-    {% for label in ["Total assets", "Total liabilities", "Net worth"] %}
-      {{ stat_card(label, "flex-1 min-w-[10rem]" ~ (" worth-net" if loop.last else "")) }}
+  <div class="worth">
+    {% for noun in ["assets", "liabilities"] %}
+      {% set label %}<span class="max-md:hidden">Total</span> <span class="max-md:capitalize">{{ noun }}</span>{% endset %}
+      {{ stat_card(label, "") }}
+    {% endfor %}
+    {{ stat_card('Net worth', 'worth-net') }}
+  </div>
+  <div class="phone-only">
+    {% for _ in range(2) %}
+      <div class="skel-warn">{{ bar("h-3 w-2/3") }}{{ bar("h-2.5 w-1/2 mt-2") }}</div>
     {% endfor %}
   </div>
-  <div class="section">
-    <div class="section-title">
-      <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
-      {{ bar("h-4 w-14 rounded-full") }}
+  <div class="ov-row">
+    <div class="section max-md:hidden">
+      <div class="flex justify-between mb-4">{{ bar("h-4 w-36") }}{{ bar("h-4 w-16 rounded-full") }}</div>
+      {% for _ in range(4) %}
+        <div class="ov-warn">{{ bar("h-4 w-full") }}</div>
+      {% endfor %}
     </div>
-    {{ table(upcoming_columns, row_class="row-upcoming") }}
+    <div class="section">
+      <div class="section-title">
+        <span>Upcoming — {{ bar("inline-block align-middle h-4 w-10") }}</span>
+        {{ bar("h-4 w-14 rounded-full") }}
+      </div>
+      {% for _ in range(4) %}
+        <div class="ov-up">
+          {{ bar("h-7 w-7 rounded-full") }}
+          <span class="ov-up-text">{{ bar("h-3 w-2/5") }}{{ bar("h-2.5 w-1/3 mt-2") }}</span>
+          {{ bar("h-3 w-16") }}
+        </div>
+      {% endfor %}
+    </div>
   </div>
-  <div class="section">
-    <div class="section-title">
-      Expense breakdown<span class="pill">by category</span>
+  <div class="ov-row">
+    <div class="section">
+      <div class="section-title">
+        Expense breakdown<span class="pill">by category</span>
+      </div>
+      <div class="ov-donut max-md:hidden">
+        <div class="donut skel-bar rounded-full"></div>
+      </div>
+      <div class="phone-only">{{ bar("h-2.5 w-full rounded-full") }}</div>
     </div>
-    <div class="pie-total phone-only">
-      <span>Monthly</span>
-      {{ bar("h-3 w-20") }}
-    </div>
-    <div class="pie-row">
-      <div class="skel-bar pie-chart rounded-full"></div>
-      <div class="legend">
-        {% for _ in range(4) %}
-          <div class="legend-row">
-            {{ bar("h-3 w-full") }}
-            {{ bar("legend-bar h-1.5 w-full rounded-full") }}
+    {% for title in ["Goals", "Credit"] %}
+      <div class="section">
+        {{ section_title(title) }}
+        {% for _ in range(3) %}
+          <div class="meter">
+            {{ bar("h-3 w-1/2") }}
+            {{ bar("h-1.5 w-full rounded-full my-2") }}
+            {{ bar("h-2.5 w-full") }}
           </div>
         {% endfor %}
       </div>
-    </div>
-  </div>
-  <div class="section">
-    {{ section_title("Goals") }}
-    {{ item_cards() }}
-  </div>
-  <div class="section">
-    {{ section_title("Credit") }}
-    {{ item_cards() }}
+    {% endfor %}
   </div>
 </div>
 <div class="skel-route expenses-lists" data-skel-route="/expenses">
@@ -422,9 +438,29 @@
 </div>
 <div class="skel-route card-lists" data-skel-route="/assets">
   {{ head("assets") }}
-  {{ stat_card('Total assets', 'summary-card mb-5 max-w-xs', note=true) }}
+  <div class="card holdings-summary phone-only">
+    <div class="card-label">Total assets</div>
+    {{ bar("h-7 w-40") }}
+    <div class="holdings-split">
+      {% for label in ["In channels", "Other"] %}
+        <div>
+          <div class="card-label">{{ label }}</div>
+          {{ bar("h-4 w-24") }}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="holdings-cards max-md:hidden">
+    {% for label in ["Total assets", "In your channels", "Other assets"] %}{{ stat_card(label, "") }}{% endfor %}
+  </div>
+  <p class="holdings-note max-md:hidden">Credit cards are debt, so they aren't counted here.</p>
   <div class="section section-cards">
-    {{ section_title("Assets", filtered=true) }}
+    {{ section_title("In your channels", filtered=true) }}
+    {{ table(holdings_columns, table_class="led-ledger", row_class="row-holding") }}
+    {{ pager() }}
+  </div>
+  <div class="section section-cards">
+    {{ section_title("Other assets", filtered=true) }}
     {{ table(assets_columns, table_class="led-ledger", add_row=true, row_class="row-asset") }}
     {{ pager() }}
   </div>
