@@ -44,6 +44,10 @@ class ChannelUpdate(BaseModel):
     current_amount: float = Field(default=0, ge=-MAX_MONEY, le=MAX_MONEY)
 
 
+class ChannelBalanceUpdate(BaseModel):
+    current_amount: float = Field(ge=-MAX_MONEY, le=MAX_MONEY)
+
+
 class PayoutTemplateCreate(BaseModel):
     # 0 is legitimate here -- a brand-new payout template with no income
     # configured yet.

@@ -267,8 +267,9 @@ def test_overview_surfaces_unfunded_channel_warning(client: TestClient) -> None:
     response = client.get("/overview")
     assert response.status_code == 200
     assert "Cash flow warnings" in response.text
-    assert "Channel B goes negative on the 15th" in response.text
-    assert "warn-red" in response.text
+    desktop = " ".join(re.sub(r"<[^>]+>", " ", response.text).split())
+    assert "Channel B goes negative 15th" in desktop
+    assert "warn-row-red" in response.text
 
 
 def test_unknown_section_still_404s(client: TestClient) -> None:
@@ -493,10 +494,9 @@ def test_overview_expense_breakdown_excludes_paused_expenses(client: TestClient)
     assert "Expense breakdown" not in response.text
 
 
-def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -> None:
-    """Direct crud-level check on the conic-gradient math: legend percentages
-    are rounded for display, but the gradient's own stops must use the exact
-    fractions so the pie never visibly drifts from the real proportions."""
+def test_expense_category_breakdown_slices_use_exact_fractions() -> None:
+    """Percentages are rounded for display, but the donut's arcs must use the
+    exact fractions so it never drifts from the real proportions."""
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
@@ -529,9 +529,11 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         assert [e.name for e in breakdown["entries"]] == ["Housing", "Uncategorized"]
         assert breakdown["entries"][0].pct == 67
         assert breakdown["entries"][1].pct == 33
-        assert breakdown["gradient"] == (
-            "conic-gradient(#2f56e8 0.0000% 66.6667%, var(--color-line) 66.6667% 100.0000%)"
-        )
+        # Each slice starts where the last one ended, on the exact fractions.
+        assert [e.path for e in breakdown["entries"]] == [
+            "M100.00 20.00A80 80 0 1 1 30.72 140.00",
+            "M30.72 140.00A80 80 0 0 1 100.00 20.00",
+        ]
     finally:
         db.close()
 

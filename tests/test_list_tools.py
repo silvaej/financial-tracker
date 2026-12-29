@@ -117,13 +117,19 @@ def test_payouts_list_is_paged_but_not_filtered(client: TestClient) -> None:
     assert "data-filter-open" not in section
 
 
+def _other_assets(client: TestClient) -> str:
+    """The Assets page from its second list on: channels come first."""
+    page = client.get("/assets").text.split('id="page-skeleton-overlay"')[0]
+    return page[page.index('data-list="assets"') :]
+
+
 def test_pager_counts_pages_of_ten(client: TestClient) -> None:
-    empty = client.get("/assets").text
+    empty = _other_assets(client)
     assert re.search(r"data-pager-range>\s*0 of 0\s*<", empty)
 
     for n in range(13):
         client.post("/assets", data={"name": f"Asset {n}", "amount": "1"})
-    html = client.get("/assets").text
+    html = _other_assets(client)
 
     assert re.search(r"data-pager-range>\s*1–10 of 13\s*<", html)
     assert re.findall(r'data-page="(\d+)"', html) == ["1", "2"]
@@ -133,7 +139,7 @@ def test_pager_counts_pages_of_ten(client: TestClient) -> None:
 
 def test_single_page_disables_both_arrows(client: TestClient) -> None:
     client.post("/assets", data={"name": "Only", "amount": "1"})
-    html = client.get("/assets").text
+    html = _other_assets(client)
 
     assert re.findall(r'data-page="(\d+)"', html) == ["1"]
     assert re.search(r'data-page="prev"\s+disabled', html)

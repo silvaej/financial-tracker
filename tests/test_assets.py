@@ -64,7 +64,7 @@ def test_total_assets_card_explains_what_it_means(client: TestClient) -> None:
     """Regression test for #136 (same gap covered on Overview)."""
     response = client.get("/assets")
     assert response.status_code == 200
-    assert 'title="Sum of everything below' in response.text
+    assert 'title="Money in your channels plus your other assets"' in response.text
 
 
 # --- Onboarding nudge (#138) --------------------------------------------------
