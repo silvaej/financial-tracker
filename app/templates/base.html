@@ -598,24 +598,27 @@
       // per CLAUDE.md's "Fragment contract" note) -- so gating on the swap
       // target here, rather than tracking which specific click started
       // which request, is enough to only ever affect nav requests.
-      // Calendar's month links swap only #calendar-page, but are navigation
-      // too, so they get the same skeleton.
+      // Calendar's and Cash Flow's month links swap only their own page, but
+      // are navigation too, so they get the same skeleton. Saves swap those
+      // same targets, so only a request a link started counts.
       function isPageContentRequest(evt) {
         const id = evt.detail && evt.detail.target && evt.detail.target.id;
-        return id === "page-content" || id === "calendar-page";
+        if (id === "page-content") return true;
+        if (id !== "calendar-page" && id !== "cashflow-page") return false;
+        return evt.detail.requestConfig?.elt?.tagName === "A";
       }
 
       // Scoped to clicks on an <a> inside the rail, the mobile tabbar, the
-      // "More" sheet or Calendar's month links -- navigation only, not any
-      // other htmx-powered element on the page (forms, edit/delete buttons,
-      // the Cash Flow month arrows, ...). Deliberately
+      // "More" sheet or the month links on Calendar and Cash Flow --
+      // navigation only, not any other htmx-powered element on the page
+      // (forms, edit/delete buttons, ...). Deliberately
       // only ever started from this click handler, never from a generic
       // htmx:beforeRequest hook -- a hook that broad would also fire when
       // htmx restores a page from its history cache on browser Back/
       // Forward, which must never show a skeleton.
       document.body.addEventListener("click", (evt) => {
         const link = evt.target.closest(
-          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #calendar-page a[hx-target="#calendar-page"]',
+          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
         );
         // A modified click opens a new tab, so nothing loads here.
         if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) return;
