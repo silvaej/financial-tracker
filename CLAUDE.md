@@ -6,6 +6,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Brief, imperative, prefixed with a type tag: `(feat) <description>`, `(fix) <description>`, `(chore) <description>`, etc. No `Co-Authored-By` trailer.
 
+## Mockups and design docs
+
+Every change, whatever its size, must be grounded in the mockups and design docs below. Read the relevant ones before writing code, and compare the result against them before calling the work done.
+
+- [Vantage Mockups](https://claude.ai/artifact/VbckQZAkSfwC4hi8e7E1da) — the screens: `project/Desk*.dc.html` for desktop, the other `project/*.dc.html` for phone.
+- [Vantage design system](https://claude.ai/artifact/JZcp2DWPNdXqW5KXU8KVqm) — `project/README.md`, `project/tokens.json`, a README and preview per component, and `project/inconsistencies.md`.
+- Optional: [Vantage: production vs mockups](https://claude.ai/artifact/AteMHLCzna3ogoe2Y6ZiT3) — comparison of the shipped app with the mockups, written for the 0.6.0-beta release only.
+
+Read them live with the artifact tools; don't work from memory or an earlier copy.
+
+- When reporting a change (and in its PR description), name the screens or docs it was compared against and list any difference that remains.
+- If the request, the code and the mockups or docs disagree, say so and ask which wins. Don't pick one silently.
+- If nothing covers the change (e.g. backend-only work), say that rather than skipping the check.
+- If the docs can't be opened, say the comparison was not done.
+
 ## UI changes
 
 For a new or redesigned UI surface, design first: produce a visual mockup (e.g. a rendered Artifact using the app's existing ledger palette/fonts) and get sign-off on the direction before writing the real implementation. Small tweaks to existing UI (copy, spacing, a single component) don't need this.
