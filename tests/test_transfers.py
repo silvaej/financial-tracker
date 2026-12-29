@@ -9,6 +9,8 @@ from sqlalchemy import select
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
+pytestmark = pytest.mark.usefixtures("start_of_september")
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})

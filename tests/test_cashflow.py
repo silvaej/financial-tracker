@@ -1,6 +1,7 @@
 import re
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,6 +11,9 @@ from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_i
 
 # Without the app shell, whose loading skeletons repeat page headings.
 FRAGMENT = {"HX-Request": "true"}
+
+
+pytestmark = pytest.mark.usefixtures("start_of_september")
 
 
 def _create_channel(client: TestClient, name: str) -> str:

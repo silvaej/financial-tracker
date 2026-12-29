@@ -83,9 +83,10 @@ def test_today_in_a_timezone(timezone: str | None, expected: date) -> None:
 @BOTH
 def test_a_new_payouts_first_board(timezone: str, today: date) -> None:
     _set_timezone(timezone)
-    _setup()
+    _setup(payout_day=31)
 
-    assert _board_dates() == [today.replace(day=1)]
+    # The next 31st on or after the user's own today.
+    assert _board_dates() == [date(today.year, today.month, 31)]
 
 
 @BOTH
@@ -93,7 +94,8 @@ def test_paid_mark_is_written_and_read_in_the_same_month(
     client: TestClient, timezone: str, today: date
 ) -> None:
     _set_timezone(timezone)
-    expense_id = _bill(*_setup())
+    # A payout on the 31st has started by either today, so the bill shows this month.
+    expense_id = _bill(*_setup(payout_day=31))
 
     page = client.patch(f"/expenses/{expense_id}/paid", data={"paid": "true"})
 

@@ -180,7 +180,7 @@ def _canvas(amount: float, kind: str) -> tuple[str, dict]:
     return board, {"goal_contributions": [edge]}
 
 
-@pytest.mark.parametrize("day,first", [(1, date(2027, 1, 1)), (15, date(2026, 12, 15))])
+@pytest.mark.parametrize("day,first", [(1, date(2027, 1, 1)), (15, date(2027, 1, 15))])
 def test_first_board_is_dated_by_the_same_clock_as_the_pages(
     client: TestClient, freeze_today: Callable[[date], None], day: int, first: date
 ) -> None:
