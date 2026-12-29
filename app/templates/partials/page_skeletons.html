@@ -58,7 +58,9 @@
       </colgroup>
       <thead>
         <tr>
-          {% for _, header, _ in columns %}<th>{{ header }}</th>{% endfor %}
+          {% for _, header, cell_class in columns %}
+            <th {% if "col-right" in cell_class %}class="col-right"{% endif %}>{{ header }}</th>
+          {% endfor %}
         </tr>
       </thead>
       <tbody>
@@ -167,18 +169,18 @@
   ("min-w-28", "Expense", ""),
   ("w-36", "Channel", ""),
   ("w-24", "Due", ""),
-  ("w-24", "Amount", "num")
+  ("w-24", "Amount", "num col-right")
 ] %}
 {% set channels_columns = [
   ("col-name", "Name", "led-inline led-inline-2"),
   ("", "Type", "led-inline led-inline-2"),
-  ("col-num", "Actual balance", "num"),
+  ("col-num", "Actual balance", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set payouts_columns = [
   ("col-name", "Payout day", "num"),
-  ("col-num", "Income", "num"),
   ("", "Receiving channel", ""),
+  ("col-num", "Income", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set categories_columns = [
@@ -192,7 +194,7 @@
   ("", "Category", "led-inline led-inline-2"),
   ("col-short", "Due", "led-inline led-inline-2"),
   ("col-short", "Paid", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2 col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set one_time_columns = [
@@ -201,14 +203,14 @@
   ("col-short", "Payout", "led-inline led-inline-2"),
   ("", "Category", "led-inline led-inline-2"),
   ("col-date", "Date", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num led-inline led-inline-2"),
+  ("col-num", "Amount", "num led-inline led-inline-2 col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set goals_columns = [
   ("col-name-wide", "Name", ""),
   ("col-channel", "Channel", ""),
-  ("col-num", "Target", "num led-inline led-inline-3"),
-  ("col-num", "Allocated", "num led-inline led-inline-3"),
+  ("col-num", "Target", "num led-inline led-inline-3 col-right"),
+  ("col-num", "Allocated", "num led-inline led-inline-3 col-right"),
   ("col-short", "Months", "num led-inline led-inline-3"),
   ("", "Progress", ""),
   ("col-actions", "", "led-actions")
@@ -216,23 +218,23 @@
 {% set credit_columns = [
   ("col-name-wide", "Name", "led-inline led-inline-2"),
   ("col-channel", "Channel", "led-inline led-inline-2"),
-  ("col-num", "Limit", "num led-inline led-inline-2"),
-  ("col-num", "Used", "num led-inline led-inline-2"),
+  ("col-num", "Limit", "num led-inline led-inline-2 col-right"),
+  ("col-num", "Used", "num led-inline led-inline-2 col-right"),
   ("", "Utilization", ""),
   ("col-actions", "", "led-actions")
 ] %}
 {% set assets_columns = [
   ("col-name-wide", "Name", "led-inline led-inline-2"),
   ("", "Channel", "led-inline led-inline-2"),
-  ("col-num", "Amount", "num"),
+  ("col-num", "Amount", "num col-right"),
   ("col-actions", "", "led-actions")
 ] %}
 {% set users_columns = [
   ("min-w-40", "Email", ""),
   ("w-32", "Signed up", ""),
-  ("w-24", "Providers", ""),
-  ("w-24", "Channels", "num"),
-  ("w-24", "Expenses", "num"),
+  ("w-24", "Providers", " col-right"),
+  ("w-24", "Channels", "num col-right"),
+  ("w-24", "Expenses", "num col-right"),
   ("w-20", "", "led-actions")
 ] %}
 {% set signup_keys_columns = [
@@ -343,7 +345,7 @@
     </div>
     <div class="section">
       <h2 class="cf-title">Transfers</h2>
-      {{ table([("", "Name", "") , ("", "Amount", "num"), ("", "", "led-actions")], table_class="led-moves", row_class="row-move") }}
+      {{ table([("", "Name", "") , ("", "Amount", "num col-right"), ("", "", "led-actions")], table_class="led-moves", row_class="row-move") }}
     </div>
   </div>
   {% for _ in range(2) %}

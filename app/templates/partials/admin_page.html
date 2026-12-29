@@ -24,6 +24,7 @@
   {% set admin_segments = [('users', 'Users'), ('keys', 'Signup keys'), ('orphans', 'Orphaned data')] %}
   {{ macros.segmented_control("admin", admin_segments) }}
   <div class="section section-cards"
+       data-list="admin-users"
        data-segment-group="admin"
        data-segment-panel="users">
     <div class="section-title">Users<span class="pill">{{ users|length }} total</span></div>
@@ -41,23 +42,23 @@
           <tr>
             <th>Email</th>
             <th>Signed up</th>
-            <th>Providers</th>
-            <th>Channels</th>
-            <th>Expenses</th>
+            <th class="col-right">Providers</th>
+            <th class="col-right">Channels</th>
+            <th class="col-right">Expenses</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           {% for row in users %}
             {% set user = row.user %}
-            <tr class="row-card row-user">
+            <tr data-row data-key="{{ user.id }}" class="row-card row-user">
               <td data-label="Email">
                 {{ user.display_name or row.masked_email }}
                 {% if user.display_name %}<div class="text-[11px] text-ink-soft">{{ row.masked_email }}</div>{% endif %}
               </td>
               <td data-label="Signed up">{{ user.created_at.strftime("%Y-%m-%d") }}</td>
-              <td data-label="Providers">
-                <div class="flex items-center gap-1.5">
+              <td class="col-right" data-label="Providers">
+                <div class="flex items-center gap-1.5 md:justify-end">
                   {% for provider in row.providers %}
                     {% if provider == "google" %}
                       {{ macros.icon_google() }}
@@ -69,8 +70,8 @@
                   {% endfor %}
                 </div>
               </td>
-              <td class="num" data-label="Channels">{{ row.channel_count }}</td>
-              <td class="num" data-label="Expenses">{{ row.expense_count }}</td>
+              <td class="num col-right" data-label="Channels">{{ row.channel_count }}</td>
+              <td class="num col-right" data-label="Expenses">{{ row.expense_count }}</td>
               <td class="led-actions">
                 {% if user.id != current_user.id %}
                   <button class="icon-btn icon-btn-danger js-delete-user-trigger"
@@ -78,7 +79,7 @@
                           title="Delete user and all their data"
                           aria-label="Delete user and all their data"
                           data-user-id="{{ user.id }}"
-                          data-user-email="{{ user.display_name or row.masked_email }}">{{ macros.icon_delete() }}</button>
+                          data-user-email="{{ row.masked_email }}">{{ macros.icon_delete() }}</button>
                 {% endif %}
               </td>
             </tr>
@@ -88,9 +89,11 @@
         </tbody>
       </table>
     </div>
+    {{ macros.pager(users|length) }}
   </div>
   <div class="flex flex-wrap gap-5 admin-lower">
     <div class="section section-cards flex-1 min-w-[20rem]"
+         data-list="admin-keys"
          data-segment-group="admin"
          data-segment-panel="keys">
       <div class="section-title">Signup keys<span class="pill">{{ signup_keys|length }} total</span></div>
@@ -145,7 +148,7 @@
           </thead>
           <tbody>
             {% for key, status in signup_keys %}
-              <tr class="row-card row-key">
+              <tr data-row data-key="{{ key.id }}" class="row-card row-key">
                 <td class="font-mono text-[12px]" data-label="Key">
                   {{ key.key }}
                   <span class="row-meta">{{ key.use_count }}/{{ key.max_uses }} uses ·
@@ -188,6 +191,7 @@
           </tbody>
         </table>
       </div>
+      {{ macros.pager(signup_keys|length) }}
     </div>
     <div class="section section-cards flex-1 min-w-[20rem]"
          data-segment-group="admin"

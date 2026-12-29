@@ -19,7 +19,7 @@
   </div>
   <div class="section section-cards" data-list="assets">
     <div class="section-title">
-      <span>Assets{{ macros.count_pill(assets|length, "items") }}</span>
+      <span>Assets{{ macros.count_pill(assets|length) }}</span>
       {{ macros.filter_button('assets', 'assets') }}
     </div>
     <form id="add-asset-form"
@@ -40,7 +40,7 @@
           <tr>
             <th>Name</th>
             <th>Channel</th>
-            <th>Amount</th>
+            <th class="col-right">Amount</th>
             <th></th>
           </tr>
         </thead>
@@ -86,7 +86,7 @@
                   </select>
                 </div>
               </td>
-              <td class="num" data-label="Amount">
+              <td class="num col-right" data-label="Amount">
                 <span class="view-asset-{{ asset.id }}">{{ macros.peso(asset.amount) }}</span>
                 <div class="edit-asset-{{ asset.id }} hidden items-center justify-end gap-1">
                   {{ macros.money_input(name="amount", value=asset.amount, form="asset-edit-form-" ~ asset.id, label="Amount", required=true) }}
@@ -142,12 +142,12 @@
                       form="add-asset-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel, loop.first) }}{% endfor %}
               </select>
             </td>
-            <td class="num" data-label="Amount">
+            <td class="num col-right" data-label="Amount">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="amount", form="add-asset-form", label="Amount", placeholder="Amount", required=true) }}
+                {{ macros.money_input(name="amount", form="add-asset-form", label="Amount", placeholder="0.00", required=true) }}
               </div>
             </td>
             {{ macros.add_actions('asset', 'Add asset') }}

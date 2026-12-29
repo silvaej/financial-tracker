@@ -438,7 +438,8 @@
 
   /* Filter button, dialog and pager (#270) -- behaviour in
      static/js/list-tools.js. */
-  .filter-btn {
+  /* Beats .btn-secondary's soft text, which is defined later. */
+  .btn-secondary.filter-btn {
     @apply gap-1.5 bg-card text-ink;
   }
   .filter-count {
@@ -636,6 +637,12 @@
   }
   .num {
     @apply font-mono;
+  }
+  /* Money and count columns (#333). Cards on a phone place them themselves. */
+  @media (min-width: 768px) {
+    .led :is(th, td).col-right {
+      text-align: right;
+    }
   }
   /* Some locales put spaces in a date (2026. 12. 28.); keep it on one line. */
   .js-date {
@@ -2344,9 +2351,72 @@
       padding: 0;
       border: 0;
     }
-    & td:empty,
-    & td[data-label="Paid"] {
+    & td:empty {
       display: none;
+    }
+    /* "Paid this month": the edit sheet's own checkbox, saved with the form;
+       the table's saves as soon as it is ticked. */
+    & td[data-label="Paid"] {
+      order: 7;
+      flex-basis: 100%;
+
+      &::before {
+        display: none;
+      }
+      & :is(.paid-box, .sheet-paid) {
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 0.625rem;
+        width: auto;
+        height: auto;
+        min-height: 44px;
+        font-size: 0.875rem;
+      }
+      & input[type="checkbox"] {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+      & div.sheet-only:not(.hidden) {
+        display: block;
+      }
+      &:has(.sheet-paid) .paid-box {
+        display: none;
+      }
+    }
+    & td[data-label="Payout"]:has(.payout-buttons) select {
+      display: none;
+    }
+    & .payout-buttons:not([hidden]) {
+      display: flex;
+      flex: 1 1 100%;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+    }
+    & .payout-button {
+      flex: 1 1 4.5rem;
+      height: 44px;
+      border: 1px solid var(--color-line);
+      border-radius: 6px;
+      background: var(--color-card);
+      color: var(--color-ink);
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+    & .payout-button[aria-pressed="true"] {
+      border-color: var(--color-accent);
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+    /* Text fields start empty; amounts keep their "0.00". */
+    & input.field:not([data-money])::placeholder {
+      color: transparent;
+    }
+    & .money-symbol {
+      left: 0.75rem;
+    }
+    & .money > input.field {
+      padding-left: 1.875rem;
     }
     & td:is([data-label="Amount"], [data-label="Payout day"]) {
       order: 2;
@@ -2446,6 +2516,42 @@
     }
     & .preset-trigger {
       border-style: solid;
+    }
+    /* "Logo (optional)" over a "Choose image" box. */
+    & .ed-file {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.375rem;
+      padding: 0;
+      border: 0;
+
+      &::before {
+        content: attr(data-caption);
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.025em;
+        text-transform: uppercase;
+        color: var(--color-ink-soft);
+      }
+      & span {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        max-width: none;
+        padding: 0 0.75rem;
+        border: 1px dashed var(--color-line);
+        border-radius: 6px;
+      }
+      /* syncFileLink sets a title once a file is picked. */
+      & span:is(:not([title]), [title=""]) {
+        font-size: 0;
+
+        &::after {
+          content: "Choose image";
+          font-size: 0.8125rem;
+        }
+      }
     }
     & .preset-popover {
       width: min(20rem, calc(100vw - 16px));
@@ -3897,5 +4003,23 @@
         flex: 1;
       }
     }
+  }
+}
+
+@media (max-width: 767px) {
+  /* The Payouts and Categories cards carry names only (#335). */
+  .led tbody tr.row-payout [class*="view-"] .badge,
+  .led tbody tr.row-category [class*="view-"] .badge {
+    display: none;
+  }
+  /* Setup's first presets, BPI leading (#335). */
+  .section-onboarding-active .preset-tile[data-preset="BPI"] {
+    order: -1;
+  }
+  .section-onboarding-active .preset-tile[data-preset="SeaBank"] {
+    order: 1;
+  }
+  .section-onboarding-active .preset-tile[data-preset="GrabPay"] {
+    order: 2;
   }
 }

@@ -18,7 +18,7 @@
   </div>
   <div class="section section-cards" data-list="credit">
     <div class="section-title">
-      <span>Credit lines{{ macros.count_pill(credit_lines|length, "total") }}</span>
+      <span>Credit lines{{ macros.count_pill(credit_lines|length) }}</span>
       {{ macros.filter_button('credit', 'credit lines') }}
     </div>
     <form id="add-credit-form"
@@ -41,8 +41,8 @@
           <tr>
             <th>Name</th>
             <th>Channel</th>
-            <th>Limit</th>
-            <th>Used</th>
+            <th class="col-right">Limit</th>
+            <th class="col-right">Used</th>
             <th>Utilization</th>
             <th></th>
           </tr>
@@ -92,13 +92,13 @@
                   </select>
                 </div>
               </td>
-              <td class="num led-inline led-inline-2" data-label="Limit">
+              <td class="num col-right led-inline led-inline-2" data-label="Limit">
                 <span class="view-credit-{{ line.id }}">{{ macros.peso(line.limit) }}</span>
                 <div class="edit-credit-{{ line.id }} hidden items-center justify-end gap-1">
                   {{ macros.money_input(name="limit", value=line.limit, form="credit-edit-form-" ~ line.id, label="Limit", required=true) }}
                 </div>
               </td>
-              <td class="num led-inline led-inline-2" data-label="Used">
+              <td class="num col-right led-inline led-inline-2" data-label="Used">
                 <span class="view-credit-{{ line.id }}">{{ macros.peso(line.used) }}</span>
                 {% if item.level == "amber" %}
                   <span class="card-only warn-pill warn-amber">Near limit</span>
@@ -180,17 +180,17 @@
                       form="add-credit-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel, loop.first) }}{% endfor %}
               </select>
             </td>
-            <td class="num led-inline led-inline-2" data-label="Limit">
+            <td class="num col-right led-inline led-inline-2" data-label="Limit">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="limit", form="add-credit-form", label="Limit", placeholder="Limit", required=true) }}
+                {{ macros.money_input(name="limit", form="add-credit-form", label="Limit", placeholder="0.00", required=true) }}
               </div>
             </td>
-            <td class="num led-inline led-inline-2" data-label="Used">
+            <td class="num col-right led-inline led-inline-2" data-label="Used">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="used", form="add-credit-form", label="Used", placeholder="0") }}
+                {{ macros.money_input(name="used", form="add-credit-form", label="Used", placeholder="0.00") }}
               </div>
             </td>
             <td></td>

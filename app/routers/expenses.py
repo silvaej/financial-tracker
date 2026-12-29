@@ -84,6 +84,7 @@ def update_expense(
     payout_template_id: int = Form(...),
     category_id: str = Form(""),
     due_day: str = Form(""),
+    paid: bool | None = Form(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -101,6 +102,8 @@ def update_expense(
             ),
             current_user.id,
         )
+        if paid is not None:
+            crud.set_expense_paid_if_changed(db, expense_id, current_user.id, paid)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _render_page(request, db, current_user.id)

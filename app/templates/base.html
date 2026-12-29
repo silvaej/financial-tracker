@@ -963,6 +963,7 @@
             const original = Array.from(el.options).findIndex((option) => option.defaultSelected);
             return el.selectedIndex !== Math.max(0, original);
           }
+          if (el.type === "checkbox") return el.checked !== el.defaultChecked;
           return el.tagName === "INPUT" && el.value !== el.defaultValue;
         });
       }
