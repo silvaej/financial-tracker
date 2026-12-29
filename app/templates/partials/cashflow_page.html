@@ -498,7 +498,13 @@
       </div>
     </div>
   {% else %}
-    <div class="section text-center text-ink-soft text-sm py-6">Add a recurring payout on Expenses to get a board for each payout.</div>
+    <div class="section text-center text-ink-soft text-sm py-6">
+      {% if has_payout_templates %}
+        No boards for this month. It's before your first payout.
+      {% else %}
+        Add a recurring payout on Expenses to get a board for each payout.
+      {% endif %}
+    </div>
   {% endfor %}
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>
 </div>

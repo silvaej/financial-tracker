@@ -170,3 +170,28 @@ def test_pages_survive_a_missing_or_bad_timezone(client: TestClient, timezone: s
 
     for path in ("/overview", "/expenses", "/cashflow", "/calendar", "/account"):
         assert client.get(path).status_code == 200, path
+
+
+def test_cash_flow_creates_no_board_before_the_first_one(
+    client: TestClient, freeze_instant: Callable[[datetime], None]
+) -> None:
+    # Already January in UTC, so the first board is January's.
+    freeze_instant(datetime(2027, 1, 1, 2, 0, tzinfo=UTC))
+    channel_id, _ = _setup()
+    # Still 31 December in New York.
+    _set_timezone("America/New_York")
+
+    for url in ("/cashflow", "/cashflow?year=2026&month=6"):
+        page = client.get(url, headers=FRAGMENT)
+        assert page.status_code == 200
+        assert "before your first payout" in page.text
+
+    assert _board_dates() == [date(2027, 1, 1)]
+    with TestingSessionLocal() as db:
+        board = db.scalars(select(models.Payout)).one()
+        balances = {c.id: net for c, net in crud.channel_balances(db, board.id, TEST_USER_ID)}
+    assert balances[channel_id] == 1000
+
+    # Later months are still created on first view.
+    client.get("/cashflow?year=2027&month=2", headers=FRAGMENT)
+    assert _board_dates() == [date(2027, 1, 1), date(2027, 2, 1)]

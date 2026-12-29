@@ -262,6 +262,7 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         db.close()
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_one_time_expense_subtracted_from_channel_balance() -> None:
     """Ties into the same balance math as a recurring Expense row -- see
     crud._all_channel_balances."""

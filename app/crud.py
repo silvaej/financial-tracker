@@ -2497,15 +2497,18 @@ def cashflow_page_data(
     db: Session, user_id: int, year: int | None = None, month: int | None = None
 ) -> dict:
     """One board per payout of the viewed month (default: the current one),
-    creating any that don't exist yet."""
+    creating any that don't exist yet. A month before the first board stays
+    empty: a board there would add its income to every later balance."""
     user = get_user(db, user_id)
     currency_symbol = currency_symbol_for(user)
     today = today_for(db, user_id)
     year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month
-    ensure_payouts_for_month(db, user_id, target_year, target_month)
-    db.commit()
+    boards = list_payouts(db, user_id)
+    if not boards or (target_year, target_month) >= (boards[0].date.year, boards[0].date.month):
+        ensure_payouts_for_month(db, user_id, target_year, target_month)
+        db.commit()
 
     channels = list_channels(db, user_id)
     goals = list_goals(db, user_id)
@@ -2550,6 +2553,7 @@ def cashflow_page_data(
         "channels": channels,
         "goals": goal_entries,
         "payout_data": payout_data,
+        "has_payout_templates": payout_template_count > 0,
         "nav": nav,
         # Page-level: "empty" means no transfers anywhere yet.
         "show_nudge": needs_nudge(
