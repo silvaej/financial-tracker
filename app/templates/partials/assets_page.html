@@ -157,10 +157,10 @@
     </div>
     {{ macros.pager(assets|length) }}
     {{ macros.filter_dialog("assets", "assets", [
-        {"key": "name", "label": "Name contains", "type": "text"},
-        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
-        {"key": "amount", "label": "Amount", "type": "range", "money": true}
-        ]) }}
+      {"key": "name", "label": "Name contains", "type": "text"},
+      {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+      {"key": "amount", "label": "Amount", "type": "range", "money": true}
+    ]) }}
   </div>
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>
   {{ macros.add_bar('Add asset', {'data-add-row': 'add-asset-row', 'data-add-trigger': 'add-asset-trigger'}) }}

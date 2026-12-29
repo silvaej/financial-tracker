@@ -69,7 +69,7 @@
                 <span class="view-goal-{{ goal.id }}">{{ goal.name }}</span>
                 <span class="card-only card-pct">{{ item.pct|round|int }}%</span>
                 <span class="card-only card-sub">
-                  {%- if goal.channel %}{{ goal.channel.name }} &middot; {% endif -%}
+                  {%- if goal.channel %}{{ goal.channel.name }} · {% endif -%}
                   {{ goal.months }} month{{ "" if goal.months == 1 else "s" }}
                 </span>
                 <form id="goal-edit-form-{{ goal.id }}"
@@ -135,7 +135,7 @@
                   <div class="bar-fill" style="width: {{ item.pct }}%"></div>
                 </div>
                 <div class="text-[11px] text-ink-soft mt-1 card-hide">
-                  {{ item.pct|round|int }}% &middot; {{ macros.peso(item.per_payout) }}/payout
+                  {{ item.pct|round|int }}% · {{ macros.peso(item.per_payout) }}/payout
                 </div>
                 <div class="card-only card-split">
                   <span>{{ macros.peso(goal.allocated) }}</span>
@@ -241,13 +241,13 @@
     </div>
     {{ macros.pager(goals|length) }}
     {{ macros.filter_dialog("goals", "goals", [
-        {"key": "name", "label": "Name contains", "type": "text"},
-        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
-        {"key": "round-up", "label": "Round up to " ~ currency_symbol ~ "100", "type": "chips", "options": round_up_options},
-        {"key": "target", "label": "Target", "type": "range", "money": true},
-        {"key": "allocated", "label": "Allocated", "type": "range", "money": true},
-        {"key": "months", "label": "Months", "type": "range"}
-        ]) }}
+      {"key": "name", "label": "Name contains", "type": "text"},
+      {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+      {"key": "round-up", "label": "Round up to " ~ currency_symbol ~ "100", "type": "chips", "options": round_up_options},
+      {"key": "target", "label": "Target", "type": "range", "money": true},
+      {"key": "allocated", "label": "Allocated", "type": "range", "money": true},
+      {"key": "months", "label": "Months", "type": "range"}
+    ]) }}
   </div>
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>
   {{ macros.add_bar('Add goal', {'data-add-row': 'add-goal-row', 'data-add-trigger': 'add-goal-trigger'}) }}

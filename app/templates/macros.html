@@ -357,7 +357,7 @@
   {# djlint:on #}
   {# Where the phone layout (#276) works differently. #}
   {% set phone = {"cashflow": "Where each payout goes"} %}
-  {{ info_title(titles[page][0], titles[page][1], interactive, phone.get(page) ) }}
+  {{ info_title(titles[page][0], titles[page][1], interactive, phone.get(page)) }}
 {% endmacro %}
 {% macro icon_info() %}
   <svg class="w-4 h-4"
@@ -414,20 +414,20 @@
          aria-labelledby="filter-{{ list_id }}-title">
       <div class="filter-head">
         <span id="filter-{{ list_id }}-title">Filter {{ label }}</span>
-        <button type="button" class="icon-btn" aria-label="Close" data-filter-close>&times;</button>
+        <button type="button" class="icon-btn" aria-label="Close" data-filter-close>×</button>
       </div>
       {% for field in fields %}
         <div class="filter-group"
              data-filter-field="{{ field.key }}"
              data-filter-type="{{ field.type }}">
           <span class="filter-label">{{ field.label }}</span>
-          {% if field.type == 'text' %}
+          {% if field.type == "text" %}
             <input class="field"
                    type="text"
                    autocomplete="off"
                    aria-label="{{ field.label }}"
                    data-filter-input="text">
-          {% elif field.type == 'chips' %}
+          {% elif field.type == "chips" %}
             <div class="filter-chips" role="group" aria-label="{{ field.label }}">
               {% for value, text in field.options %}
                 <button type="button"
@@ -489,7 +489,7 @@
               class="pager-btn"
               aria-label="Previous page"
               data-page="prev"
-              disabled>&lsaquo;</button>
+              disabled>‹</button>
       {% for n in range(1, pages + 1) %}
         <button type="button"
                 class="pager-btn"
@@ -501,14 +501,14 @@
               class="pager-btn"
               aria-label="Next page"
               data-page="next"
-              {% if pages == 1 %}disabled{% endif %}>&rsaquo;</button>
+              {% if pages == 1 %}disabled{% endif %}>›</button>
     </div>
   </nav>
 {% endmacro %}
 {# The words a screen reader gets for each look on the Calendar. #}
 {% macro cal_status_text(status) -%}
   {{- {"payout": "payout", "overdue": "overdue", "due": "due", "paid": "paid",
-  "norecord": "no payment record", "once": "one-time"}[status] -}}
+    "norecord": "no payment record", "once": "one-time"}[status] -}}
 {%- endmacro %}
 {% macro cal_legend() %}
   <div class="cal-legend">
@@ -518,9 +518,10 @@
     <span class="cal-legend-item">
       {# Phone day cells are too small for the tag, so they show a square. #}
       <span class="cal-dot cal-dot-once phone-only" aria-hidden="true"></span>
-      <span class="cal-tag-once" aria-hidden="true">1&times;</span>One-time
+      <span class="cal-tag-once" aria-hidden="true">1×</span>One-time
     </span>
-    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord" aria-hidden="true"></span>Past, no record</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord"
+                                        aria-hidden="true"></span>Past, no record</span>
     <span class="cal-legend-item"><span class="cal-dot cal-dot-payout" aria-hidden="true"></span>Payout expected</span>
   </div>
 {% endmacro %}
@@ -552,8 +553,7 @@
 {% macro add_bar(label, attrs={}, group=None, panel=None, plus=True) %}
   <div class="add-bar"
        {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
-    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}
-    </button>
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}</button>
   </div>
 {% endmacro %}
 {# Options of a channel or category <select>. static/js/badges.js draws the
@@ -569,8 +569,7 @@
   <option value="{{ category.id }}"
           data-badge="{{ initials(category.name) }}"
           data-badge-color="{{ category.color }}"
-          {{ "selected" if selected }}>{{ category.name }}
-  </option>
+          {{ "selected" if selected }}>{{ category.name }}</option>
 {% endmacro %}
 {% macro initials(name) -%}
   {%- set words = name.split() -%}

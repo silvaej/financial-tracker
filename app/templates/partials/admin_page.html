@@ -65,7 +65,7 @@
                       {{ macros.icon_github() }}
                     {% endif %}
                   {% else %}
-                    <span class="text-ink-soft">&mdash;</span>
+                    <span class="text-ink-soft">—</span>
                   {% endfor %}
                 </div>
               </td>
@@ -148,7 +148,7 @@
               <tr class="row-card row-key">
                 <td class="font-mono text-[12px]" data-label="Key">
                   {{ key.key }}
-                  <span class="row-meta">{{ key.use_count }}/{{ key.max_uses }} uses &middot;
+                  <span class="row-meta">{{ key.use_count }}/{{ key.max_uses }} uses ·
                   {{ "expires " ~ key.expires_at.strftime("%Y-%m-%d") if key.expires_at else "never expires" }}</span>
                 </td>
                 <td class="num" data-label="Uses">{{ key.use_count }}/{{ key.max_uses }}</td>
@@ -225,7 +225,7 @@
                                 name="target_user_id"
                                 aria-label="Assign to user"
                                 required>
-                          <option value="">Choose a user&hellip;</option>
+                          <option value="">Choose a user…</option>
                           {% for row in users %}
                             <option value="{{ row.user.id }}">{{ row.user.display_name or row.masked_email }}</option>
                           {% endfor %}

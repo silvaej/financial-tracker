@@ -148,7 +148,7 @@ def test_row_with_no_channel_shows_a_blank_value(
     cells = re.findall(rf'<span class="view-{view}-\d+">(.*?)</span>', page, re.S)
     assert cells
     assert any(cell.strip() == "" for cell in cells)
-    assert "&mdash;" not in "".join(cells)
+    assert "—" not in "".join(cells)
 
 
 def test_goals_table_drops_the_cash_flow_funding_note(client: TestClient) -> None:
