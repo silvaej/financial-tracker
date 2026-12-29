@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import REQUIRED, MoneyForm
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -15,10 +15,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     return templates.TemplateResponse(
         request, "partials/assets_page.html", crud.assets_page_data(db, user_id)
     )
-
-
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
 
 
 @router.get("")
@@ -43,7 +39,7 @@ def create_asset(
     try:
         crud.create_asset(
             db,
-            schemas.AssetCreate(name=name, amount=amount, channel_id=_parse_channel_id(channel_id)),
+            schemas.AssetCreate(name=name, amount=amount, channel_id=parse_optional_id(channel_id)),
             current_user.id,
         )
     except crud.OwnershipError as exc:
@@ -65,7 +61,7 @@ def update_asset(
         crud.update_asset(
             db,
             asset_id,
-            schemas.AssetUpdate(name=name, amount=amount, channel_id=_parse_channel_id(channel_id)),
+            schemas.AssetUpdate(name=name, amount=amount, channel_id=parse_optional_id(channel_id)),
             current_user.id,
         )
     except crud.OwnershipError as exc:

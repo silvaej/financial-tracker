@@ -1,7 +1,7 @@
 import re
 from typing import Annotated, Any
 
-from fastapi import Form
+from fastapi import Form, HTTPException
 from pydantic import BeforeValidator
 from pydantic_core import PydanticCustomError
 
@@ -14,7 +14,13 @@ def parse_optional_id(raw: str) -> int | None:
     """An HTML <select> "no selection" option submits as an empty string, not
     an absent field -- see CLAUDE.md's "Optional FK form fields" note. Parse
     it into the int | None an optional FK actually needs."""
-    return int(raw) if raw else None
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError as exc:
+        # A number input accepts "1e1", which int() does not.
+        raise HTTPException(status_code=422, detail="Enter a whole number.") from exc
 
 
 def _strip_commas(value: object) -> object:
