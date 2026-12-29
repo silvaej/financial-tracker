@@ -247,7 +247,7 @@
   {{ head("overview") }}
   <div class="flex flex-wrap gap-4 mb-5 worth">
     {% for label in ["Total assets", "Total liabilities", "Net worth"] %}
-      {{ stat_card(label, "flex-1 min-w-[10rem]" ~ (" worth-net" if loop.last else "") ) }}
+      {{ stat_card(label, "flex-1 min-w-[10rem]" ~ (" worth-net" if loop.last else "")) }}
     {% endfor %}
   </div>
   <div class="section">

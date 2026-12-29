@@ -98,7 +98,7 @@
                 <span class="num cf-net{{ ' card-value-neg' if row.net < 0 }}">{{ macros.peso(row.net) }}</span>
               </div>
               <div class="cf-flow">
-                {{ macros.peso(row.money_in) }} in &middot; {{ macros.peso(row.money_out) }} out
+                {{ macros.peso(row.money_in) }} in · {{ macros.peso(row.money_out) }} out
                 {% if row.carried %}
                   <br>
                   {{ macros.peso(row.carried) }} carried over
@@ -295,16 +295,16 @@
                  data-x="{{ pos[0] }}"
                  data-y="{{ pos[1] }}"
                  style="--rail: {{ channel.color }}">
-              <button type="button" class="canvas-node-remove" title="Remove from canvas">&times;</button>
+              <button type="button" class="canvas-node-remove" title="Remove from canvas">×</button>
               <div class="flex items-center gap-1.5">
                 {{ macros.channel_badge(channel) }}
                 <span class="text-sm font-semibold">{{ macros.channel_name(channel) }}</span>
                 {{ macros.qr_button(channel) }}
               </div>
               <div class="num text-sm mt-1 {{ 'card-value-neg' if data.balance_by_channel.get(channel.id, 0) < 0 else '' }}"
-                   data-role="node-balance">{{ macros.peso(data.balance_by_channel.get(channel.id, 0) ) }}</div>
+                   data-role="node-balance">{{ macros.peso(data.balance_by_channel.get(channel.id, 0)) }}</div>
               {% if data.carry_in.get(channel.id) %}
-                <div class="text-[10px] text-ink-soft">{{ macros.peso(data.carry_in.get(channel.id) ) }} carried in</div>
+                <div class="text-[10px] text-ink-soft">{{ macros.peso(data.carry_in.get(channel.id)) }} carried in</div>
               {% endif %}
               <span class="canvas-node-warn-badge">
                 <svg viewBox="0 0 20 20" fill="currentColor">
@@ -325,7 +325,8 @@
                    data-y="{{ pos[1] }}">
                 <div class="canvas-node-expense-card">
                   <div class="text-sm font-semibold">Expenses</div>
-                  <div class="num text-sm mt-1 card-value-neg" data-role="node-balance">{{ macros.peso(entry.total) }}</div>
+                  <div class="num text-sm mt-1 card-value-neg"
+                       data-role="node-balance">{{ macros.peso(entry.total) }}</div>
                 </div>
                 <div class="canvas-expense-detail">
                   <div class="canvas-expense-detail-title">Breakdown</div>
@@ -388,7 +389,7 @@
                  data-per-payout="{{ entry.per_payout }}"
                  data-x="{{ pos[0] }}"
                  data-y="{{ pos[1] }}">
-              <button type="button" class="canvas-node-remove" title="Remove from canvas">&times;</button>
+              <button type="button" class="canvas-node-remove" title="Remove from canvas">×</button>
               <div class="text-sm font-semibold">{{ goal.name }}</div>
               <div class="num text-sm mt-1" data-role="node-balance">
                 {{ macros.peso(contributed) }} / {{ macros.peso(entry.per_payout) }}
@@ -419,7 +420,7 @@
                 <button type="button"
                         class="icon-btn icon-btn-danger"
                         data-role="edge-remove"
-                        title="Remove connection">&times;</button>
+                        title="Remove connection">×</button>
               </div>
             {% endif %}
           {% endfor %}
@@ -435,7 +436,7 @@
                 <button type="button"
                         class="icon-btn icon-btn-danger"
                         data-role="edge-remove"
-                        title="Remove connection">&times;</button>
+                        title="Remove connection">×</button>
               </div>
             {% endif %}
           {% endfor %}

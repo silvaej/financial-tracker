@@ -14,7 +14,7 @@
           {% endif %}
           <span>
             {{ ordinal_label(payout.payout_template.payout_day) }} payout
-            {% if payout.receiving_channel %}&mdash; expected in {{ macros.channel_name(payout.receiving_channel) }}{% endif %}
+            {% if payout.receiving_channel %}— expected in {{ macros.channel_name(payout.receiving_channel) }}{% endif %}
           </span>
         </div>
         <span class="cal-detail-amt cal-detail-amt-pos">{{ macros.peso(payout.income_amount) }}</span>
@@ -25,9 +25,9 @@
         <div class="cal-detail-left">
           {{ macros.channel_badge(bill.channel) }}
           <span>
-            {% if bill.status == "paid" %}<span class="cal-mark-check" aria-hidden="true">&check;</span>{% endif %}
-            {% if bill.status == "once" %}<span class="cal-tag-once" aria-hidden="true">1&times;</span>{% endif %}
-            <span class="cal-detail-name">{{ bill.name }}</span> &mdash;
+            {% if bill.status == "paid" %}<span class="cal-mark-check" aria-hidden="true">✓</span>{% endif %}
+            {% if bill.status == "once" %}<span class="cal-tag-once" aria-hidden="true">1×</span>{% endif %}
+            <span class="cal-detail-name">{{ bill.name }}</span> —
             {% if bill.status == "overdue" %}
               due, {{ macros.channel_name(bill.channel) }}
               <span class="cal-detail-overdue">overdue</span>

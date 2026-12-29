@@ -14,7 +14,7 @@
   <div class="card summary-card phone-only">
     <div class="card-label">Used across {{ credit_lines|length }} line{{ "" if credit_lines|length == 1 else "s" }}</div>
     <div class="card-value">{{ macros.peso(used_total) }}</div>
-    <div class="summary-note">of {{ macros.peso(limit_total) }} limit &middot; {{ used_pct|round|int }}%</div>
+    <div class="summary-note">of {{ macros.peso(limit_total) }} limit · {{ used_pct|round|int }}%</div>
   </div>
   <div class="section section-cards" data-list="credit">
     <div class="section-title">
@@ -201,12 +201,12 @@
     </div>
     {{ macros.pager(credit_lines|length) }}
     {{ macros.filter_dialog("credit", "credit lines", [
-        {"key": "name", "label": "Name contains", "type": "text"},
-        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
-        {"key": "utilization", "label": "Utilization %", "type": "range"},
-        {"key": "limit", "label": "Limit", "type": "range", "money": true},
-        {"key": "used", "label": "Used", "type": "range", "money": true}
-        ]) }}
+      {"key": "name", "label": "Name contains", "type": "text"},
+      {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+      {"key": "utilization", "label": "Utilization %", "type": "range"},
+      {"key": "limit", "label": "Limit", "type": "range", "money": true},
+      {"key": "used", "label": "Used", "type": "range", "money": true}
+    ]) }}
   </div>
   <div class="row-sheet-backdrop" data-sheet-backdrop></div>
   {{ macros.add_bar('Add credit line', {'data-add-row': 'add-credit-row', 'data-add-trigger': 'add-credit-trigger'}) }}

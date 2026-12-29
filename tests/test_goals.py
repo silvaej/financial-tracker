@@ -372,7 +372,7 @@ def test_round_up_toggle_on_another_users_goal_is_404(client: TestClient) -> Non
 
 def test_goal_progress_line_shows_percent_and_per_payout_only(client: TestClient) -> None:
     response = client.post("/goals", data={"name": "Trip", "target": "950", "months": "1"})
-    assert re.search(r"0% &middot; [^<]*950\.00/payout\s*</div>", response.text)
+    assert re.search(r"0% · [^<]*950\.00/payout\s*</div>", response.text)
 
 
 # --- Starting allocated seed (#207) -----------------------------------------

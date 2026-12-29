@@ -71,8 +71,7 @@
               <select class="field" id="currency_code" name="currency_code">
                 {% for code, label in currency_options %}
                   <option value="{{ code }}"
-                          {{ "selected" if current_user.currency_code == code else "" }}>{{ label }}
-                  </option>
+                          {{ "selected" if current_user.currency_code == code else "" }}>{{ label }}</option>
                 {% endfor %}
               </select>
             </div>
@@ -83,8 +82,7 @@
                 <option value="">No timezone set</option>
                 {% for tz in timezone_options %}
                   <option value="{{ tz }}"
-                          {{ "selected" if current_user.timezone == tz else "" }}>{{ tz }}
-                  </option>
+                          {{ "selected" if current_user.timezone == tz else "" }}>{{ tz }}</option>
                 {% endfor %}
               </select>
             </div>
@@ -124,7 +122,7 @@
                     hx-target="#account-page"
                     hx-swap="outerHTML"
                     onclick="document.documentElement.setAttribute('data-palette', '{{ p.key }}'); localStorage.setItem('palette', '{{ p.key }}')">
-              <span class="palette-swatch-check">&check;</span>
+              <span class="palette-swatch-check">✓</span>
               <span class="palette-swatch-dots">
                 <span style="background: {{ p.accent }}"></span>
                 <span style="background: {{ p.gold }}"></span>
