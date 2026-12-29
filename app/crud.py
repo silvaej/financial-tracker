@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import clock, models, schemas
 
 logger = logging.getLogger("app.oauth")
 
@@ -245,6 +245,13 @@ def get_user_by_email(db: Session, email: str) -> models.User | None:
     # guaranteed to match how the user (or an operator via manage_users.py)
     # originally typed it -- see issue #71.
     return db.scalar(select(models.User).where(models.User.email == email.strip().lower()))
+
+
+def today_for(db: Session, user_id: int | None) -> date:
+    """Today in the user's timezone. Anything a user sees or saves as "today"
+    or "this month" comes from here, never from `date.today()`."""
+    user = get_user(db, user_id) if user_id is not None else None
+    return clock.today_in(user.timezone if user is not None else None)
 
 
 def create_user(db: Session, email: str) -> models.User:
@@ -748,7 +755,7 @@ def create_payout_template(
     db.refresh(payout_template)
     # A new template gets its first board straight away, dated at its most
     # recent occurrence.
-    occurrence = _most_recent_monthly_occurrence(data.payout_day, date.today())
+    occurrence = _most_recent_monthly_occurrence(data.payout_day, today_for(db, user_id))
     _create_payout(db, payout_template, occurrence)
     db.commit()
     return payout_template
@@ -822,7 +829,7 @@ def _keep_months_in_chain(db: Session, user_id: int, months: set[tuple[int, int]
     templates = list_payout_templates(db, user_id)
     if not templates:
         return
-    today = date.today()
+    today = today_for(db, user_id)
     occupied = {(p.date.year, p.date.month) for p in list_payouts(db, user_id)}
     for year, month in sorted(months - occupied):
         if (year, month) >= (today.year, today.month):
@@ -944,7 +951,7 @@ def expense_is_paid(expense: models.Expense, today: date) -> bool:
     `today` falls in -- marking it paid doesn't persist past a month
     boundary, so there's nothing to manually reset (#236). `today` is a
     parameter (not computed inside this function) so callers can pass a
-    single, consistent `date.today()` for a whole request/render."""
+    single, consistent `today_for()` for a whole request/render."""
     return expense.paid_year == today.year and expense.paid_month == today.month
 
 
@@ -956,7 +963,7 @@ def set_expense_paid(db: Session, expense_id: int, user_id: int, paid: bool) -> 
     expense = _owned(db, models.Expense, expense_id, user_id)
     if expense is None:
         raise OwnershipError("Expense not found.")
-    today = date.today()
+    today = today_for(db, user_id)
     # Not filtered by user_id: a month is unique per expense, and a row not yet
     # claimed by assign-orphans must still be found. _owned checked the expense.
     record = db.scalar(
@@ -1668,7 +1675,7 @@ def overview_warnings(db: Session, user_id: int) -> tuple[list[dict], int, int]:
     ledger = _board_ledger(db, user_id)
     if not ledger.payouts:
         return [], 0, 0
-    today = date.today()
+    today = today_for(db, user_id)
     months = sorted({(p.date.year, p.date.month) for p in ledger.payouts})
     earlier = [m for m in months if m <= (today.year, today.month)]
     month = earlier[-1] if earlier else months[0]
@@ -2088,7 +2095,7 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
         if not expense.active:
             continue
         totals[expense.category_id] = totals.get(expense.category_id, 0.0) + float(expense.amount)
-    today = date.today()
+    today = today_for(db, user_id)
     for one_time_expense in list_one_time_expenses(db, user_id):
         if (one_time_expense.date.year, one_time_expense.date.month) != (today.year, today.month):
             continue
@@ -2144,7 +2151,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     credit_lines = list_credit_lines(db, user_id)
     total_assets = sum(float(a.amount) for a in assets)
     total_liabilities = sum(float(c.used) for c in credit_lines)
-    today = date.today()
+    today = today_for(db, user_id)
     payout_templates = list_payout_templates(db, user_id)
     occurrence = next_payout_occurrence(payout_templates, today)
     payout_label = None
@@ -2396,7 +2403,7 @@ def expenses_page_data(
             or (onboarding_latest_channel.id if onboarding_latest_channel else None)
         )
     expense_categories = list_expense_categories(db, user_id)
-    today = date.today()
+    today = today_for(db, user_id)
     # This month's and any dated later, so a new month starts empty.
     one_time_expenses = [
         e for e in list_one_time_expenses(db, user_id) if not is_before_this_month(e.date, today)
@@ -2490,15 +2497,18 @@ def cashflow_page_data(
     db: Session, user_id: int, year: int | None = None, month: int | None = None
 ) -> dict:
     """One board per payout of the viewed month (default: the current one),
-    creating any that don't exist yet."""
+    creating any that don't exist yet. A month before the first board stays
+    empty: a board there would add its income to every later balance."""
     user = get_user(db, user_id)
     currency_symbol = currency_symbol_for(user)
-    today = date.today()
+    today = today_for(db, user_id)
     year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month
-    ensure_payouts_for_month(db, user_id, target_year, target_month)
-    db.commit()
+    boards = list_payouts(db, user_id)
+    if not boards or (target_year, target_month) >= (boards[0].date.year, boards[0].date.month):
+        ensure_payouts_for_month(db, user_id, target_year, target_month)
+        db.commit()
 
     channels = list_channels(db, user_id)
     goals = list_goals(db, user_id)
@@ -2543,6 +2553,7 @@ def cashflow_page_data(
         "channels": channels,
         "goals": goal_entries,
         "payout_data": payout_data,
+        "has_payout_templates": payout_template_count > 0,
         "nav": nav,
         # Page-level: "empty" means no transfers anywhere yet.
         "show_nudge": needs_nudge(
@@ -2972,7 +2983,7 @@ def calendar_page_data(
     `selected_date` defaults to today if it's in the viewed month, else the
     1st of the viewed month -- the same day the day-detail panel shows on a
     plain `GET /calendar` before any day is clicked."""
-    today = date.today()
+    today = today_for(db, user_id)
     year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month

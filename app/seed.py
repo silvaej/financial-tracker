@@ -1,4 +1,3 @@
-from datetime import date
 from typing import Any
 
 from sqlalchemy import func, select
@@ -287,7 +286,7 @@ def _seed_canvas(
     user_id: int | None,
 ) -> None:
     """Saves each template's canvas onto its board for the current month."""
-    today = date.today()
+    today = crud.today_for(db, user_id)
     crud.ensure_payouts_for_month(db, user_id, today.year, today.month)
     db.commit()
     for payout in crud.list_payouts(db, user_id):

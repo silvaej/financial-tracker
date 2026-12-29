@@ -2,7 +2,6 @@
 
 import html
 import re
-from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -10,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import crud, models
 from app.config import settings
-from tests.conftest import TestingSessionLocal, payout_id
+from tests.conftest import TestingSessionLocal, payout_id, today
 
 # Without the app shell, whose loading skeletons repeat the page's classes.
 FRAGMENT = {"HX-Request": "true"}
@@ -83,7 +82,7 @@ def test_overview_counts_templates_without_a_board_this_month(client: TestClient
             if day == 25:
                 db.delete(board)
             else:
-                board.date = date.today().replace(day=day)
+                board.date = today().replace(day=day)
         db.commit()
 
     page = _text(client.get("/", headers=FRAGMENT).text)
@@ -117,13 +116,13 @@ def test_overview_phone_pieces(client: TestClient) -> None:
             "channel_id": "2",
             "category_id": "1",
             "payout_template_id": payout_id(),
-            "due_day": str(date.today().day),
+            "due_day": str(today().day),
         },
     )
 
     page = client.get("/", headers=FRAGMENT).text
 
-    assert f"Wallet · due {date.today().day}" in _text(page)
+    assert f"Wallet · due {today().day}" in _text(page)
     assert "Wallet goes negative on the 28th" in _text(page)
     assert "legend-bar" in page
 

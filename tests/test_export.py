@@ -1,10 +1,9 @@
 import re
-from datetime import date
 
 from fastapi.testclient import TestClient
 
 from app import crud
-from tests.conftest import payout_id
+from tests.conftest import payout_id, today
 
 
 def _create_channel(client: TestClient, name: str, color: str = "#8a8a8a") -> str:
@@ -128,10 +127,10 @@ def test_export_transfers_csv(client: TestClient) -> None:
     # therefore the Transfer anchored to #240 phase 5a's single current
     # CashFlowMonth) lands this exact month, so the expected "Month" label
     # is deterministic regardless of which day this test actually runs.
-    today = date.today()
+    now = today()
     from_id = _create_channel(client, "Maya", "#0FA968")
     to_id = _create_channel(client, "Savings", "#8a8a8a")
-    _create_payout_template(client, today.day, "1000", from_id)
+    _create_payout_template(client, now.day, "1000", from_id)
     board_id = _board_id(client)
 
     client.post(
@@ -149,7 +148,7 @@ def test_export_transfers_csv(client: TestClient) -> None:
     assert response.status_code == 200
     assert response.headers["content-disposition"] == 'attachment; filename="transfers.csv"'
     assert "Month,From Channel,To Channel,Amount" in response.text
-    expected_month = crud.month_label(today.year, today.month)
+    expected_month = crud.month_label(now.year, now.month)
     assert f"{expected_month},Maya,Savings,300.00" in response.text
 
 
