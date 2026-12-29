@@ -2,12 +2,16 @@
 
 import re
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 FRAGMENT = {"HX-Request": "true"}
+
+
+pytestmark = pytest.mark.usefixtures("start_of_september")
 
 
 def _channel(client: TestClient, name: str, amount: str, kind: str = "") -> None:

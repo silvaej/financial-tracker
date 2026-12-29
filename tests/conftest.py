@@ -254,5 +254,12 @@ def freeze_today(freeze_instant: Callable[[datetime], None]) -> Callable[[date],
 
 
 @pytest.fixture
+def start_of_september(freeze_today: Callable[[date], None]) -> None:
+    """A new payout starts at its next pay day, so on the 1st every payday's
+    first board is this month's."""
+    freeze_today(date(2026, 9, 1))
+
+
+@pytest.fixture
 def september_2026(freeze_today: Callable[[date], None]) -> None:
     freeze_today(date(2026, 9, 20))

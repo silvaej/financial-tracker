@@ -1,11 +1,12 @@
 import re
+from collections.abc import Callable
 from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from app.crud import _most_recent_monthly_occurrence
+from app.crud import _most_recent_monthly_occurrence, _next_monthly_occurrence
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
@@ -347,3 +348,100 @@ def test_payouts_per_month_is_isolated_per_user() -> None:
             )
     finally:
         db.close()
+
+
+# --- a new payout starts at its next pay day ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("day", "today", "expected"),
+    [
+        (15, date(2026, 6, 15), date(2026, 6, 15)),
+        (25, date(2026, 6, 5), date(2026, 6, 25)),
+        (5, date(2026, 12, 29), date(2027, 1, 5)),
+        (31, date(2026, 2, 5), date(2026, 2, 28)),
+    ],
+)
+def test_next_monthly_occurrence(day: int, today: date, expected: date) -> None:
+    assert _next_monthly_occurrence(day, today) == expected
+
+
+def test_no_board_is_made_for_a_pay_day_before_the_payout_was_added(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    freeze_today(date(2026, 12, 29))
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
+    for day in ("15", "30"):
+        client.post("/payout-templates", data={"payout_day": day, "income_amount": "35000"})
+
+    client.get("/cashflow")
+    client.get("/calendar")
+
+    with TestingSessionLocal() as db:
+        dates = [p.date for p in crud.list_payouts(db, TEST_USER_ID)]
+    assert min(dates) == date(2026, 12, 30)
+    assert date(2027, 1, 15) in dates
+
+
+def test_a_bill_is_not_deducted_before_its_payouts_first_pay_day(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    freeze_today(date(2026, 12, 29))
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
+    channel_id = _create_channel(client, "BPI")
+    for day in ("15", "30"):
+        client.post(
+            "/payout-templates",
+            data={"payout_day": day, "income_amount": "1000", "receiving_channel_id": channel_id},
+        )
+    with TestingSessionLocal() as db:
+        fifteenth, thirtieth = crud.list_payout_templates(db, TEST_USER_ID)
+    bill = {"name": "Rent", "amount": "100", "channel_id": channel_id}
+    client.post("/expenses", data=bill | {"payout_template_id": str(fifteenth.id)})
+    client.get("/cashflow")
+    client.get("/cashflow?year=2027&month=1")
+
+    def endings() -> dict[date, float]:
+        with TestingSessionLocal() as db:
+            ledger = crud._board_ledger(db, TEST_USER_ID)
+            return {p.date: ledger.balances[p.id][0][1] for p in ledger.payouts}
+
+    # December's Rent is skipped; January's comes out of the 15th.
+    assert endings() == {
+        date(2026, 12, 30): 1000,
+        date(2027, 1, 15): 1900,
+        date(2027, 1, 30): 2900,
+    }
+
+    # Moved to a payout that starts sooner before it ever counted: December counts.
+    client.patch("/expenses/1", data=bill | {"payout_template_id": str(thirtieth.id)})
+    assert endings()[date(2026, 12, 30)] == 900
+
+    # Once it has counted, moving it leaves December alone.
+    freeze_today(date(2027, 1, 2))
+    client.patch("/expenses/1", data=bill | {"payout_template_id": str(fifteenth.id)})
+    assert endings()[date(2026, 12, 30)] == 900
+
+
+def test_calendar_leaves_a_bill_out_before_it_starts(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    freeze_today(date(2026, 12, 29))
+    channel_id = _create_channel(client, "BPI")
+    client.post("/payout-templates", data={"payout_day": "15"})
+    client.post(
+        "/expenses",
+        data={
+            "name": "Rent",
+            "amount": "100",
+            "channel_id": channel_id,
+            "payout_template_id": payout_id(),
+            "due_day": "20",
+        },
+    )
+
+    december = client.get("/calendar/day?year=2026&month=12&date=2026-12-20").text
+    january = client.get("/calendar/day?year=2027&month=1&date=2027-01-20").text
+
+    assert "Rent" not in december
+    assert "Rent" in january

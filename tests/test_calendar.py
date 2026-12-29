@@ -282,6 +282,7 @@ def test_a_recurring_bill_reads_by_month(
     client: TestClient, freeze_today: Callable[[date], None]
 ) -> None:
     channel_id = _create_channel(client, "BPI")
+    freeze_today(date(2026, 7, 1))
     expense_id = _create_expense(client, "Internet", "1699", channel_id, due_day=10)
     freeze_today(date(2026, 8, 12))
     _mark_paid(client, expense_id)
@@ -432,6 +433,7 @@ def test_an_unclaimed_record_on_an_owned_expense_is_still_used(
     client: TestClient, freeze_today: Callable[[date], None]
 ) -> None:
     channel_id = _create_channel(client, "BPI")
+    freeze_today(date(2026, 8, 1))
     expense_id = _create_expense(client, "Internet", "1", channel_id, due_day=10)
     freeze_today(date(2026, 9, 20))
     with TestingSessionLocal() as db:

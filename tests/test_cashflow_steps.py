@@ -3,6 +3,7 @@
 conftest's today is 2026-09-20."""
 
 import re
+from collections.abc import Callable
 from datetime import date
 
 import pytest
@@ -20,7 +21,7 @@ def _text(html: str) -> str:
 
 
 def _board() -> int:
-    """This month's board. Creating a payout also opens the one before it."""
+    """This month's board."""
     with TestingSessionLocal() as db:
         boards = db.scalars(select(models.Payout).order_by(models.Payout.date))
         return next(p.id for p in boards if (p.date.year, p.date.month) == (2026, 9))
@@ -29,9 +30,8 @@ def _board() -> int:
 def _setup(client: TestClient, day: int = 25) -> int:
     """Payroll (1) receives 1,000 on `day`, sends 600 to Wallet (2), which
     sends 100 on to Savings (3). Rent is paid from Wallet."""
-    # Wallet's balance covers last month's rent.
-    for name, held in (("Payroll", "0"), ("Wallet", "500"), ("Savings", "0")):
-        data = {"name": name, "color": "#123456", "current_amount": held}
+    for name in ("Payroll", "Wallet", "Savings"):
+        data = {"name": name, "color": "#123456"}
         client.post("/channels", data=data)
     client.post(
         "/payout-templates",
@@ -115,8 +115,13 @@ def test_mark_all_sent_takes_one_step_and_the_count_hides_at_zero(client: TestCl
     ("day", "eyebrow", "chip"),
     [(20, "Today is payday", "Due today"), (18, "Payday was 2 days ago", "Late · due Sep 18")],
 )
-def test_payday_and_overdue_states(client: TestClient, day: int, eyebrow: str, chip: str) -> None:
+def test_payday_and_overdue_states(
+    client: TestClient, freeze_today: Callable[[date], None], day: int, eyebrow: str, chip: str
+) -> None:
+    # Set up before the pay day, then look at it afterwards.
+    freeze_today(date(2026, 9, 1))
     _setup(client, day)
+    freeze_today(date(2026, 9, 20))
 
     page = _page(client)
 
@@ -157,13 +162,13 @@ def test_top_up_covers_short_accounts_and_can_be_undone(client: TestClient) -> N
 
 def test_a_channels_balance_and_the_leftover_carry_over(client: TestClient) -> None:
     _setup(client)
-    client.patch("/assets/channels/2", data={"current_amount": "550"})
+    client.patch("/assets/channels/2", data={"current_amount": "50"})
 
     with TestingSessionLocal() as db:
         data = crud.cashflow_page_data(db, TEST_USER_ID, 2026, 10)
     nets = {r["channel"].name: r["net"] for r in data["payout_data"][0]["balance_rows"]}
 
-    # September ends with 550 - 500 + 600 - 100 - 500 = 50; October's rent takes it short.
+    # September ends with 50 + 600 - 100 - 500 = 50; October's rent takes it short.
     assert nets["Wallet"] == -450
 
 
@@ -266,8 +271,12 @@ def test_another_users_board_is_not_found(
     assert response.status_code == 404
 
 
-def test_past_due_line_leaves_out_a_zero_count(client: TestClient) -> None:
+def test_past_due_line_leaves_out_a_zero_count(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    freeze_today(date(2026, 9, 1))
     board = _setup(client, day=18)
+    freeze_today(date(2026, 9, 20))
 
     page = client.post(f"/cashflow/{board}/steps/1/sent").text
 

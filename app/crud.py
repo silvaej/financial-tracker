@@ -709,9 +709,9 @@ def create_payout_template(
     db.add(payout_template)
     db.commit()
     db.refresh(payout_template)
-    # A new template gets its first board straight away, dated at its most
-    # recent occurrence.
-    occurrence = _most_recent_monthly_occurrence(data.payout_day, today_for(db, user_id))
+    # A new template gets its first board straight away, dated at its next
+    # occurrence: an earlier pay day is already in the accounts' actual balances.
+    occurrence = _next_monthly_occurrence(data.payout_day, today_for(db, user_id))
     _create_payout(db, payout_template, occurrence)
     db.commit()
     return payout_template
@@ -790,7 +790,8 @@ def _keep_months_in_chain(db: Session, user_id: int, months: set[tuple[int, int]
     for year, month in sorted(months - occupied):
         if (year, month) >= (today.year, today.month):
             ensure_payouts_for_month(db, user_id, year, month)
-        else:
+        # None exists for a past month, or one before every template's first pay day.
+        if not any((p.date.year, p.date.month) == (year, month) for p in list_payouts(db, user_id)):
             on_date = _clamp_day_to_month(templates[0].payout_day, year, month)
             _create_payout(db, templates[0], on_date).income_amount = 0
 
@@ -861,6 +862,7 @@ def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
     _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = models.Expense(**data.model_dump(), user_id=user_id)
+    expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
     db.add(expense)
     # This expense is necessarily the user's first once onboarding_completed_at
     # is still unset (steps 1/2 already require a channel + payout template
@@ -882,6 +884,14 @@ def update_expense(
     _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = _owned(db, models.Expense, expense_id, user_id)
     if expense is not None:
+        # A bill that hasn't started counting follows its new payout; one that
+        # has keeps its date, so past months don't change.
+        if (
+            data.payout_template_id != expense.payout_template_id
+            and expense.counts_from is not None
+            and expense.counts_from > today_for(db, user_id)
+        ):
+            expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
         expense.payout_template_id = data.payout_template_id
         expense.name = data.name
         expense.amount = data.amount
@@ -1252,22 +1262,30 @@ class BoardLedger(NamedTuple):
     expenses: dict[int, list[models.Expense | models.OneTimeExpense]]
 
 
+def _bill_has_started(expense: models.Expense, year: int, month: int) -> bool:
+    """False for a month before the bill's `counts_from`."""
+    start = expense.counts_from
+    return start is None or (year, month) >= (start.year, start.month)
+
+
 def _recurring_expenses_by_board(
     payouts: list[models.Payout], expenses: list[models.Expense]
 ) -> dict[int, list[models.Expense]]:
     """Places each bill on exactly one board per month that has boards: its own
     template's board, or else (none that month, or no template) the month's
-    earliest. Never once per board (#265)."""
+    earliest. Never once per board (#265), and not before the bill has started."""
     months: dict[tuple[int, int], list[models.Payout]] = {}
     for payout in payouts:
         months.setdefault((payout.date.year, payout.date.month), []).append(payout)
 
     by_board: dict[int, list[models.Expense]] = {p.id: [] for p in payouts}
-    for boards in months.values():
+    for month, boards in months.items():
         board_by_template: dict[int | None, int] = {}
         for board in boards:
             board_by_template.setdefault(board.payout_template_id, board.id)
         for expense in expenses:
+            if not _bill_has_started(expense, *month):
+                continue
             target = board_by_template.get(expense.payout_template_id, boards[0].id)
             by_board[target].append(expense)
     return by_board
@@ -2053,6 +2071,25 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
         break
 
 
+def _next_monthly_occurrence(day: int, today: date) -> date:
+    """The earliest calendar date >= today whose day-of-month is `day`, clamped
+    like `_most_recent_monthly_occurrence`. Dates a new template's first board."""
+    this_month = _clamp_day_to_month(day, today.year, today.month)
+    if this_month >= today:
+        return this_month
+    return _clamp_day_to_month(day, *_shift_month(today.year, today.month, 1))
+
+
+def _template_starts(db: Session, user_id: int | None) -> dict[int, date]:
+    """Each template's first board date; no board is made for an earlier one."""
+    stmt = (
+        select(models.Payout.payout_template_id, func.min(models.Payout.date))
+        .where(models.Payout.user_id == user_id)
+        .group_by(models.Payout.payout_template_id)
+    )
+    return {template_id: first for template_id, first in db.execute(stmt)}
+
+
 def _create_payout(
     db: Session, payout_template: models.PayoutTemplate, on_date: date
 ) -> models.Payout:
@@ -2088,16 +2125,24 @@ def _board_for_date(
         return boards[0]
     ensure_payouts_for_month(db, payout_template.user_id, year, month)
     created = _board_in_month(db, payout_template.id, year, month)
-    assert created is not None
-    return created
+    if created is not None:
+        return created
+    # The occurrence is before this template's first pay day.
+    boards = list_payouts(db, payout_template.user_id)
+    earlier = [board for board in boards if board.date <= on_date]
+    return earlier[-1] if earlier else boards[0]
 
 
 def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month: int) -> None:
     """One board per PayoutTemplate in (year, month), filling in whatever's
-    missing. Flushes (not commits)."""
+    missing from its first pay day on. Flushes (not commits)."""
+    starts = _template_starts(db, user_id)
     for template in list_payout_templates(db, user_id):
+        on_date = _clamp_day_to_month(template.payout_day, year, month)
+        if on_date < starts.get(template.id, on_date):
+            continue
         if _board_in_month(db, template.id, year, month) is None:
-            _create_payout(db, template, _clamp_day_to_month(template.payout_day, year, month))
+            _create_payout(db, template, on_date)
 
 
 @dataclass
@@ -3095,6 +3140,7 @@ def _calendar_day_entry(
         CalendarBill(e.name, float(e.amount), e.channel, _bill_status(e, day, today, paid_months))
         for due_day in due_days
         for e in bills_by_day.get(due_day, [])
+        if _bill_has_started(e, day.year, day.month)
     ]
     bills += [
         CalendarBill(e.name, float(e.amount), e.channel, "once")
@@ -3160,7 +3206,8 @@ def _calendar_month_payouts(
     if (year, month) in board_months or (year, month) >= latest:
         ensure_payouts_for_month(db, user_id, year, month)
         return []
-    return [
+    starts = _template_starts(db, user_id)
+    expected = (
         UnsavedPayout(
             _clamp_day_to_month(t.payout_day, year, month),
             float(t.income_amount),
@@ -3168,7 +3215,8 @@ def _calendar_month_payouts(
             t,
         )
         for t in list_payout_templates(db, user_id)
-    ]
+    )
+    return [u for u in expected if u.date >= starts.get(u.payout_template.id, u.date)]
 
 
 def calendar_page_data(
