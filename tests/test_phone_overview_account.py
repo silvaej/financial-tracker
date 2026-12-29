@@ -2,14 +2,15 @@
 
 import html
 import re
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import crud, models
+from app import crud
 from app.config import settings
-from tests.conftest import TestingSessionLocal, payout_id, today
+from tests.conftest import payout_id, today
 
 # Without the app shell, whose loading skeletons repeat the page's classes.
 FRAGMENT = {"HX-Request": "true"}
@@ -24,6 +25,7 @@ def _entry(day: int, channels: list[str], goals: list[str] | None = None) -> dic
     goals = goals or []
     return {
         "payout_template": SimpleNamespace(payout_day=day),
+        "date": date(2026, 9, day),
         "warnings": {
             "unfunded_channels": channels,
             "unfunded_channel_ids": [sum(map(ord, name)) for name in channels],
@@ -33,62 +35,22 @@ def _entry(day: int, channels: list[str], goals: list[str] | None = None) -> dic
     }
 
 
-def test_phone_warnings_split_every_payout_from_the_rest() -> None:
+def test_phone_warnings_sum_up_accounts_then_goals() -> None:
     entries = [_entry(15, ["GCash", "Maya"], ["Trip"]), _entry(30, ["GCash", "BPI"])]
 
-    blocks = crud.phone_warnings(entries, board_count=2, template_count=2)
+    blocks = crud.phone_warnings(entries, date(2026, 9, 20))
 
     assert [(b["red"], b["title"], b["detail"]) for b in blocks] == [
-        (True, "GCash goes negative on every payout", ""),
-        (True, "2 accounts go negative", "Maya (15th), BPI (30th)"),
-        (False, "Trip isn't fully funded on the 15th", ""),
+        (True, "3 accounts go negative this month", "GCash, Maya, BPI"),
+        (False, "Trip isn't fully funded on every payout", ""),
     ]
 
 
-def test_phone_warnings_name_a_shared_day_once() -> None:
-    blocks = crud.phone_warnings([_entry(15, ["GCash", "Maya"])], 2, 2)
+def test_phone_warnings_name_another_month() -> None:
+    blocks = crud.phone_warnings([_entry(15, ["GCash"])], date(2026, 10, 1))
 
-    assert blocks[0]["title"] == "2 accounts go negative on the 15th"
-    assert blocks[0]["detail"] == "GCash, Maya"
-
-
-def test_phone_warnings_never_say_every_for_a_single_payout() -> None:
-    blocks = crud.phone_warnings([_entry(15, ["GCash"])], 1, 1)
-
-    assert blocks[0]["title"] == "GCash goes negative on the 15th"
-
-
-def test_phone_warnings_need_a_board_for_every_template_to_say_every() -> None:
-    entries = [_entry(5, ["GCash"]), _entry(15, ["GCash"])]
-
-    blocks = crud.phone_warnings(entries, board_count=2, template_count=3)
-
-    assert blocks[0]["title"] == "GCash goes negative on the 5th and 15th"
-
-
-def test_overview_counts_templates_without_a_board_this_month(client: TestClient) -> None:
-    client.post("/channels", data={"name": "Wallet", "color": "#123456"})
-    client.patch("/payout-templates/count", data={"payouts_per_month": "3"})
-    for day in (5, 15, 25):
-        client.post("/payout-templates", data={"payout_day": str(day), "income_amount": "0"})
-    client.post(
-        "/expenses",
-        data={"name": "Rent", "amount": "500", "channel_id": "1", "payout_template_id": "1"},
-    )
-    # Only the 5th and 15th have a board this month, whatever day it is run.
-    with TestingSessionLocal() as db:
-        for board in db.query(models.Payout):
-            day = board.payout_template.payout_day
-            if day == 25:
-                db.delete(board)
-            else:
-                board.date = today().replace(day=day)
-        db.commit()
-
-    page = _text(client.get("/", headers=FRAGMENT).text)
-
-    assert "Wallet goes negative on the 5th and 15th" in page
-    assert "every payout" not in page
+    assert blocks[0]["title"] == "GCash goes negative in September"
+    assert blocks[0]["detail"] == ""
 
 
 def test_overview_keeps_same_named_goals_apart(client: TestClient) -> None:
@@ -98,7 +60,7 @@ def test_overview_keeps_same_named_goals_apart(client: TestClient) -> None:
 
     page = _text(client.get("/", headers=FRAGMENT).text)
 
-    assert "2 goals aren't fully funded on the 28th Trip, Trip" in page
+    assert "2 goals aren't fully funded on every payout Trip, Trip" in page
 
 
 def test_overview_phone_pieces(client: TestClient) -> None:
@@ -123,7 +85,8 @@ def test_overview_phone_pieces(client: TestClient) -> None:
     page = client.get("/", headers=FRAGMENT).text
 
     assert f"Wallet · due {today().day}" in _text(page)
-    assert "Wallet goes negative on the 28th" in _text(page)
+    # No September board has been opened yet, so the warning names its month.
+    assert "Wallet goes negative in August" in _text(page)
     assert "legend-bar" in page
 
 

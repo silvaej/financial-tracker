@@ -189,7 +189,9 @@
 {# "+ Logo"-style text link over a file input, which stays focusable. base.html
    swaps in the chosen file's name. #}
 {% macro file_link(name, label, form=None, accept="image/png,image/jpeg,image/webp,image/gif", title=None) %}
-  <label class="ed-link ed-file" {% if title %}title="{{ title }}"{% endif %}>
+  <label class="ed-link ed-file"
+         data-caption="{{ label }} (optional)"
+         {% if title %}title="{{ title }}"{% endif %}>
     <span data-file-text="+ {{ label }}">+ {{ label }}</span>
     <input class="sr-only"
            type="file"
@@ -373,15 +375,12 @@
 {# Shared list pieces (#270): filter button and dialog, "no match" row and
    pager. All filtering and paging happens in static/js/list-tools.js, which
    reads data-row / data-f-* attributes inside the enclosing [data-list]. #}
-{% macro count_pill(total, unit) %}
-  {# "1 item", not "1 items". list-tools.js reads the same word back. #}
-  {% if total == 1 and unit == "items" %}
-    {% set unit = "item" %}
-  {% endif %}
+{% macro count_pill(total) %}
+  {# list-tools.js shows "3 of 12" here while a filter is on. #}
   <span class="pill"
         data-list-pill
         data-total="{{ total }}"
-        data-unit="{{ unit }}">{{ total }} {{ unit }}</span>
+        data-unit="total">{{ total }} total</span>
 {% endmacro %}
 {% macro filter_button(list_id, label) %}
   <button type="button"
@@ -610,4 +609,18 @@
       </svg>
     </button>
   </span>
+{% endmacro %}
+{# The payout picker on a phone sheet (#334): one button per payout, driving
+   the cell's own <select> (static/js/sheets.js). #}
+{% macro payout_buttons(payout_templates, selected_id=none) %}
+  <div class="payout-buttons sheet-only" role="group" aria-label="Payout">
+    {% for payout_template in payout_templates %}
+      <button type="button"
+              class="payout-button"
+              data-pick="{{ payout_template.id }}"
+              aria-pressed="{{ 'true' if payout_template.id == selected_id else 'false' }}">
+        {{- ordinal_label(payout_template.payout_day) -}}
+      </button>
+    {% endfor %}
+  </div>
 {% endmacro %}

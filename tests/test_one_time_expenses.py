@@ -623,14 +623,14 @@ def test_one_time_list_starts_empty_each_month_but_keeps_the_rows(
     section = _one_time_section(client.get("/expenses").text)
     assert "New Year Ham" in section
     assert "January Ticket" in section  # future-dated entries stay listed
-    assert "2 items" in section
+    assert "2 total" in section
 
     freeze_today(date(2027, 1, 1))
     section = _one_time_section(client.get("/expenses").text)
     assert "New Year Ham" not in section
     assert "December 2026" not in section  # nor as a month filter
     assert "January Ticket" in section
-    assert "1 item" in section
+    assert "1 total" in section
 
     freeze_today(date(2027, 2, 1))
     section = _one_time_section(client.get("/expenses").text)

@@ -21,7 +21,7 @@
   </div>
   <div class="section section-cards" data-list="goals">
     <div class="section-title">
-      <span>Goals{{ macros.count_pill(goals|length, "total") }}</span>
+      <span>Goals{{ macros.count_pill(goals|length) }}</span>
       {{ macros.filter_button('goals', 'goals') }}
     </div>
     <form id="add-goal-form"
@@ -45,8 +45,8 @@
           <tr>
             <th>Name</th>
             <th>Channel</th>
-            <th>Target</th>
-            <th>Allocated</th>
+            <th class="col-right">Target</th>
+            <th class="col-right">Allocated</th>
             <th>Months</th>
             <th>Progress</th>
             <th></th>
@@ -103,13 +103,13 @@
                   </select>
                 </div>
               </td>
-              <td class="num led-inline led-inline-3" data-label="Target">
+              <td class="num col-right led-inline led-inline-3" data-label="Target">
                 <span class="view-goal-{{ goal.id }}">{{ macros.peso(goal.target) }}</span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center justify-end gap-1">
                   {{ macros.money_input(name="target", value=goal.target, form="goal-edit-form-" ~ goal.id, label="Target", required=true) }}
                 </div>
               </td>
-              <td class="num led-inline led-inline-3" data-label="Allocated">
+              <td class="num col-right led-inline led-inline-3" data-label="Allocated">
                 <span class="view-goal-{{ goal.id }}">{{ macros.peso(goal.allocated) }}</span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center justify-end gap-1">
                   {{ macros.money_input(name="allocated", value=goal.allocated, form="goal-edit-form-" ~ goal.id, label="Allocated") }}
@@ -202,19 +202,19 @@
                       form="add-goal-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel, loop.first) }}{% endfor %}
               </select>
             </td>
-            <td class="num led-inline led-inline-3" data-label="Target">
+            <td class="num col-right led-inline led-inline-3" data-label="Target">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="target", form="add-goal-form", label="Target", placeholder="Target", required=true) }}
+                {{ macros.money_input(name="target", form="add-goal-form", label="Target", placeholder="0.00", required=true) }}
               </div>
             </td>
-            <td class="num led-inline led-inline-3"
+            <td class="num col-right led-inline led-inline-3"
                 data-label="Allocated"
                 title="A starting balance if you already had savings toward this goal -- set once here, then funded going forward via Cash Flow goal contributions">
               <div class="flex items-center justify-end gap-1">
-                {{ macros.money_input(name="allocated", form="add-goal-form", label="Starting allocated", placeholder="0") }}
+                {{ macros.money_input(name="allocated", form="add-goal-form", label="Starting allocated", placeholder="0.00") }}
               </div>
             </td>
             <td class="num led-inline led-inline-3" data-label="Months">
