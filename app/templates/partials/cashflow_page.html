@@ -291,6 +291,7 @@
                  data-node-id="channel-{{ channel.id }}"
                  data-node-kind="channel"
                  data-position-url="/channels/{{ channel.id }}/placement"
+                 {% if channel.id in data.saved_channel_ids %}data-saved="true"{% endif %}
                  data-x="{{ pos[0] }}"
                  data-y="{{ pos[1] }}"
                  style="--rail: {{ channel.color }}">
@@ -314,12 +315,14 @@
           {% endfor %}
           {% for channel_id, entry in data.expenses_by_channel.items() %}
             {% if channel_id in data.position_by_channel %}
-              {% set channel_pos = data.position_by_channel[channel_id] %}
+              {% set dragged_to = data.expense_positions.get(channel_id) %}
+              {% set pos = dragged_to or data.position_by_channel[channel_id] %}
               <div class="canvas-node canvas-node-expense"
                    data-node-id="expense-{{ channel_id }}"
                    data-node-kind="expense"
-                   data-x="{{ channel_pos[0] }}"
-                   data-y="{{ channel_pos[1] }}">
+                   {% if dragged_to %}data-manually-positioned="true"{% endif %}
+                   data-x="{{ pos[0] }}"
+                   data-y="{{ pos[1] }}">
                 <div class="canvas-node-expense-card">
                   <div class="text-sm font-semibold">Expenses</div>
                   <div class="num text-sm mt-1 card-value-neg" data-role="node-balance">{{ macros.peso(entry.total) }}</div>
@@ -381,6 +384,7 @@
                  data-node-id="goal-{{ goal.id }}"
                  data-node-kind="goal"
                  data-position-url="/goals/{{ goal.id }}/placement"
+                 {% if goal.id in data.saved_goal_ids %}data-saved="true"{% endif %}
                  data-per-payout="{{ entry.per_payout }}"
                  data-x="{{ pos[0] }}"
                  data-y="{{ pos[1] }}">

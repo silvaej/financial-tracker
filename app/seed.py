@@ -324,12 +324,9 @@ def _seed_canvas(
             payout.id,
             schemas.CanvasSaveIn(
                 channel_placements=[
-                    schemas.CanvasChannelPlacementIn(channel_id=cid, x=0, y=0)
-                    for cid in channel_ids
+                    schemas.CanvasChannelPlacementIn(channel_id=cid) for cid in channel_ids
                 ],
-                goal_placements=[
-                    schemas.CanvasGoalPlacementIn(goal_id=gid, x=0, y=0) for gid in goal_ids
-                ],
+                goal_placements=[schemas.CanvasGoalPlacementIn(goal_id=gid) for gid in goal_ids],
                 transfers=transfers,
                 goal_contributions=contributions,
             ),

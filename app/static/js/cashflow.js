@@ -113,19 +113,22 @@
       : "channel-" + node.dataset.channelId;
   }
 
-  // Saved boards can hold cards that cover each other. Nudge the later one
-  // (top to bottom) to the nearest free spot; the rest stay where they were
-  // saved. Run when a canvas first appears, never after a drag, and it only
-  // changes what's shown (Save lays the board out itself, see crud.save_canvas).
+  // Boards can hold cards that cover each other. Nudge the later one (top to
+  // bottom) to the nearest free spot. A card the user saved (data-saved, or a
+  // dragged Expenses card) stays exactly there, even if it covers another. Run
+  // when a canvas first appears, never after a drag, and loading writes nothing.
   const settledCanvases = new WeakSet();
 
   function separateSavedNodes(canvas) {
+    const fixed = (node) =>
+      node.dataset.saved === "true" || node.dataset.manuallyPositioned === "true";
     const nodes = Array.from(canvas.querySelectorAll(".canvas-node")).filter(
-      (node) => node.dataset.nodeKind !== "expense" && node.dataset.autoAttached !== "true"
+      (node) => !isFollower(node)
     );
     nodes.sort((a, b) => nodeBox(a).y - nodeBox(b).y || nodeBox(a).x - nodeBox(b).x);
-    const taken = [];
+    const taken = nodes.filter(fixed).map(nodeBox);
     nodes.forEach((node) => {
+      if (fixed(node)) return;
       let box = nodeBox(node);
       if (taken.some((other) => overlaps(box, other, 0))) {
         const spot = freeSpot(box, [{ x: box.x, y: box.y }], taken, CARD_GAP);
@@ -978,7 +981,16 @@
       const x = parseFloat(node.dataset.x) || 0;
       const y = parseFloat(node.dataset.y) || 0;
       if (kind === "channel") {
-        channelPlacements.push({ channel_id: id, x, y });
+        // Only a dragged Expenses card has a position worth keeping.
+        const expense = canvas.querySelector('[data-node-id="expense-' + id + '"]');
+        const dragged = expense && expense.dataset.manuallyPositioned === "true";
+        channelPlacements.push({
+          channel_id: id,
+          x,
+          y,
+          expense_x: dragged ? parseFloat(expense.dataset.x) || 0 : null,
+          expense_y: dragged ? parseFloat(expense.dataset.y) || 0 : null,
+        });
       } else {
         goalPlacements.push({ goal_id: id, x, y });
       }
@@ -1067,6 +1079,7 @@
       });
   }
 
+  const DRAG_THRESHOLD = 3;
   let dragState = null;
 
   function onPointerDown(evt) {
@@ -1123,17 +1136,6 @@
         return;
       }
 
-      if (node.dataset.nodeKind === "expense") {
-        // Opt out of auto-following its channel (see repositionExpenseNodes)
-        // as soon as the drag starts, not when it ends -- otherwise every
-        // redrawCanvas call during the drag would snap it straight back.
-        // Its position isn't part of the save payload either, so it's not
-        // undo-worthy.
-        node.dataset.manuallyPositioned = "true";
-      } else {
-        pushUndo(canvas);
-      }
-
       const point = canvasPoint(canvas, evt);
       dragState = {
         mode: "move",
@@ -1141,6 +1143,9 @@
         node,
         offsetX: point.x - (parseFloat(node.dataset.x) || 0),
         offsetY: point.y - (parseFloat(node.dataset.y) || 0),
+        startClientX: evt.clientX,
+        startClientY: evt.clientY,
+        moved: false,
       };
       return;
     }
@@ -1203,6 +1208,21 @@
     const point = canvasPoint(dragState.canvas, evt);
 
     if (dragState.mode === "move") {
+      if (!dragState.moved) {
+        // A click, or a hand's jitter during one, isn't a drag.
+        const distance = Math.hypot(
+          evt.clientX - dragState.startClientX,
+          evt.clientY - dragState.startClientY
+        );
+        if (distance < DRAG_THRESHOLD) return;
+        dragState.moved = true;
+        pushUndo(dragState.canvas);
+        // A dragged Expenses card stops following its channel. Set before the
+        // first redraw, which would otherwise snap it straight back.
+        if (dragState.node.dataset.nodeKind === "expense") {
+          dragState.node.dataset.manuallyPositioned = "true";
+        }
+      }
       dragState.node.dataset.x = Math.max(0, point.x - dragState.offsetX);
       dragState.node.dataset.y = Math.max(0, point.y - dragState.offsetY);
       redrawCanvas(dragState.canvas);
@@ -1234,13 +1254,10 @@
       }
     } else if (dragState.mode === "move") {
       // Cards that follow a channel settle around wherever this one landed.
-      const { canvas, node } = dragState;
+      const { canvas, moved } = dragState;
       dragState = null;
       redrawCanvas(canvas);
-      // Expense nodes are a read-only derived summary -- their position
-      // isn't part of the save payload, so dragging one shouldn't flip the
-      // canvas into an "unsaved changes" state.
-      if (node.dataset.nodeKind !== "expense") markDirty(canvas);
+      if (moved) markDirty(canvas);
     } else if (dragState.mode === "pan") {
       dragState.canvas.classList.remove("canvas-panning");
     } else if (dragState.mode === "connect") {
