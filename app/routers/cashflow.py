@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
-from app import crud, models, schemas
+from app import crud, models
 from app.auth import get_current_user
 from app.database import get_db
 from app.templating import templates
@@ -34,6 +34,18 @@ def index(
     )
 
 
+@router.get("/pending")
+def pending(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    """The menu's count of transfers left to send, for the side menu and (out
+    of band) the phone's tab bar. Empty at zero."""
+    count = crud.pending_transfer_count(db, current_user.id)
+    text = str(count) if count else ""
+    return HTMLResponse(f'{text}<span id="tabbar-pending" hx-swap-oob="innerHTML">{text}</span>')
+
+
 @router.post("/nudge/dismiss")
 def dismiss_nudge(
     request: Request,
@@ -56,32 +68,100 @@ def dismiss_payout_notice(
     return _render_page(request, db, current_user.id, year, month)
 
 
-@router.post("/{payout_id}/save")
-def save_canvas(
+def _render_board(request: Request, db: Session, user_id: int, payout_id: int) -> HTMLResponse:
+    """The page on the month of the board that was acted on, telling the menu
+    to recount."""
+    response = _render_page(request, db, user_id, *crud.payout_year_month(db, payout_id, user_id))
+    response.headers["HX-Trigger"] = "pendingChanged"
+    return response
+
+
+@router.post("/{payout_id}/steps/{channel_id}/sent")
+def mark_step_sent(
     request: Request,
     payout_id: int,
-    data: schemas.CanvasSaveIn,
+    channel_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        error = crud.save_canvas(db, payout_id, data, current_user.id)
+        crud.set_step_sent(db, payout_id, channel_id, current_user.id)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    if error is not None:
-        raise HTTPException(status_code=422, detail=error)
-    year, month = crud.payout_year_month(db, payout_id, current_user.id)
-    return _render_page(request, db, current_user.id, year, month)
+    return _render_board(request, db, current_user.id, payout_id)
 
 
-@router.post("/{payout_id}/preview")
-def preview_canvas(
+@router.post("/{payout_id}/top-up")
+def add_top_ups(
+    request: Request,
     payout_id: int,
-    data: schemas.CanvasSaveIn,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
-) -> schemas.CanvasPreviewOut:
+) -> HTMLResponse:
     try:
-        return crud.preview_canvas(db, payout_id, data, current_user.id)
+        crud.add_top_ups(db, payout_id, current_user.id)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.delete("/{payout_id}/top-up")
+def remove_top_ups(
+    request: Request,
+    payout_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        crud.remove_top_ups(db, payout_id, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.post("/{payout_id}/bills/{expense_id}/paid")
+def mark_bill_paid(
+    request: Request,
+    payout_id: int,
+    expense_id: int,
+    paid: bool = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        crud.set_bill_paid(db, payout_id, expense_id, current_user.id, paid)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.post("/{payout_id}/order")
+def save_map_order(
+    request: Request,
+    payout_id: int,
+    channel_ids: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    parts = channel_ids.split(",")
+    if not all(part.isdecimal() for part in parts):
+        raise HTTPException(status_code=422, detail="That order couldn't be read.")
+    try:
+        crud.set_map_order(db, payout_id, [int(part) for part in parts], current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.delete("/{payout_id}/order")
+def reset_map_order(
+    request: Request,
+    payout_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        crud.reset_map_order(db, payout_id, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)

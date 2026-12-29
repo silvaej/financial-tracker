@@ -157,62 +157,6 @@ def get_channel_qr(
     )
 
 
-def _render_cashflow(request: Request, db: Session, user_id: int, payout_id: int) -> HTMLResponse:
-    """Re-renders Cash Flow for the month of the board that was just touched."""
-    year, month = crud.payout_year_month(db, payout_id, user_id)
-    return templates.TemplateResponse(
-        request,
-        "partials/cashflow_page.html",
-        crud.cashflow_page_data(db, user_id, year, month),
-    )
-
-
-@router.post("/{channel_id}/placement")
-def create_channel_placement(
-    request: Request,
-    channel_id: int,
-    payout_id: int = Form(...),
-    x: float = Form(...),
-    y: float = Form(...),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> HTMLResponse:
-    try:
-        crud.place_channel(db, payout_id, channel_id, x, y, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_cashflow(request, db, current_user.id, payout_id)
-
-
-@router.patch("/{channel_id}/placement")
-def update_channel_placement(
-    channel_id: int,
-    data: schemas.PlacementUpdate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> Response:
-    try:
-        crud.place_channel(db, data.payout_id, channel_id, data.x, data.y, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return Response(status_code=204)
-
-
-@router.delete("/{channel_id}/placement")
-def delete_channel_placement(
-    request: Request,
-    channel_id: int,
-    payout_id: int,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-) -> HTMLResponse:
-    try:
-        crud.remove_channel_placement(db, payout_id, channel_id, current_user.id)
-    except crud.OwnershipError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_cashflow(request, db, current_user.id, payout_id)
-
-
 @router.delete("/{channel_id}")
 def delete_channel(
     request: Request,

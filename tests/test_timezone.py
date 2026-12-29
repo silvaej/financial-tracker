@@ -141,7 +141,7 @@ def test_cash_flow_and_calendar_open_on_the_local_month(
     calendar = client.get("/calendar", headers=FRAGMENT).text
 
     label = crud.month_label(today.year, today.month)
-    assert label in cashflow and "This month" in cashflow
+    assert label in cashflow and "Jump to today" not in cashflow
     assert label in calendar
     with TestingSessionLocal() as db:
         data = crud.calendar_page_data(db, TEST_USER_ID)

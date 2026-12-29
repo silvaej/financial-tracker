@@ -871,36 +871,6 @@
   .warn-red {
     @apply bg-rust-soft text-rust;
   }
-  /* Clips to ~2 rows of chips by default; .warn-more only reveals itself
-     (via the .has-overflow modifier, set by JS once it measures actual
-     overflow) when there really is a 3rd+ row hidden. */
-  .warn-banner-wrap {
-    @apply relative mb-3;
-  }
-  .warn-banner {
-    @apply flex flex-wrap gap-2 overflow-hidden;
-    max-height: 4rem;
-  }
-  .has-overflow .warn-banner {
-    @apply pr-9;
-  }
-  .warn-fade {
-    @apply absolute bottom-0 right-8 w-10 pointer-events-none;
-    height: 1.75rem;
-    background: linear-gradient(to right, transparent, var(--color-card));
-    display: none;
-  }
-  .has-overflow .warn-fade {
-    display: block;
-  }
-  .warn-more {
-    @apply absolute bottom-0 right-0 flex items-center justify-center w-7 h-7 rounded-full bg-card border border-line text-ink-soft text-xs font-bold shadow-sm hover:text-ink hover:border-accent no-underline;
-    display: none;
-  }
-  .has-overflow .warn-more {
-    display: flex;
-  }
-
   /* Cash Flow's month-nav header (#240 phase 5b). Prev/next reuse .icon-btn
      as-is, and the "This month"/"Jump to today" indicator reuses .pill
      directly in the template (see partials/cashflow_page.html) -- only this
@@ -1113,262 +1083,6 @@
   }
   .cal-detail-overdue {
     @apply text-[10px] font-semibold uppercase tracking-wide text-rust ml-1;
-  }
-
-  .toolbox {
-    @apply flex flex-wrap items-center gap-2 mb-3 p-2.5 rounded-lg border border-dashed border-line bg-paper-dim/40;
-  }
-  .toolbox-item {
-    @apply flex items-center gap-1.5 bg-card rounded-full pl-1.5 pr-3 py-1 shadow-sm cursor-grab select-none;
-  }
-  .toolbox-item:active {
-    @apply cursor-grabbing;
-  }
-  .toolbox-item-goal {
-    @apply border border-gold pl-3;
-  }
-
-  /* .skel-canvas is the loading skeleton's board: same look, but cashflow.js
-     only picks up .canvas. */
-  .canvas,
-  .skel-canvas {
-    @apply relative w-full min-h-[520px] rounded-lg border border-line overflow-hidden touch-none;
-    background-color: var(--color-paper);
-    background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
-    background-size: 18px 18px;
-    cursor: grab;
-  }
-  .skel-canvas {
-    cursor: default;
-  }
-  .canvas.canvas-panning {
-    cursor: grabbing;
-  }
-  .canvas-inner {
-    @apply absolute inset-0;
-    transform-origin: 0 0;
-  }
-  .canvas-node {
-    @apply absolute bg-card border border-line rounded-lg px-4 py-3.5 w-40 cursor-grab select-none z-10;
-    border-left: 3px solid var(--rail, var(--color-accent));
-  }
-  .canvas-node-remove {
-    @apply absolute -right-1.5 -top-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-card border border-line text-ink-soft text-[10px] leading-none cursor-pointer z-20 hover:bg-rust hover:text-on-rust hover:border-rust;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.1s ease;
-  }
-  .canvas-node:hover .canvas-node-remove,
-  .canvas-node-remove:focus-visible {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  @media (hover: none) {
-    .canvas-node-remove {
-      opacity: 1;
-      pointer-events: auto;
-    }
-  }
-  .canvas-node:active {
-    @apply cursor-grabbing;
-  }
-  .canvas-node-connect-hover {
-    cursor: crosshair;
-  }
-  .canvas-node-goal {
-    border-left-style: dashed;
-    border-left-color: var(--color-gold);
-    width: 124px;
-    padding: 7px 9px;
-  }
-  .canvas-node-goal .text-sm {
-    font-size: 11px;
-    line-height: 1.3;
-  }
-  .canvas-node-goal .num.text-sm {
-    font-size: 10px;
-    margin-top: 2px;
-  }
-  /* The base .canvas-node rule paints its own card look directly on the
-     element (background/shadow/padding/rail) -- the expense variant needs
-     that stripped off so the card visual can live on an inner wrapper
-     instead, keeping this node's hover popup (a sibling, positioned outside
-     the card's own box) unclipped. */
-  .canvas-node-expense {
-    @apply w-32 bg-transparent shadow-none p-0 cursor-grab;
-    border-left: none;
-  }
-  .canvas-node-expense:active {
-    @apply cursor-grabbing;
-  }
-  .canvas-node-expense-card {
-    @apply bg-card border border-line rounded-lg px-3 py-2.5;
-    border-left: 3px solid var(--color-rust);
-    opacity: 0.85;
-    transition: opacity 0.15s ease;
-  }
-  .canvas-node-expense:hover .canvas-node-expense-card {
-    opacity: 1;
-  }
-  .canvas-expense-detail {
-    @apply absolute left-1/2 bottom-full mb-2.5 w-52 bg-card rounded-lg shadow-lg px-3 py-2.5 z-30;
-    transform: translateX(-50%) translateY(4px);
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      opacity 0.15s ease,
-      transform 0.15s ease;
-  }
-  .canvas-node-expense:hover .canvas-expense-detail {
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateX(-50%) translateY(0);
-  }
-  .canvas-expense-detail::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 100%;
-    transform: translateX(-50%);
-    border: 6px solid transparent;
-    border-top-color: var(--color-card);
-  }
-  .canvas-expense-detail-title {
-    @apply text-[10px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5 pb-1.5 border-b border-line;
-  }
-  .canvas-expense-detail ul {
-    @apply flex flex-col gap-1 max-h-40 overflow-y-auto;
-  }
-  .canvas-expense-detail li {
-    @apply flex items-center justify-between gap-3 text-[11px] text-ink;
-  }
-  .canvas-expense-detail li .num {
-    @apply font-mono;
-  }
-  .canvas-node-warn {
-    box-shadow: 0 0 0 4px var(--color-rust-soft);
-  }
-  .canvas-node-warn-badge {
-    @apply absolute -left-1.5 -top-1.5 w-4 h-4 items-center justify-center rounded-full bg-rust text-on-rust z-20;
-    display: none;
-  }
-  .canvas-node-warn .canvas-node-warn-badge {
-    display: flex;
-  }
-  .canvas-node-warn-badge svg {
-    @apply w-2.5 h-2.5;
-  }
-  .canvas-node-drop-target {
-    @apply ring-2 ring-accent ring-offset-2 ring-offset-paper-dim;
-  }
-  .canvas-node-unconnected {
-    outline: 2px dashed var(--color-rust);
-    outline-offset: 2px;
-  }
-  .canvas-node-balance-pending {
-    @apply text-[11px] italic text-ink-soft;
-  }
-  .canvas-node-progress {
-    @apply mt-1.5;
-  }
-  .canvas-node-progress .bar-track {
-    @apply h-1;
-  }
-  .canvas-node-goal .canvas-node-progress {
-    margin-top: 4px;
-    height: 3px;
-  }
-  .canvas-edges {
-    @apply absolute inset-0 w-full h-full pointer-events-none z-0;
-    /* SVG defaults to overflow:hidden -- without this, edges to nodes
-       placed beyond this element's own (unscaled) box get clipped even
-       though the node divs themselves aren't. */
-    overflow: visible;
-  }
-  .canvas-edge-line {
-    @apply stroke-accent;
-    stroke-width: 2;
-    stroke-dasharray: 1 6;
-    stroke-linecap: round;
-    animation: canvas-edge-flow 0.7s linear infinite;
-  }
-  @keyframes canvas-edge-flow {
-    to {
-      stroke-dashoffset: -14;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .canvas-edge-line {
-      animation: none;
-    }
-  }
-  .canvas-edge-line[data-edge-id^="goal-contribution-"] {
-    @apply stroke-gold;
-  }
-  .canvas-edge-line[data-edge-id^="expense-"] {
-    @apply stroke-rust;
-    opacity: 0.6;
-    pointer-events: none;
-  }
-  .canvas-edge-label {
-    @apply absolute flex items-center gap-0.5 bg-card/80 rounded-full px-1.5 py-px text-[9.5px] font-mono shadow-sm z-10 opacity-80 hover:opacity-100 hover:bg-card transition-opacity;
-    transform: translate(-50%, -50%);
-  }
-  .canvas-edge-label .icon-btn {
-    @apply p-0.5;
-  }
-  .canvas-edge-label .money {
-    font-size: 10px;
-  }
-  .canvas-edge-label .money > input.field {
-    @apply py-0 text-[10px];
-    padding-left: 1.125rem;
-  }
-  .canvas-save-bar {
-    @apply flex items-center justify-between gap-3 mt-3;
-  }
-  .canvas-save-status {
-    @apply text-xs text-ink-soft;
-  }
-  .canvas-save-status-dirty {
-    @apply text-gold font-semibold;
-  }
-  .add-btn:disabled {
-    @apply opacity-40 cursor-not-allowed hover:brightness-100;
-  }
-  .btn-secondary:disabled {
-    @apply opacity-40 cursor-not-allowed hover:bg-transparent;
-  }
-  .canvas-save-bar .add-btn,
-  .canvas-save-bar .btn-secondary {
-    @apply mt-0;
-  }
-
-  .canvas-zoom-control {
-    @apply absolute right-3 bottom-3 z-20 flex items-center bg-card border border-line rounded-lg shadow-sm overflow-hidden;
-  }
-  .canvas-zoom-btn {
-    @apply flex items-center justify-center w-7 h-7 text-ink-soft hover:bg-paper-dim hover:text-ink cursor-pointer;
-  }
-  .canvas-zoom-btn:disabled {
-    @apply opacity-40 cursor-not-allowed hover:bg-transparent hover:text-ink-soft;
-  }
-  /* .canvas-zoom-control clips its children, so these rings go inside. */
-  .canvas-zoom-btn:focus-visible,
-  .canvas-zoom-level:focus-visible {
-    outline-offset: -2px;
-  }
-  .canvas-zoom-btn svg {
-    @apply w-3 h-3;
-  }
-  .canvas-zoom-level {
-    @apply flex items-center justify-center w-11 h-7 text-[11px] font-mono font-semibold text-ink-soft border-l border-r border-line hover:bg-paper-dim hover:text-ink cursor-pointer select-none;
-  }
-  .canvas-recenter-btn {
-    @apply absolute left-3 bottom-3 z-20 flex items-center justify-center w-7 h-7 bg-card border border-line rounded-lg shadow-sm text-ink-soft hover:text-accent hover:border-accent cursor-pointer;
-  }
-  .canvas-recenter-btn svg {
-    @apply w-3.5 h-3.5;
   }
 
   /* Login / signup -- standalone pages (see login.html/signup.html, neither
@@ -2207,7 +1921,7 @@
   /* A line between rows, none under the last (bill cards draw their own). */
   .led
     tbody
-    tr.row-card:is(.row-once, .row-channel, .row-category, .row-asset, .row-move):not(.list-row-hidden)
+    tr.row-card:is(.row-once, .row-channel, .row-category, .row-asset):not(.list-row-hidden)
     ~ tr.row-card:not(.list-row-hidden) {
     border-top: 1px solid var(--color-line);
   }
@@ -2623,8 +2337,7 @@
   }
 }
 
-/* Cash Flow's phone list (#276): warnings, balances after the payout, then
-   transfers. The canvas sections are hidden with max-md:hidden. */
+/* Overview's warnings on a phone. */
 @media (max-width: 767px) {
   .cf-warn {
     display: flex;
@@ -2650,115 +2363,8 @@
     border-radius: 999px;
     background: currentColor;
   }
-  .cf-title {
-    font-size: 1rem;
-    font-weight: 600;
-  }
-  .cf-balance {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.625rem 0;
-    border-bottom: 1px solid var(--color-line);
-  }
-  .cf-balance:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
-  .cf-balance-body {
-    flex: 1;
-    min-width: 0;
-  }
-  .cf-balance-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0 0.5rem;
-    font-size: 0.875rem;
-    overflow-wrap: anywhere;
-  }
-  .cf-net {
-    margin-left: auto;
-    font-weight: 600;
-  }
-  .cf-flow {
-    font-size: 0.6875rem;
-    line-height: 1rem;
-    color: var(--color-ink-soft);
-  }
-  .cf-empty {
-    padding: 0.625rem 0 0;
-    font-size: 0.875rem;
-    color: var(--color-ink-soft);
-  }
-  .cf-add {
-    margin-top: 0.75rem;
-  }
-
-  /* Each transfer is one button that opens its sheet. */
-  .led tbody tr.row-card.row-move:not(:has(.led-actions > .hidden[class*="view-"])) {
-    grid-template-columns: minmax(0, 1fr);
-    min-height: 3.25rem;
-
-    & td:is([data-label="Amount"], .led-actions) {
-      display: none;
-    }
-  }
-  .led-moves tbody tr:not(.row-card, .row-editing) {
-    margin: 0;
-    padding: 0;
-    background: none;
-    border: 0;
-  }
-  /* :not(.hidden) so toggleEditMode can still take it out of its sheet. */
-  .cf-move:not(.hidden) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 0.75rem;
-    width: 100%;
-    min-height: 2.75rem;
-    font-size: 0.875rem;
-    text-align: left;
-    cursor: pointer;
-  }
-  /* A long name wraps beside the amount; a huge amount drops under it. */
-  .cf-move-names {
-    flex: 1 1 8rem;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .cf-move-names > span {
-    display: block;
-  }
-  .cf-move-from {
-    font-size: 0.75rem;
-    color: var(--color-ink-soft);
-  }
-  .cf-move > .num {
-    margin-left: auto;
-  }
-
-  /* The sheets: what moves where, then the amount. */
-  .card-lists .led tbody tr.row-editing.row-move:not(.hidden) {
-    & td[data-label="Name"]::before {
-      content: none;
-    }
-    & :is(.cf-route, td[data-label="From"], td[data-label="To"]) {
-      order: 1;
-      flex: 0 0 100%;
-    }
-    & td[data-label="Amount"] {
-      flex-basis: 100%;
-    }
-  }
 }
 
-/* Overview, Calendar, Account and Admin on a phone (#276). */
-.row-key .row-meta {
-  display: none;
-}
 @media (max-width: 767px) {
   a.cf-warn {
     min-height: 2.75rem;
@@ -4099,5 +3705,482 @@
   }
   .card-lists .led tbody tr.row-editing.row-holding:not(.hidden) td[data-label="Balance"] {
     flex-basis: 100%;
+  }
+}
+
+/* Cash Flow (#328, #329): one payout at a time, as numbered steps or a map. */
+@layer components {
+  #cashflow-page .cf-bar {
+    @apply justify-start gap-5 mb-4;
+  }
+  .cf-tabs {
+    @apply flex-1 grid gap-2;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  }
+  .cf-tab {
+    @apply text-left px-3.5 py-2 rounded-lg border border-line bg-card text-ink cursor-pointer;
+  }
+  .cf-tab[aria-pressed="true"] {
+    @apply border-accent bg-accent/10;
+  }
+  .cf-tab-date {
+    @apply block font-semibold;
+  }
+  .cf-tab-state,
+  .cf-sub {
+    @apply text-xs leading-4 text-ink-soft;
+  }
+  .cf-tab-state {
+    @apply block;
+  }
+  .cf-layout {
+    @apply flex flex-col lg:grid lg:items-start gap-4;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+  }
+  .cf-main,
+  .cf-aside {
+    @apply flex flex-col gap-3 min-w-0;
+  }
+  .cf-main > .section,
+  .cf-aside > .section,
+  .cf-mapview > .section {
+    @apply mb-0;
+  }
+  .cf-hero h2 {
+    @apply text-[28px] leading-9 font-semibold;
+  }
+  .cf-hero .bar-track {
+    @apply mt-3.5 h-1.5;
+  }
+  .cf-hero-payday {
+    @apply border-accent;
+  }
+  .cf-hero-late {
+    @apply border-rust;
+  }
+  .cf-eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .cf-urgent {
+    @apply mt-1.5 font-semibold text-rust;
+  }
+  .cf-progress {
+    @apply mt-1.5 text-xs text-ink-soft;
+  }
+  .cf-short,
+  .cf-topped {
+    @apply flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3;
+  }
+  .cf-short {
+    @apply bg-rust-soft;
+  }
+  .cf-short strong {
+    @apply font-semibold;
+  }
+  .cf-short-list {
+    @apply text-[13px];
+    overflow-wrap: anywhere;
+  }
+  .cf-topped {
+    @apply bg-card border border-line;
+  }
+  .cf-mapview > .cf-short,
+  .cf-mapview > .cf-topped {
+    @apply mb-3;
+  }
+  .cf-step-head {
+    @apply flex items-center gap-3 pb-2.5;
+  }
+  .cf-step-head h3 {
+    @apply text-base font-semibold;
+    overflow-wrap: anywhere;
+  }
+  .cf-mark {
+    @apply shrink-0 flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold bg-accent/10 text-accent;
+  }
+  .cf-step-done .cf-mark {
+    @apply bg-accent text-on-accent;
+  }
+  .cf-step-done:not(.cf-step-open) .table-wrap {
+    display: none;
+  }
+  .cf-step-done:not(.cf-step-open) .cf-step-head {
+    @apply pb-0;
+  }
+  .cf-waits {
+    @apply text-gold font-semibold;
+  }
+  .cf-col-tick {
+    width: 2.5rem;
+  }
+  .cf-col-due {
+    width: 8rem;
+  }
+  .cf-col-amount {
+    width: 10rem;
+  }
+  .cf-col-actions {
+    width: 7rem;
+  }
+  .cf-tick {
+    @apply flex items-center justify-center cursor-pointer;
+  }
+  .cf-tick input,
+  .cf-bill input,
+  .cf-no-tick {
+    @apply w-5 h-5 m-0 shrink-0 cursor-pointer accent-accent;
+  }
+  .cf-to,
+  .cf-amount {
+    @apply flex items-center gap-2.5;
+  }
+  .cf-to.hidden,
+  .cf-amount.hidden {
+    display: none;
+  }
+  .cf-amount {
+    @apply justify-end font-semibold;
+  }
+  .cf-to-text {
+    @apply flex-1 min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .cf-to-name {
+    @apply block font-semibold;
+  }
+  .cf-why {
+    @apply block text-xs leading-4 text-ink-soft;
+  }
+  .cf-why-warn {
+    @apply text-gold;
+  }
+  .cf-star {
+    @apply bg-gold-soft text-gold;
+  }
+  .cf-sent .cf-to-name,
+  .cf-sent .cf-amount,
+  .cf-sent .cf-bill-amount {
+    @apply line-through text-ink-soft;
+  }
+  .cf-chip {
+    @apply inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] leading-4 font-semibold;
+  }
+  .cf-chip-gray {
+    @apply bg-paper-dim text-ink-soft;
+  }
+  .cf-chip-gold {
+    @apply bg-gold-soft text-gold;
+  }
+  .cf-chip-red {
+    @apply bg-rust-soft text-rust;
+  }
+  .cf-bill {
+    @apply flex items-center gap-3 min-h-14 py-2 border-t border-line cursor-pointer;
+  }
+  .cf-bill-chip {
+    @apply w-28;
+  }
+  .cf-bill-amount {
+    @apply w-28 text-right;
+  }
+  .cf-add-btn {
+    @apply w-full h-10 rounded-md border border-dashed border-line bg-card text-accent text-[13px] font-semibold cursor-pointer;
+  }
+  .cf-add-btn.hidden {
+    display: none;
+  }
+  .cf-add-wrap:has(> table tr.hidden) {
+    display: none;
+  }
+  .cf-empty {
+    @apply text-sm text-ink-soft;
+  }
+  .cf-title {
+    @apply text-base font-semibold mb-2;
+  }
+  .cf-soon {
+    @apply flex gap-3 py-2 text-[13px] border-t border-line;
+  }
+  .cf-soon-dot {
+    @apply mt-1.5 w-2 h-2 rounded-full bg-line shrink-0;
+  }
+  .cf-soon:first-of-type .cf-soon-dot {
+    @apply bg-accent;
+  }
+  .cf-balance {
+    @apply flex items-center gap-2.5 py-2 text-sm border-t border-line;
+  }
+  .cf-route {
+    @apply text-sm text-ink-soft;
+  }
+
+  /* The map. Cards are placed by static/js/cashflow.js. */
+  .map-bar {
+    @apply flex flex-wrap items-center gap-3 mb-3 text-xs text-ink-soft;
+  }
+  .map-legend {
+    @apply flex flex-wrap items-center gap-4 flex-1;
+  }
+  .map-legend > span {
+    @apply inline-flex items-center gap-1.5;
+  }
+  .map-dot {
+    @apply inline-block w-2 h-2 rounded-full bg-gold shrink-0;
+  }
+  .map-sent-key {
+    @apply inline-block w-4 h-0.5 bg-accent;
+  }
+  .map-bar .btn-secondary:disabled {
+    @apply opacity-40 cursor-default;
+  }
+  .map-zoom {
+    @apply flex border border-line rounded-md overflow-hidden;
+  }
+  .map-zoom button {
+    @apply min-w-8 h-8 px-2 font-semibold cursor-pointer hover:bg-paper-dim;
+  }
+  .map-viewport {
+    @apply overflow-auto rounded-lg border border-line bg-paper;
+    max-height: 70vh;
+  }
+  .map-sizer {
+    @apply overflow-hidden mx-auto;
+  }
+  .map-stage {
+    @apply relative;
+    transform-origin: 0 0;
+  }
+  .map-lines {
+    @apply absolute inset-0 w-full h-full;
+  }
+  .map-line {
+    fill: none;
+    stroke: color-mix(in srgb, var(--color-ink-soft) 55%, var(--color-card));
+    stroke-width: 2;
+  }
+  .map-head {
+    fill: color-mix(in srgb, var(--color-ink-soft) 55%, var(--color-card));
+  }
+  .map-line.map-line-sent {
+    stroke: var(--color-accent);
+  }
+  .map-head.map-line-sent {
+    fill: var(--color-accent);
+  }
+  .map-node {
+    @apply absolute bg-card border border-line rounded-lg p-3 text-[13px] shadow-sm;
+    width: 260px;
+  }
+  .map-node-short {
+    @apply border-rust;
+  }
+  .map-node-moving {
+    @apply shadow-lg z-20;
+  }
+  .map-node-head {
+    @apply flex items-center gap-2;
+  }
+  .map-node-name {
+    @apply flex-1 min-w-0 font-semibold;
+    overflow-wrap: anywhere;
+  }
+  .map-grip {
+    @apply cursor-grab text-ink-soft px-1 touch-none select-none;
+  }
+  .map-row {
+    @apply flex w-full items-baseline justify-between gap-2 py-0.5 text-left;
+  }
+  .map-row[hidden] {
+    display: none;
+  }
+  .map-row > span:first-child {
+    @apply min-w-0;
+    overflow-wrap: anywhere;
+  }
+  button.map-row {
+    @apply cursor-pointer rounded hover:bg-paper-dim;
+  }
+  .map-net {
+    @apply mt-1.5 pb-1.5 border-b border-line;
+  }
+  .map-net .num {
+    @apply font-semibold;
+  }
+  .map-node-short .map-net {
+    @apply text-rust;
+  }
+  .map-payday {
+    @apply text-accent;
+  }
+  .map-bill {
+    @apply pl-2.5 text-ink-soft;
+  }
+  .map-goal {
+    @apply text-gold;
+  }
+  .map-step {
+    @apply absolute -top-2.5 -left-2.5 flex items-center justify-center w-5 h-5 rounded-full bg-accent text-on-accent text-[11px] font-bold;
+  }
+  .map-chip {
+    @apply absolute z-10 inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-full border border-line bg-card text-xs font-semibold cursor-pointer;
+    transform: translate(-50%, -50%);
+  }
+  .map-chip-sent {
+    @apply border-accent text-accent;
+  }
+  .map-pop {
+    @apply absolute z-30 w-60 flex flex-col gap-2 p-3 bg-card border border-line rounded-lg shadow-lg text-[13px];
+  }
+  .map-pop.hidden {
+    display: none;
+  }
+  .map-pop-title {
+    @apply font-semibold;
+  }
+  .map-pop-move {
+    @apply flex flex-col gap-2;
+  }
+  .map-pop-sent {
+    @apply flex items-center gap-1.5 cursor-pointer;
+  }
+  .map-idle {
+    @apply flex flex-wrap items-center gap-2 mt-3 text-xs text-ink-soft;
+  }
+  .map-idle-item {
+    @apply inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-line bg-card text-ink cursor-pointer;
+  }
+
+  /* The count of transfers left to send, on the menu's Cash Flow item. */
+  .nav-count {
+    @apply ml-auto min-w-5 px-1.5 rounded-full bg-accent text-on-accent text-[11px] leading-5 font-bold text-center;
+  }
+  /* The collapsed rail has no room beside the icon. */
+  #rail.w-16 .nav-count {
+    @apply absolute top-0.5 right-1;
+  }
+  #rail .tab:has(.nav-count) {
+    @apply relative;
+  }
+  .nav-count:empty {
+    display: none;
+  }
+  .nav-count-tab {
+    @apply absolute top-1 ml-6;
+  }
+}
+/* A payout or view that isn't chosen is hidden at every width here; the other
+   pages' segments only hide on a phone. */
+#cashflow-page [data-segment-group="cashflow"].segment-off {
+  display: none;
+}
+@media (min-width: 768px) {
+  #cashflow-page [data-segment-group="cfview"].segment-off {
+    display: none;
+  }
+  /* Segments are a phone control elsewhere; Steps/Map is used on both. */
+  .cf-head .segments {
+    display: flex;
+    flex-basis: auto;
+  }
+  .cf-head .segment {
+    flex: none;
+    min-width: 5rem;
+    height: 2.25rem;
+  }
+  /* Save, cancel and remove stay on one line. */
+  .cf-table tr:has(input[name="amount"]) td.led-actions > div:not(.hidden) {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .cf-table tr td.led-actions {
+    white-space: nowrap;
+    text-align: right;
+  }
+  /* The steps' own tables: no header, and no minimum width. */
+  .cf-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+}
+@media (max-width: 767px) {
+  /* A phone only has the steps. */
+  #cashflow-page [data-segment-group="cfview"][data-segment-panel="steps"].segment-off {
+    display: flex;
+  }
+  .cf-head-tabs.phone-only {
+    display: block;
+    width: 100%;
+  }
+  .cf-head {
+    flex-wrap: wrap;
+  }
+  .cf-hero h2 {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+  }
+  .cf-step-head {
+    flex-wrap: wrap;
+  }
+  .cf-short .add-btn {
+    width: 100%;
+  }
+  .led tr.row-editing.cf-row td[data-label="Name"]::before {
+    display: none;
+  }
+
+  /* A transfer: tick, name over why, amount over deadline and actions. */
+  .cf-table colgroup {
+    display: none;
+  }
+  .led tbody tr.row-card.row-move.cf-row:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.625rem;
+    margin: 0;
+    padding: 0.5rem 0;
+    background: none;
+    border: 0;
+    border-top: 1px solid var(--color-line);
+    border-radius: 0;
+
+    & td::before {
+      display: none;
+    }
+    & td[data-label="Sent"] {
+      grid-area: 1 / 1 / span 3;
+      align-self: center;
+      width: 2rem;
+    }
+    & td[data-label="Name"] {
+      grid-area: 1 / 2;
+    }
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+    }
+    & td[data-label="Due"] {
+      grid-area: 2 / 2;
+      align-self: center;
+    }
+    & td.led-actions {
+      grid-area: 2 / 3;
+      display: block;
+    }
+  }
+  .card-lists .led tbody tr.row-editing.cf-row:not(.hidden) td:is([data-label="Sent"], [data-label="Due"]) {
+    display: none;
+  }
+  .cf-bill {
+    flex-wrap: wrap;
+    column-gap: 0.625rem;
+  }
+  .cf-bill .cf-to-text {
+    flex-basis: 40%;
+  }
+  .cf-bill-chip {
+    order: 2;
+    width: auto;
+    margin-left: auto;
+  }
+  .cf-bill-amount {
+    width: auto;
   }
 }

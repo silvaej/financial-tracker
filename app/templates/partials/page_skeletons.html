@@ -343,78 +343,30 @@
   </div>
   {{ add_bar("+ Add expense") }}
 </div>
-<div class="skel-route card-lists" data-skel-route="/cashflow">
-  {{ head("cashflow", [bar("h-3 w-9") , bar("h-3 w-9")]) }}
-  {{ month_nav() }}
-  <div class="phone-only">
-    <div class="section">
-      <h2 class="cf-title">After this payout</h2>
-      {% for _ in range(4) %}
-        <div class="cf-balance">
-          {{ bar("h-5 w-5 rounded-full") }}
-          <div class="cf-balance-body">
-            <div class="cf-balance-head">{{ bar("h-3 w-28") }}{{ bar("h-3 w-20") }}</div>
-            {{ bar("h-2.5 w-32 mt-2") }}
-          </div>
+<div class="skel-route" data-skel-route="/cashflow">
+  {{ head("cashflow") }}
+  <div class="month-nav max-md:hidden">{{ bar("h-8 w-40") }}{{ bar("h-8 flex-1") }}</div>
+  <div class="cf-layout">
+    <div class="cf-main">
+      <div class="section">{{ bar("h-3 w-24") }}{{ bar("h-8 w-48 my-2") }}{{ bar("h-3 w-2/3") }}{{ bar("h-1.5 w-full rounded-full mt-4") }}</div>
+      {% for _ in range(2) %}
+        <div class="section">
+          {{ bar("h-5 w-40 mb-3") }}
+          {% for _ in range(3) %}<div class="cf-bill">{{ bar("h-5 w-full") }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <table class="led cf-add-table">
+      </table>
+    </div>
+    <div class="cf-aside">
+      {% for title in ["Coming up", "After this payout"] %}
+        <div class="section">
+          <h2 class="cf-title">{{ title }}</h2>
+          {% for _ in range(3) %}<div class="cf-balance">{{ bar("h-4 w-full") }}</div>{% endfor %}
         </div>
       {% endfor %}
     </div>
-    <div class="section">
-      <h2 class="cf-title">Transfers</h2>
-      {{ table([("", "Name", "") , ("", "Amount", "num col-right"), ("", "", "led-actions")], table_class="led-moves", row_class="row-move") }}
-    </div>
   </div>
-  {% for _ in range(2) %}
-    <div class="section max-md:hidden">
-      <div class="section-title">
-        <span>{{ bar("inline-block align-middle h-4 w-10 mr-1") }}cash flow</span>
-      </div>
-      <div class="toolbox">{% for _ in range(4) %}{{ bar("h-7 w-24 rounded-full") }}{% endfor %}</div>
-      <div class="skel-canvas">
-        <div class="flex flex-wrap content-start gap-4 p-6">
-          {% for _ in range(3) %}{{ bar("h-20 w-40 rounded-lg") }}{% endfor %}
-        </div>
-        <span class="canvas-recenter-btn">
-          <svg viewBox="0 0 20 20"
-               fill="none"
-               stroke="currentColor"
-               stroke-width="1.7"
-               stroke-linecap="round">
-            <circle cx="10" cy="10" r="2.1" fill="currentColor" stroke="none"></circle>
-            <path d="M10 2.5v3M10 14.5v3M17.5 10h-3M5.5 10h-3"></path>
-          </svg>
-        </span>
-        <div class="canvas-zoom-control">
-          <span class="canvas-zoom-btn">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M6 10h8"></path>
-            </svg>
-          </span>
-          <span class="canvas-zoom-level">100%</span>
-          <span class="canvas-zoom-btn">
-            <svg viewBox="0 0 20 20"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.8"
-                 stroke-linecap="round">
-              <path d="M10 6v8M6 10h8"></path>
-            </svg>
-          </span>
-        </div>
-      </div>
-      <div class="canvas-save-bar">
-        <span class="canvas-save-status">All changes saved</span>
-        <div class="flex items-center gap-2">
-          <span class="btn-secondary opacity-40">Undo</span>
-          <span class="add-btn mt-0 opacity-40">Save changes</span>
-        </div>
-      </div>
-    </div>
-  {% endfor %}
 </div>
 <div class="skel-route card-lists" data-skel-route="/goals">
   {{ head("goals") }}

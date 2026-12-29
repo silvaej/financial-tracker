@@ -60,6 +60,15 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="{{ icon_path }}" />
             </svg>
             <span class="tab-label">{{ label }}</span>
+            {% if href == "/cashflow" %}
+              <span class="nav-count"
+                    title="Transfers left to send"
+                    hx-get="/cashflow/pending"
+                    hx-trigger="load, pendingChanged from:body"
+                    hx-target="this"
+                    hx-swap="innerHTML"
+                    hx-push-url="false"></span>
+            {% endif %}
           </a>
         {% endfor %}
         <a class="tab mt-auto{{ ' tab-active' if request.url.path == '/account' else '' }}"
@@ -176,6 +185,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="{{ tabbar_icons[href] }}" />
           </svg>
           <span>{{ label }}</span>
+          {% if href == "/cashflow" %}<span class="nav-count nav-count-tab" id="tabbar-pending"></span>{% endif %}
         </a>
       {% endfor %}
       {# Every page in the More sheet below, Admin included. #}
@@ -374,8 +384,8 @@
     <!--
       Shared QR-code viewer (#243) -- one instance here rather than per-page,
       same reasoning as the modals above: reused from the Expenses Channels
-      table, recurring/one-time expense rows, and the Cash Flow canvas/
-      toolbox, via a single delegated .js-qr-trigger click handler below so
+      table, recurring/one-time expense rows, and the Cash Flow steps and
+      map, via a single delegated .js-qr-trigger click handler below so
       every call site just needs the button (see macros.qr_button), not its
       own copy of the open/close logic. White card background is
       intentional and NOT theme-driven (unlike .card) -- a QR code needs a
@@ -825,8 +835,8 @@
       });
 
       // Shared QR-code viewer (#243) -- opened from any .js-qr-trigger
-      // button (Expenses' Channels table/expense rows, Cash Flow's canvas
-      // nodes/toolbox items), via delegated click since those live inside
+      // button (Expenses' Channels table/expense rows, Cash Flow's steps
+      // and map), via delegated click since those live inside
       // pages htmx replaces wholesale, same reasoning as
       // .js-delete-user-trigger above.
       const qrViewerModal = document.getElementById("qr-viewer-modal");
@@ -1034,7 +1044,6 @@
       });
 
       function toggleEditMode(id) {
-        // Cash Flow's amount labels use this too, outside any table.
         const marker = document.querySelector(".edit-" + id);
         const row = marker && marker.closest(".led tr");
         if (row && !row.classList.contains("row-editing")) closeOpenRows();
@@ -1073,8 +1082,6 @@
         // has its own check and cancel buttons (see cancelAddRow).
         buttonEl.classList.toggle("hidden", visible);
         if (visible) {
-          const toSelect = row.querySelector('select[name="to_channel_id"]');
-          if (toSelect) prefillTransferAmount(toSelect);
           syncRowSubmits();
           // Bring the newly-revealed row into view smoothly instead of
           // letting the page's height jump and the scrollbar pop abruptly.
@@ -1194,13 +1201,6 @@
         button.textContent = all ? "Show fewer" : button.dataset.more;
       }
 
-      function prefillTransferAmount(selectEl) {
-        const opt = selectEl.selectedOptions[0];
-        if (!opt || !opt.dataset.needed) return;
-        const amountInput = selectEl.closest("tr").querySelector('input[name="amount"]');
-        if (amountInput) amountInput.value = opt.dataset.needed;
-      }
-
       // `path` override lets the nav-click handler below (#247) mark the
       // clicked item active immediately, before hx-push-url has actually
       // updated location.pathname -- the existing htmx:afterSettle call
@@ -1263,7 +1263,7 @@
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
     <script src="{{ url_for('static', path='js/badges.js') }}"></script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=32"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=33"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
     <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}
