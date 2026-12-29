@@ -14,6 +14,9 @@ from tests.conftest import oauth_login as _oauth_login
 FRAGMENT = {"HX-Request": "true"}
 
 
+pytestmark = pytest.mark.usefixtures("start_of_september")
+
+
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
     match = re.search(rf'value="{re.escape(name)}">.*?/channels/(\d+)"', response.text, re.DOTALL)

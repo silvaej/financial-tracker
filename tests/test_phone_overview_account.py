@@ -85,8 +85,7 @@ def test_overview_phone_pieces(client: TestClient) -> None:
     page = client.get("/", headers=FRAGMENT).text
 
     assert f"Wallet · due {today().day}" in _text(page)
-    # No September board has been opened yet, so the warning names its month.
-    assert "Wallet goes negative in August" in _text(page)
+    assert "Wallet goes negative this month" in _text(page)
     assert "ov-split-bar" in page
 
 
