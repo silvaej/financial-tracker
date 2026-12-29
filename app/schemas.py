@@ -65,7 +65,7 @@ class ExpenseCategoryCreate(BaseModel):
 
 class ExpenseCategoryUpdate(BaseModel):
     name: ShortName
-    color: str
+    color: Color
 
 
 class ExpenseCreate(BaseModel):

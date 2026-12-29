@@ -80,14 +80,14 @@ def test_a_name_longer_than_its_column_is_refused_on_add_and_edit(
         assert saved.name == "y" * limit
 
 
-@pytest.mark.parametrize(
-    "url,field,value",
-    [
-        ("/channels", "color", "#1234567"),
-        ("/channels", "channel_type", "t" * 31),
-        ("/expense-categories", "color", "#1234567"),
-    ],
-)
+SHORT_COLUMNS = [
+    ("/channels", "color", "#1234567"),
+    ("/channels", "channel_type", "t" * 31),
+    ("/expense-categories", "color", "#1234567"),
+]
+
+
+@pytest.mark.parametrize("url,field,value", SHORT_COLUMNS)
 def test_other_short_columns_are_checked(
     client: TestClient, url: str, field: str, value: str
 ) -> None:
@@ -95,6 +95,25 @@ def test_other_short_columns_are_checked(
 
     assert response.status_code == 422
     assert field in response.json()["detail"]
+
+
+@pytest.mark.parametrize("url,field,value", SHORT_COLUMNS)
+def test_other_short_columns_are_checked_on_edit(
+    client: TestClient, url: str, field: str, value: str
+) -> None:
+    model: type[Any] = models.Channel if url == "/channels" else models.ExpenseCategory
+    client.post(url, data={"name": "a", "color": "#000000"})
+    with TestingSessionLocal() as db:
+        row = db.scalars(select(model.id)).one()
+
+    response = client.patch(f"{url}/{row}", data={"name": "b", "color": "#000000", field: value})
+
+    assert response.status_code == 422
+    assert field in response.json()["detail"]
+    with TestingSessionLocal() as db:
+        saved = db.get(model, row)
+        assert saved is not None
+        assert (saved.name, saved.color) == ("a", "#000000")
 
 
 @pytest.mark.parametrize("count", ["32", "99999999999"])
