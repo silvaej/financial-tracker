@@ -4001,7 +4001,11 @@
     @apply cursor-pointer rounded hover:bg-paper-dim;
   }
   .map-net {
-    @apply mt-1.5 pb-1.5 border-b border-line;
+    @apply mt-1.5;
+  }
+  /* Divides the balance from the rows under it, when there are any. */
+  .map-net:has(+ .map-row) {
+    @apply pb-1.5 border-b border-line;
   }
   .map-net .num {
     @apply font-semibold;
