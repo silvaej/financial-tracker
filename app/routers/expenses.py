@@ -17,10 +17,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     )
 
 
-def _parse_due_day(raw: str) -> int | None:
-    return int(raw) if raw else None
-
-
 @router.post("/notice/dismiss")
 def dismiss_payout_notice(
     request: Request,
@@ -67,7 +63,7 @@ def create_expense(
                 channel_id=channel_id,
                 payout_template_id=payout_template_id,
                 category_id=parse_optional_id(category_id),
-                due_day=_parse_due_day(due_day),
+                due_day=parse_optional_id(due_day),
             ),
             current_user.id,
         )
@@ -101,7 +97,7 @@ def update_expense(
                 channel_id=channel_id,
                 payout_template_id=payout_template_id,
                 category_id=parse_optional_id(category_id),
-                due_day=_parse_due_day(due_day),
+                due_day=parse_optional_id(due_day),
             ),
             current_user.id,
         )

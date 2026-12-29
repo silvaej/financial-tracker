@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import REQUIRED, MoneyForm
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/payout-templates", tags=["payout-templates"])
@@ -15,10 +15,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     return templates.TemplateResponse(
         request, "partials/expenses_page.html", crud.expenses_page_data(db, user_id)
     )
-
-
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
 
 
 @router.post("")
@@ -35,7 +31,7 @@ def create_payout_template(
             db,
             schemas.PayoutTemplateCreate(
                 income_amount=income_amount,
-                receiving_channel_id=_parse_channel_id(receiving_channel_id),
+                receiving_channel_id=parse_optional_id(receiving_channel_id),
                 payout_day=payout_day,
             ),
             current_user.id,
@@ -52,7 +48,8 @@ def create_payout_template(
 @router.patch("/count")
 def update_payouts_per_month(
     request: Request,
-    payouts_per_month: int = Form(..., ge=1),
+    # payout_day is unique per user, so there can't be more than 31.
+    payouts_per_month: int = Form(..., ge=1, le=31),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -76,7 +73,7 @@ def update_payout_template(
             payout_template_id,
             schemas.PayoutTemplateUpdate(
                 income_amount=income_amount,
-                receiving_channel_id=_parse_channel_id(receiving_channel_id),
+                receiving_channel_id=parse_optional_id(receiving_channel_id),
                 payout_day=payout_day,
             ),
             current_user.id,

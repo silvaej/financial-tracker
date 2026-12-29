@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import REQUIRED, MoneyForm
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/goals", tags=["goals"])
@@ -15,10 +15,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     return templates.TemplateResponse(
         request, "partials/goals_page.html", crud.goals_page_data(db, user_id)
     )
-
-
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
 
 
 @router.get("")
@@ -50,7 +46,7 @@ def create_goal(
                 name=name,
                 target=target,
                 months=months,
-                channel_id=_parse_channel_id(channel_id),
+                channel_id=parse_optional_id(channel_id),
                 allocated=allocated,
                 round_up_to_hundred=round_up_to_hundred,
             ),
@@ -81,7 +77,7 @@ def update_goal(
                 name=name,
                 target=target,
                 months=months,
-                channel_id=_parse_channel_id(channel_id),
+                channel_id=parse_optional_id(channel_id),
                 allocated=allocated,
             ),
             current_user.id,

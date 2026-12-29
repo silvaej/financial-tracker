@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import REQUIRED, MoneyForm
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/credit", tags=["credit"])
@@ -15,10 +15,6 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     return templates.TemplateResponse(
         request, "partials/credit_page.html", crud.credit_page_data(db, user_id)
     )
-
-
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
 
 
 @router.get("")
@@ -45,7 +41,7 @@ def create_credit_line(
         crud.create_credit_line(
             db,
             schemas.CreditLineCreate(
-                name=name, limit=limit, used=used, channel_id=_parse_channel_id(channel_id)
+                name=name, limit=limit, used=used, channel_id=parse_optional_id(channel_id)
             ),
             current_user.id,
         )
@@ -70,7 +66,7 @@ def update_credit_line(
             db,
             credit_line_id,
             schemas.CreditLineUpdate(
-                name=name, limit=limit, used=used, channel_id=_parse_channel_id(channel_id)
+                name=name, limit=limit, used=used, channel_id=parse_optional_id(channel_id)
             ),
             current_user.id,
         )

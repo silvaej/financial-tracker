@@ -150,6 +150,17 @@ def month_label(year: int, month: int) -> str:
     return f"{calendar.month_name[month]} {year}"
 
 
+def _viewed_month(year: int | None, month: int | None) -> tuple[int | None, int | None]:
+    """A year and month from the query string, or (None, None), meaning the
+    current month, if either is out of range."""
+    first, last = schemas.MIN_DATE.year, schemas.MAX_DATE.year
+    if (year is not None and not first <= year <= last) or (
+        month is not None and not 1 <= month <= 12
+    ):
+        return None, None
+    return year, month
+
+
 def _delete_owned(db: Session, model: type[Any], id_: int, user_id: int | None) -> None:
     """Delete-if-owned for entities with no extra cleanup/validation on
     delete (contrast delete_channel/delete_payout_template's in-use checks or
@@ -2483,6 +2494,7 @@ def cashflow_page_data(
     user = get_user(db, user_id)
     currency_symbol = currency_symbol_for(user)
     today = date.today()
+    year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month
     ensure_payouts_for_month(db, user_id, target_year, target_month)
@@ -2961,6 +2973,7 @@ def calendar_page_data(
     1st of the viewed month -- the same day the day-detail panel shows on a
     plain `GET /calendar` before any day is clicked."""
     today = date.today()
+    year, month = _viewed_month(year, month)
     target_year = year if year is not None else today.year
     target_month = month if month is not None else today.month
 
@@ -3027,7 +3040,7 @@ def calendar_page_data(
             cursor += timedelta(days=1)
         weeks.append(week)
 
-    if selected_date is None:
+    if selected_date is None or not schemas.MIN_DATE <= selected_date <= schemas.MAX_DATE:
         selected_date = today if nav["is_current_month"] else first_of_month
     # A selected day can lie outside the months handled above (e.g. a stale
     # query param), so its month is handled the same way.
