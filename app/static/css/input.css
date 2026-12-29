@@ -4494,3 +4494,59 @@
     min-width: 0;
   }
 }
+
+/* Desktop is set smaller than the phone: the design system's desk-* text
+   styles (#353). Most of it follows from the text variables; the rest are
+   sizes written out above. Kept unlayered and last so it wins over both. */
+@media (min-width: 768px) {
+  :root {
+    --text-sm: 0.75rem;
+    --text-base: 0.75rem;
+    --text-lg: 0.875rem;
+    --text-xl: 1rem;
+    --text-2xl: 1.125rem;
+    --text-3xl: 1.25rem;
+  }
+  /* For text with no size class of its own. The root stays 16px, so rem
+     spacing and widths don't move. */
+  body {
+    font-size: 0.75rem;
+  }
+  .brand-wordmark-md {
+    font-size: 15px;
+  }
+  .section-title,
+  #calendar-day-detail > .section-title,
+  .cf-title,
+  .cf-step-head h3,
+  .map-net .num {
+    font-size: 0.875rem;
+  }
+  .filter-head,
+  .cal-pop-close {
+    font-size: 1rem;
+  }
+  .led,
+  .money,
+  .month-nav-label,
+  .palette-swatch-name,
+  .ov-warn,
+  .ov-up,
+  .ov-total,
+  .ov-split-row,
+  .meter-head,
+  .cf-short-list,
+  .cf-add-btn,
+  .cf-soon,
+  .map-node,
+  .map-pop {
+    font-size: 0.75rem;
+  }
+  .donut .donut-big {
+    font-size: 15px;
+  }
+  .cf-hero h2 {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+}
