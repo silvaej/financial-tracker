@@ -3,7 +3,10 @@ import re
 from fastapi.testclient import TestClient
 
 from app import crud, models
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id
+
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -23,9 +26,9 @@ def _create_payout_template(client: TestClient, payout_day: int) -> str:
     return match.group(1)
 
 
-def _cash_flow_month_id(client: TestClient) -> str:
+def _board_id(client: TestClient) -> str:
     response = client.get("/cashflow")
-    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    match = re.search(r'data-payout-id="(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
@@ -38,7 +41,7 @@ def _contribute(
         data={
             "goal_id": goal_id,
             "channel_id": channel_id,
-            "cycle_id": cycle_id,
+            "payout_id": board_id(cycle_id),
             "amount": amount,
         },
     )
@@ -142,7 +145,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
     assert match is not None
     goal_id = match.group(1)
     client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
 
     before = client.get("/cashflow")
     assert f'data-position-url="/goals/{goal_id}/placement"' not in before.text
@@ -150,7 +153,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     place = client.post(
         f"/goals/{goal_id}/placement",
-        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
+        data={"payout_id": board_id, "x": "10", "y": "20"},
     )
     assert place.status_code == 200
     assert 'data-x="10.0"' in place.text
@@ -158,7 +161,7 @@ def test_goal_starts_unplaced_and_can_be_placed_then_repositioned(client: TestCl
 
     reposition = client.patch(
         f"/goals/{goal_id}/placement",
-        json={"cash_flow_month_id": int(cash_flow_month_id), "x": 55.0, "y": 66.0},
+        json={"payout_id": int(board_id), "x": 55.0, "y": 66.0},
     )
     assert reposition.status_code == 204
 
@@ -173,14 +176,14 @@ def test_remove_goal_placement_returns_it_to_the_toolbox(client: TestClient) -> 
     assert match is not None
     goal_id = match.group(1)
     client.post("/payout-templates", data={"income_amount": "0", "payout_day": "15"})
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
 
     client.post(
         f"/goals/{goal_id}/placement",
-        data={"cash_flow_month_id": cash_flow_month_id, "x": "10", "y": "20"},
+        data={"payout_id": board_id, "x": "10", "y": "20"},
     )
 
-    removed = client.delete(f"/goals/{goal_id}/placement?cash_flow_month_id={cash_flow_month_id}")
+    removed = client.delete(f"/goals/{goal_id}/placement?payout_id={board_id}")
     assert removed.status_code == 200
     assert f'data-position-url="/goals/{goal_id}/placement"' not in removed.text
     assert "Trip Fund" in removed.text
@@ -227,7 +230,7 @@ def test_goal_progress_caps_at_100_when_overallocated(client: TestClient) -> Non
 
     _contribute(client, goal_id, channel_id, cycle_id, "1500")
 
-    response = client.get("/goals")
+    response = client.get("/goals", headers=FRAGMENT)
     assert "100%" in response.text
 
 
@@ -299,8 +302,77 @@ def test_goal_round_up_toggle_reflected_on_page(client: TestClient) -> None:
         },
     )
     assert response.status_code == 200
-    assert 'name="round_up_to_hundred"' in response.text
-    assert re.search(r'name="round_up_to_hundred"[^>]*checked', response.text)
+    assert _round_up_pressed(response.text) == "true"
+
+
+def _round_up_pressed(html: str) -> str:
+    match = re.search(r'aria-pressed="(true|false)"\s+hx-patch="/goals/\d+/round-up"', html)
+    assert match is not None
+    return match.group(1)
+
+
+def _new_goal(client: TestClient) -> str:
+    response = client.post("/goals", data={"name": "Trip", "target": "950", "months": "1"})
+    match = re.search(r'/goals/(\d+)"', response.text)
+    assert match is not None
+    return match.group(1)
+
+
+def test_round_up_button_toggles_on_and_off(client: TestClient) -> None:
+    goal_id = _new_goal(client)
+    assert _round_up_pressed(client.get("/goals").text) == "false"
+
+    on = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+    assert on.status_code == 200
+    assert _round_up_pressed(on.text) == "true"
+    assert "1,000.00/payout" in on.text
+
+    off = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "false"})
+    assert off.status_code == 200
+    assert _round_up_pressed(off.text) == "false"
+    assert "950.00/payout" in off.text
+
+
+def test_editing_a_goal_keeps_round_up(client: TestClient) -> None:
+    goal_id = _new_goal(client)
+    client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+
+    response = client.patch(
+        f"/goals/{goal_id}",
+        data={"name": "Renamed", "target": "950", "months": "1", "allocated": "0"},
+    )
+
+    assert response.status_code == 200
+    assert "Renamed" in response.text
+    assert _round_up_pressed(response.text) == "true"
+
+
+def test_round_up_toggle_on_another_users_goal_is_404(client: TestClient) -> None:
+    db = TestingSessionLocal()
+    try:
+        other = crud.create_user(db, "other@example.com")
+        goal = models.Goal(name="Theirs", target=950, months=1, user_id=other.id)
+        db.add(goal)
+        db.commit()
+        goal_id = goal.id
+    finally:
+        db.close()
+
+    response = client.patch(f"/goals/{goal_id}/round-up", data={"round_up_to_hundred": "true"})
+
+    assert response.status_code == 404
+    db = TestingSessionLocal()
+    try:
+        theirs = db.get(models.Goal, goal_id)
+        assert theirs is not None
+        assert theirs.round_up_to_hundred is False
+    finally:
+        db.close()
+
+
+def test_goal_progress_line_shows_percent_and_per_payout_only(client: TestClient) -> None:
+    response = client.post("/goals", data={"name": "Trip", "target": "950", "months": "1"})
+    assert re.search(r"0% &middot; [^<]*950\.00/payout\s*</div>", response.text)
 
 
 # --- Starting allocated seed (#207) -----------------------------------------
@@ -530,20 +602,3 @@ def test_dismissing_nudge_clears_it_even_while_still_empty(client: TestClient) -
 
     response = client.get("/goals")
     assert "nudge-banner" not in response.text
-
-
-def test_goals_filter_by_name(client: TestClient) -> None:
-    """Regression test for #219: Goals had no name filter, unlike Recurring
-    expenses. The count pill keeps showing the true total, not the filtered
-    count, since the pill's own label says "total"."""
-    client.post("/goals", data={"name": "Emergency Fund", "target": "1000", "months": "1"})
-    client.post("/goals", data={"name": "New Laptop", "target": "2000", "months": "6"})
-
-    unfiltered = client.get("/goals", headers={"HX-Request": "true"})
-    assert "Emergency Fund" in unfiltered.text
-    assert "New Laptop" in unfiltered.text
-
-    filtered = client.get("/goals", params={"q": "emerg"}, headers={"HX-Request": "true"})
-    assert "Emergency Fund" in filtered.text
-    assert "New Laptop" not in filtered.text
-    assert "2 total" in filtered.text

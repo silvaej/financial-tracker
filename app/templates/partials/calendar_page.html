@@ -1,10 +1,22 @@
 {% import "macros.html" as macros with context %}
+{% macro payout_chip(payout) %}
+  <span class="cal-chip cal-chip-payout">
+    {% if payout.receiving_channel %}{{ macros.channel_badge(payout.receiving_channel, 15) }}{% endif %}
+    <span class="cal-chip-text">{{ ordinal_label(payout.payout_template.payout_day) }} payout</span>
+  </span>
+{% endmacro %}
+{% macro bill_chip(bill) %}
+  <span class="cal-chip cal-chip-{{ bill.status }}">
+    {{ macros.channel_badge(bill.channel, 15) }}
+    {% if bill.status == "paid" %}<span class="cal-mark-check" aria-hidden="true">&check;</span>{% endif %}
+    {% if bill.status == "once" %}<span class="cal-tag-once" aria-hidden="true">1&times;</span>{% endif %}
+    <span class="cal-chip-text" title="{{ bill.name }}">{{ bill.name }}</span>
+    <span class="sr-only">, {{ macros.cal_status_text(bill.status) }}</span>
+  </span>
+{% endmacro %}
 <div id="calendar-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Calendar</div>
-      <div class="page-sub">Bill due dates and expected payouts for the month, at a glance.</div>
-    </div>
+    <div>{{ macros.page_title("calendar") }}</div>
   </div>
   <div class="month-nav">
     <div class="month-nav-controls">
@@ -16,7 +28,8 @@
          hx-target="#calendar-page"
          hx-swap="outerHTML"
          hx-push-url="true">
-        <svg viewBox="0 0 20 20"
+        <svg class="md:w-3.5 md:h-3.5"
+             viewBox="0 0 20 20"
              fill="none"
              stroke="currentColor"
              stroke-width="2"
@@ -34,7 +47,8 @@
          hx-target="#calendar-page"
          hx-swap="outerHTML"
          hx-push-url="true">
-        <svg viewBox="0 0 20 20"
+        <svg class="md:w-3.5 md:h-3.5"
+             viewBox="0 0 20 20"
              fill="none"
              stroke="currentColor"
              stroke-width="2"
@@ -55,39 +69,63 @@
          hx-push-url="true">Jump to today</a>
     {% endif %}
   </div>
-  <div class="cal-legend">
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-rust"></span>Bill due</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot bg-accent"></span>Payout expected</span>
-    <span class="cal-legend-item"><span class="cal-legend-dot cal-legend-dot-overdue"></span>Overdue, unpaid</span>
-  </div>
+  {{ macros.cal_legend() }}
   <div class="cal-grid">
     {% for label in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}<div class="cal-dow">{{ label }}</div>{% endfor %}
     {% for week in weeks %}
+      {# The last two weeks open their popover upward. #}
+      {% set opens_up = loop.revindex <= 2 %}
       {% for cell in week %}
-        <button type="button"
-                class="cal-day{{ ' cal-day-not-month' if not cell.is_month else '' }}{{ ' cal-day-today' if cell.is_today else '' }}{{ ' cal-day-selected' if cell.date == selected.date else '' }}"
-                data-date="{{ cell.date.isoformat() }}"
-                hx-get="/calendar/day?year={{ nav.year }}&amp;month={{ nav.month }}&amp;date={{ cell.date.isoformat() }}"
-                hx-target="#calendar-day-detail"
-                hx-swap="outerHTML">
-          <span class="cal-day-num">{{ cell.date.day }}</span>
-          {% if cell.bills or cell.payouts %}
-            <div class="cal-chip-list">
+        <div class="cal-day{{ ' cal-day-not-month' if not cell.is_month else '' }}{{ ' cal-day-today' if cell.is_today else '' }}{{ ' cal-day-selected' if cell.date == selected.date else '' }}"
+             data-date="{{ cell.date.isoformat() }}">
+          <button type="button"
+                  class="cal-day-select"
+                  hx-get="/calendar/day?year={{ nav.year }}&amp;month={{ nav.month }}&amp;date={{ cell.date.isoformat() }}"
+                  hx-target="#calendar-day-detail"
+                  hx-swap="outerHTML">
+            <span class="cal-day-num">{{ cell.date.day }}</span>
+            {% if cell.entry_count %}
+              {# Phones show dots; the day's detail below names them (#276). #}
+              {% set dots = [] %}
               {% for payout in cell.payouts %}
-                <div class="cal-chip cal-chip-payout">
-                  {% if payout.receiving_channel %}{{ macros.channel_badge(payout.receiving_channel, 15) }}{% endif %}
-                  <span class="cal-chip-text">{{ ordinal_label(payout.payout_template.payout_day) }} payout</span>
-                </div>
+                {% set _ = dots.append("payout") %}
               {% endfor %}
               {% for bill in cell.bills %}
-                <div class="cal-chip cal-chip-bill{{ ' cal-chip-overdue' if bill.overdue else '' }}">
-                  {{ macros.channel_badge(bill.expense.channel, 15) }}
-                  <span class="cal-chip-text">{{ bill.expense.name }}</span>
-                </div>
+                {% set _ = dots.append(bill.status) %}
               {% endfor %}
-            </div>
+              <span class="cal-dots phone-only">
+                {% for kind in dots[:3] %}<span class="cal-dot cal-dot-{{ kind }}" aria-hidden="true"></span>{% endfor %}
+                {% if dots|length > 3 %}<span class="cal-dot-more" aria-hidden="true">+{{ dots|length - 3 }}</span>{% endif %}
+                <span class="sr-only">, {{ dots|length }} item{{ "s" if dots|length != 1 }}:
+                  {% for kind in ["payout", "overdue", "due", "norecord", "once", "paid"] if kind in dots %}
+                    {{ dots|select("equalto", kind) |list|length }} {{ macros.cal_status_text(kind) }}
+                    {{- "," if not loop.last }}
+                  {% endfor %}
+                </span>
+              </span>
+              <span class="cal-chip-list">
+                {% for payout in cell.visible_payouts %}{{ payout_chip(payout) }}{% endfor %}
+                {% for bill in cell.visible_bills %}{{ bill_chip(bill) }}{% endfor %}
+              </span>
+            {% endif %}
+          </button>
+          {% if cell.has_more %}
+            {% set day_label = month_label(cell.date.year, cell.date.month).split()[0] ~ ' ' ~ cell.date.day %}
+            {# A shared name keeps only one popover open at a time. #}
+            <details class="cal-more{{ ' cal-more-up' if opens_up else '' }}"
+                     name="cal-more">
+              <summary aria-label="Show all {{ cell.entry_count }} items on {{ day_label }}">
+                <span class="cal-more-dots">&hellip;</span>
+                <span class="cal-pop-title">{{ day_label }}</span>
+                <span class="cal-pop-close" aria-hidden="true">&times;</span>
+              </summary>
+              <div class="cal-chip-list cal-pop-list">
+                {% for payout in cell.payouts %}{{ payout_chip(payout) }}{% endfor %}
+                {% for bill in cell.bills %}{{ bill_chip(bill) }}{% endfor %}
+              </div>
+            </details>
           {% endif %}
-        </button>
+        </div>
       {% endfor %}
     {% endfor %}
   </div>

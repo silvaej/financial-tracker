@@ -5,6 +5,9 @@ from fastapi.testclient import TestClient
 from app import crud, models, schemas
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
+# Without the app shell, whose loading skeletons repeat page text.
+FRAGMENT = {"HX-Request": "true"}
+
 
 def _create_channel(client: TestClient, name: str) -> str:
     response = client.post("/channels", data={"name": name, "color": "#8a8a8a"})
@@ -23,15 +26,15 @@ def _create_payout_template(client: TestClient, income: str, channel_id: str) ->
     return matches[-1]
 
 
-def _cash_flow_month_id(client: TestClient) -> str:
+def _board_id(client: TestClient) -> str:
     response = client.get("/cashflow")
-    match = re.search(r'data-cash-flow-month-id="(\d+)"', response.text)
+    match = re.search(r'data-payout-id="(\d+)"', response.text)
     assert match is not None
     return match.group(1)
 
 
 def test_current_amount_defaults_to_zero_and_renders(client: TestClient) -> None:
-    response = client.get("/expenses")
+    response = client.get("/expenses", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Actual balance" in response.text
 
@@ -62,12 +65,12 @@ def test_current_amount_seeds_carry_in_for_first_period(client: TestClient) -> N
         data={"name": "Maya Wallet", "color": "#8a8a8a", "current_amount": "500"},
     )
     _create_payout_template(client, "1000", channel_id)
-    cash_flow_month_id = _cash_flow_month_id(client)
+    board_id = _board_id(client)
     # Balance text only renders for a channel placed on the canvas -- the
     # toolbox items (unplaced channels) don't show it.
     client.post(
         f"/channels/{channel_id}/placement",
-        data={"cash_flow_month_id": cash_flow_month_id, "x": "0", "y": "0"},
+        data={"payout_id": board_id, "x": "0", "y": "0"},
     )
 
     live = client.get("/cashflow")

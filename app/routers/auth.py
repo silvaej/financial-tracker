@@ -37,8 +37,8 @@ def login_form(request: Request) -> Response:
 
 @router.get("/terms")
 @limiter.limit("30/minute")
-def terms(request: Request) -> Response:
-    return templates.TemplateResponse(request, "terms.html", {})
+def terms(request: Request, invite_key: str = "") -> Response:
+    return templates.TemplateResponse(request, "terms.html", {"invite_key": invite_key.strip()})
 
 
 def _key_check_context(db: Session, invite_key: str) -> dict[str, object]:

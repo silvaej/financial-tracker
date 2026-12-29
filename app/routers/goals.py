@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/goals", tags=["goals"])
@@ -16,35 +17,24 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     )
 
 
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
-
-
-def _parse_allocated(raw: str) -> float:
-    return float(raw) if raw else 0.0
-
-
 @router.get("")
 def index(
     request: Request,
-    q: str = "",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     template = "partials/goals_page.html" if request.headers.get("HX-Request") else "goals.html"
-    return templates.TemplateResponse(
-        request, template, crud.goals_page_data(db, current_user.id, q)
-    )
+    return templates.TemplateResponse(request, template, crud.goals_page_data(db, current_user.id))
 
 
 @router.post("")
 def create_goal(
     request: Request,
     name: str = Form(...),
-    target: float = Form(...),
+    target: MoneyForm = REQUIRED,
     months: int = Form(1),
     channel_id: str = Form(""),
-    allocated: str = Form(""),
+    allocated: MoneyForm = 0,
     round_up_to_hundred: bool = Form(False),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -56,8 +46,8 @@ def create_goal(
                 name=name,
                 target=target,
                 months=months,
-                channel_id=_parse_channel_id(channel_id),
-                allocated=_parse_allocated(allocated),
+                channel_id=parse_optional_id(channel_id),
+                allocated=allocated,
                 round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,
@@ -72,11 +62,10 @@ def update_goal(
     request: Request,
     goal_id: int,
     name: str = Form(...),
-    target: float = Form(...),
+    target: MoneyForm = REQUIRED,
     months: int = Form(...),
     channel_id: str = Form(""),
-    allocated: str = Form(""),
-    round_up_to_hundred: bool = Form(False),
+    allocated: MoneyForm = 0,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -88,9 +77,8 @@ def update_goal(
                 name=name,
                 target=target,
                 months=months,
-                channel_id=_parse_channel_id(channel_id),
-                allocated=_parse_allocated(allocated),
-                round_up_to_hundred=round_up_to_hundred,
+                channel_id=parse_optional_id(channel_id),
+                allocated=allocated,
             ),
             current_user.id,
         )
@@ -99,15 +87,24 @@ def update_goal(
     return _render_page(request, db, current_user.id)
 
 
-def _render_cashflow(
-    request: Request, db: Session, user_id: int, cash_flow_month_id: int
+@router.patch("/{goal_id}/round-up")
+def set_goal_round_up(
+    request: Request,
+    goal_id: int,
+    round_up_to_hundred: bool = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    """Re-renders Cash Flow for the same month a placement action just
-    touched, rather than whatever month cashflow_page_data would default
-    to (#240 phase 5b)."""
-    cash_flow_month = db.get(models.CashFlowMonth, cash_flow_month_id)
-    year = cash_flow_month.year if cash_flow_month is not None else None
-    month = cash_flow_month.month if cash_flow_month is not None else None
+    try:
+        crud.set_goal_round_up(db, goal_id, round_up_to_hundred, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_page(request, db, current_user.id)
+
+
+def _render_cashflow(request: Request, db: Session, user_id: int, payout_id: int) -> HTMLResponse:
+    """Re-renders Cash Flow for the month of the board that was just touched."""
+    year, month = crud.payout_year_month(db, payout_id, user_id)
     return templates.TemplateResponse(
         request,
         "partials/cashflow_page.html",
@@ -119,17 +116,17 @@ def _render_cashflow(
 def create_goal_placement(
     request: Request,
     goal_id: int,
-    cash_flow_month_id: int = Form(...),
+    payout_id: int = Form(...),
     x: float = Form(...),
     y: float = Form(...),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     try:
-        crud.place_goal(db, cash_flow_month_id, goal_id, x, y, current_user.id)
+        crud.place_goal(db, payout_id, goal_id, x, y, current_user.id)
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_cashflow(request, db, current_user.id, cash_flow_month_id)
+    return _render_cashflow(request, db, current_user.id, payout_id)
 
 
 @router.patch("/{goal_id}/placement")
@@ -139,7 +136,10 @@ def update_goal_placement(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
-    crud.place_goal(db, data.cash_flow_month_id, goal_id, data.x, data.y, current_user.id)
+    try:
+        crud.place_goal(db, data.payout_id, goal_id, data.x, data.y, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return Response(status_code=204)
 
 
@@ -147,12 +147,15 @@ def update_goal_placement(
 def delete_goal_placement(
     request: Request,
     goal_id: int,
-    cash_flow_month_id: int,
+    payout_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    crud.remove_goal_placement(db, cash_flow_month_id, goal_id, current_user.id)
-    return _render_cashflow(request, db, current_user.id, cash_flow_month_id)
+    try:
+        crud.remove_goal_placement(db, payout_id, goal_id, current_user.id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_cashflow(request, db, current_user.id, payout_id)
 
 
 @router.delete("/{goal_id}")

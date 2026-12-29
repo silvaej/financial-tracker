@@ -1,8 +1,10 @@
 {% import "macros.html" as macros with context %}
-<div id="calendar-day-detail" class="section">
+<div id="calendar-day-detail"
+     class="section"
+     data-date="{{ selected.date.isoformat() }}">
   <div class="section-title">{{ selected.label }}</div>
   {% if not selected.bills and not selected.payouts %}
-    {{ macros.empty_state("bills or payouts for this day") }}
+    {{ macros.empty_state("expenses or payouts for this day") }}
   {% else %}
     {% for payout in selected.payouts %}
       <div class="cal-detail-row">
@@ -19,15 +21,22 @@
       </div>
     {% endfor %}
     {% for bill in selected.bills %}
-      <div class="cal-detail-row">
+      <div class="cal-detail-row cal-row-{{ bill.status }}">
         <div class="cal-detail-left">
-          {{ macros.channel_badge(bill.expense.channel) }}
+          {{ macros.channel_badge(bill.channel) }}
           <span>
-            {{ bill.expense.name }} &mdash; due, {{ macros.channel_name(bill.expense.channel) }}
-            {% if bill.overdue %}<span class="cal-detail-overdue">overdue</span>{% endif %}
+            {% if bill.status == "paid" %}<span class="cal-mark-check" aria-hidden="true">&check;</span>{% endif %}
+            {% if bill.status == "once" %}<span class="cal-tag-once" aria-hidden="true">1&times;</span>{% endif %}
+            <span class="cal-detail-name">{{ bill.name }}</span> &mdash;
+            {% if bill.status == "overdue" %}
+              due, {{ macros.channel_name(bill.channel) }}
+              <span class="cal-detail-overdue">overdue</span>
+            {% else %}
+              {{ macros.cal_status_text(bill.status) }}, {{ macros.channel_name(bill.channel) }}
+            {% endif %}
           </span>
         </div>
-        <span class="cal-detail-amt card-value-neg">{{ macros.peso(-bill.expense.amount) }}</span>
+        <span class="cal-detail-amt {{ 'text-ink-soft' if bill.status in ['paid', 'norecord'] else 'card-value-neg' }}">{{ macros.peso(-bill.amount) }}</span>
       </div>
     {% endfor %}
   {% endif %}

@@ -1,10 +1,14 @@
 import re
-from datetime import UTC, date, datetime
+from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, board_id, payout_id, today
+
+# Without the app shell, whose loading skeletons repeat page headings.
+FRAGMENT = {"HX-Request": "true"}
 
 
 def _create_channel(client: TestClient, name: str) -> str:
@@ -31,7 +35,7 @@ def _create_payout_template(
 
 
 def test_overview_empty_state(client: TestClient) -> None:
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "No goals yet" in response.text
     assert "No credit lines yet" in response.text
@@ -51,6 +55,7 @@ def test_overview_upcoming_expenses_banner(client: TestClient) -> None:
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Meralco",
             "amount": "2500.50",
             "channel_id": channel_id_str,
@@ -71,6 +76,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "No due day",
             "amount": "100",
             "channel_id": channel_id,
@@ -79,6 +85,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due later",
             "amount": "200",
             "channel_id": channel_id,
@@ -88,6 +95,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due soonest",
             "amount": "300",
             "channel_id": channel_id,
@@ -109,7 +117,7 @@ def test_overview_upcoming_expenses_sorted_by_due_day(client: TestClient) -> Non
 def test_overview_no_upcoming_banner_without_cycles(client: TestClient) -> None:
     client.post("/assets", data={"name": "Some Asset", "amount": "100"})
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Upcoming" not in response.text
 
@@ -135,6 +143,38 @@ def test_overview_net_worth_negative_uses_neg_class(client: TestClient) -> None:
     response = client.get("/overview")
     assert response.status_code == 200
     assert "card-value-neg" in response.text
+
+
+def _net_worth_card(client: TestClient, assets: str, used: str) -> tuple[str, str]:
+    """The net worth card's classes and text for one asset and one credit line."""
+    client.post("/assets", data={"name": "Cash", "amount": assets})
+    client.post("/credit", data={"name": "Card", "limit": "10000", "used": used})
+    response = client.get("/overview")
+    assert response.status_code == 200
+    match = re.search(
+        r'Net worth</div>\s*<div class="(card-value[^"]*)">([^<]*)</div>', response.text
+    )
+    assert match is not None
+    return match.group(1), match.group(2)
+
+
+def test_overview_net_worth_positive_is_signed_and_accented(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "500", "100")
+    assert "card-value-pos" in classes
+    assert text.startswith("+") and text.endswith("400.00")
+
+
+def test_overview_net_worth_below_zero_shows_minus(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "100", "500")
+    assert "card-value-neg" in classes
+    assert text.startswith("-") and text.endswith("400.00")
+
+
+def test_overview_net_worth_zero_has_no_sign_or_color(client: TestClient) -> None:
+    classes, text = _net_worth_card(client, "0.3", "0.3")
+    assert classes.strip() == "card-value"
+    assert not text.startswith(("+", "-"))
+    assert text.endswith("0.00")
 
 
 def test_overview_shows_funded_pill_for_completed_goal(client: TestClient) -> None:
@@ -166,14 +206,14 @@ def test_overview_shows_funded_pill_for_completed_goal(client: TestClient) -> No
         data={
             "goal_id": goal_id_str,
             "channel_id": channel_id_str,
-            "cycle_id": period_id_str,
+            "payout_id": board_id(period_id_str),
             "amount": "1000",
         },
     )
 
     response = client.get("/overview")
     assert response.status_code == 200
-    assert "pill-gold" in response.text
+    assert 'class="pill pill-gold"' in response.text
     assert "Funded" in response.text
 
 
@@ -217,6 +257,7 @@ def test_overview_surfaces_unfunded_channel_warning(client: TestClient) -> None:
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "B bill",
             "amount": "500",
             "channel_id": b,
@@ -240,11 +281,13 @@ def test_paid_expenses_drop_off_the_upcoming_list(client: TestClient) -> None:
     it from Overview's "Upcoming" section or its total, defeating the point
     of marking it paid -- "upcoming" should mean "still owed"."""
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, 15, "32000", channel_id)
+    # Today's, so the payout falls in the month the bill is marked paid for.
+    _create_payout_template(client, today().day, "32000", channel_id)
 
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Meralco",
             "amount": "2500.50",
             "channel_id": channel_id,
@@ -277,13 +320,18 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         crud.create_payout_template(
             db,
             schemas.PayoutTemplateCreate(
-                payout_day=15, income_amount=32000, receiving_channel_id=channel.id
+                payout_day=today().day, income_amount=32000, receiving_channel_id=channel.id
             ),
             TEST_USER_ID,
         )
         expense = crud.create_expense(
             db,
-            schemas.ExpenseCreate(name="Meralco", amount=2500.50, channel_id=channel.id),
+            schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
+                name="Meralco",
+                amount=2500.50,
+                channel_id=channel.id,
+            ),
             TEST_USER_ID,
         )
 
@@ -296,7 +344,7 @@ def test_overview_upcoming_excludes_only_current_month_paid() -> None:
         # without touching the marker at all -- #236's whole point is that
         # nothing has to manually reset it for this to happen.
         db.refresh(expense)
-        expense.paid_year = date.today().year - 1
+        expense.paid_year = today().year - 1
         expense.paid_month = 1
         db.commit()
 
@@ -316,7 +364,7 @@ def _create_category(client: TestClient, name: str, color: str = "#8a8a8a") -> s
 
 
 def test_overview_shows_no_expense_breakdown_when_no_active_expenses(client: TestClient) -> None:
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" not in response.text
 
@@ -333,6 +381,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "18000",
             "channel_id": channel_id,
@@ -342,13 +391,14 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Misc",
             "amount": "2000",
             "channel_id": channel_id,
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "Housing" in response.text
@@ -358,6 +408,7 @@ def test_overview_expense_breakdown_shows_categories_and_uncategorized(
     assert "10%" in response.text  # Uncategorized's share
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClient) -> None:
     """A one-time expense contributes to the pie chart the same as a
     recurring one, combined into the same category bucket."""
@@ -368,6 +419,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Rent",
             "amount": "8000",
             "channel_id": channel_id,
@@ -376,6 +428,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "2000",
             "channel_id": channel_id,
@@ -384,7 +437,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "Repairs" in response.text
@@ -392,6 +445,7 @@ def test_overview_expense_breakdown_includes_one_time_expenses(client: TestClien
     assert "20%" in response.text  # Repairs' share
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestClient) -> None:
     """Regression check: the pie chart shouldn't require a recurring expense
     to exist -- a one-time expense alone is enough to chart."""
@@ -401,6 +455,7 @@ def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestCli
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -408,7 +463,7 @@ def test_overview_expense_breakdown_shows_only_one_time_expenses(client: TestCli
         },
     )
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" in response.text
     assert "₱1,500.00" in response.text
@@ -421,6 +476,7 @@ def test_overview_expense_breakdown_excludes_paused_expenses(client: TestClient)
     create = client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Gym",
             "amount": "1500",
             "channel_id": channel_id,
@@ -432,7 +488,7 @@ def test_overview_expense_breakdown_excludes_paused_expenses(client: TestClient)
 
     client.patch(f"/expenses/{expense_id}/active", data={"active": "false"})
 
-    response = client.get("/overview")
+    response = client.get("/overview", headers=FRAGMENT)
     assert response.status_code == 200
     assert "Expense breakdown" not in response.text
 
@@ -451,6 +507,7 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Rent",
                 amount=2000,
                 channel_id=channel.id,
@@ -460,7 +517,9 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         )
         crud.create_expense(
             db,
-            schemas.ExpenseCreate(name="Misc", amount=1000, channel_id=channel.id),
+            schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()), name="Misc", amount=1000, channel_id=channel.id
+            ),
             TEST_USER_ID,
         )
 
@@ -477,6 +536,7 @@ def test_expense_category_breakdown_gradient_uses_exact_cumulative_fractions() -
         db.close()
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -> None:
     db = TestingSessionLocal()
     try:
@@ -487,6 +547,7 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
         crud.create_expense(
             db,
             schemas.ExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Rent",
                 amount=2000,
                 channel_id=channel.id,
@@ -497,6 +558,7 @@ def test_expense_category_breakdown_combines_recurring_and_one_time_expenses() -
         crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Aircon Repair",
                 amount=1000,
                 channel_id=channel.id,
@@ -525,13 +587,14 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     Payout lands today too, i.e. the same CashFlowMonth) -- #240 phase 5a's
     "Upcoming" widget only shows one-time expenses anchored to the single
     most recent CashFlowMonth."""
-    today = datetime.now(UTC).date()
+    now = today()
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, now.day, "32000", channel_id)
 
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Recurring bill",
             "amount": "100",
             "channel_id": channel_id,
@@ -541,10 +604,11 @@ def test_overview_upcoming_includes_one_time_expenses(client: TestClient) -> Non
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
-            "date": today.isoformat(),
+            "date": now.isoformat(),
         },
     )
 
@@ -560,13 +624,14 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     # The one-time expense's date must fall in the same CashFlowMonth as
     # the payout template's own Payout (#240 phase 5a only shows the single
     # most recent one) -- day 1 of the current month is always <= today.
-    today = datetime.now(UTC).date()
+    now = today()
     channel_id = _create_channel(client, "Payroll")
-    _create_payout_template(client, today.day, "32000", channel_id)
+    _create_payout_template(client, now.day, "32000", channel_id)
 
     client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due later",
             "amount": "200",
             "channel_id": channel_id,
@@ -576,10 +641,11 @@ def test_overview_upcoming_sorts_one_time_expenses_by_date_day(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Due soonest",
             "amount": "300",
             "channel_id": channel_id,
-            "date": today.replace(day=1).isoformat(),
+            "date": now.replace(day=1).isoformat(),
         },
     )
 

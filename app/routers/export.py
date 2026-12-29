@@ -74,8 +74,16 @@ def export_expenses(
     current_user: models.User = Depends(get_current_user),
 ) -> Response:
     expenses = crud.list_expenses(db, current_user.id)
-    rows = [[e.name, e.amount, e.channel.name] for e in expenses]
-    return _csv_response(rows, ["Name", "Amount", "Channel"], "expenses.csv")
+    rows: list[list[object]] = [
+        [
+            e.name,
+            e.amount,
+            e.channel.name,
+            crud.ordinal_label(e.payout_template.payout_day) if e.payout_template else "",
+        ]
+        for e in expenses
+    ]
+    return _csv_response(rows, ["Name", "Amount", "Channel", "Payout"], "expenses.csv")
 
 
 @router.get("/one-time-expenses.csv")
@@ -89,15 +97,16 @@ def export_one_time_expenses(
             e.name,
             e.amount,
             e.date.isoformat(),
-            crud.month_label(e.cash_flow_month.year, e.cash_flow_month.month),
+            crud.month_label(e.date.year, e.date.month),
             e.channel.name,
             e.category.name if e.category else "",
+            crud.ordinal_label(e.payout.payout_template.payout_day),
         ]
         for e in expenses
     ]
     return _csv_response(
         rows,
-        ["Name", "Amount", "Date", "Month", "Channel", "Category"],
+        ["Name", "Amount", "Date", "Month", "Channel", "Category", "Payout"],
         "one-time-expenses.csv",
     )
 
@@ -110,11 +119,14 @@ def export_transfers(
     transfers = crud.list_all_transfers(db, current_user.id)
     rows = [
         [
-            crud.month_label(t.cash_flow_month.year, t.cash_flow_month.month),
+            crud.month_label(t.payout.date.year, t.payout.date.month),
             t.from_channel.name,
             t.to_channel.name,
             t.amount,
+            crud.ordinal_label(t.payout.payout_template.payout_day),
         ]
         for t in transfers
     ]
-    return _csv_response(rows, ["Month", "From Channel", "To Channel", "Amount"], "transfers.csv")
+    return _csv_response(
+        rows, ["Month", "From Channel", "To Channel", "Amount", "Payout"], "transfers.csv"
+    )

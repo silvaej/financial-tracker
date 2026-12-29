@@ -1,10 +1,12 @@
 import re
+from collections.abc import Callable
 from datetime import date
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
 def _png_bytes() -> bytes:
@@ -43,12 +45,14 @@ def _create_payout_template(client: TestClient, payout_day: int, channel_id: str
     return matches[-1]
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
 
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -58,7 +62,7 @@ def test_create_and_delete_one_time_expense(client: TestClient) -> None:
     assert create.status_code == 200
     assert "Aircon Repair" in create.text
     assert "3,500.00" in create.text
-    assert "Sep 10" in create.text
+    assert "09/10/2026" in create.text
 
     match = re.search(r"/one-time-expenses/(\d+)", create.text)
     assert match is not None
@@ -76,6 +80,7 @@ def test_create_one_time_expense_rejects_zero_or_negative_amount(client: TestCli
         response = client.post(
             "/one-time-expenses",
             data={
+                "payout_template_id": payout_id(),
                 "name": "Gift",
                 "amount": amount,
                 "channel_id": channel_id,
@@ -91,6 +96,7 @@ def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "   ",
             "amount": "500",
             "channel_id": channel_id,
@@ -100,6 +106,7 @@ def test_create_one_time_expense_rejects_whitespace_only_name(client: TestClient
     assert response.status_code == 422
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_update_one_time_expense(client: TestClient) -> None:
     """#240 phase 5b: a one-time expense's month is derived purely from its
     own `date` now -- there's no more payout/cycle selection to switch on
@@ -110,6 +117,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -123,6 +131,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     updated = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit (updated)",
             "amount": "2000",
             "channel_id": other_channel_id,
@@ -132,7 +141,7 @@ def test_update_one_time_expense(client: TestClient) -> None:
     assert updated.status_code == 200
     assert "Vet Visit (updated)" in updated.text
     assert "2,000.00" in updated.text
-    assert "Sep 22" in updated.text
+    assert "09/22/2026" in updated.text
 
 
 def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
@@ -152,6 +161,7 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": channel_id,
@@ -165,6 +175,7 @@ def test_update_one_time_expense_requires_owned_fks(client: TestClient) -> None:
     response = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Vet Visit",
             "amount": "1500",
             "channel_id": other_channel_id,
@@ -186,6 +197,7 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -200,6 +212,7 @@ def test_one_time_expense_edit_is_isolated_per_user() -> None:
             db,
             other_expense.id,
             schemas.OneTimeExpenseUpdate(
+                payout_template_id=int(payout_id()),
                 name="Hijacked",
                 amount=1,
                 channel_id=my_channel.id,
@@ -232,6 +245,7 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -248,62 +262,7 @@ def test_delete_one_time_expense_requires_ownership() -> None:
         db.close()
 
 
-def test_clear_all_wipes_every_one_time_expense(client: TestClient) -> None:
-    channel_id = _create_channel(client, "BPI")
-    client.post(
-        "/one-time-expenses",
-        data={
-            "name": "Aircon Repair",
-            "amount": "3500",
-            "channel_id": channel_id,
-            "date": "2026-09-10",
-        },
-    )
-    client.post(
-        "/one-time-expenses",
-        data={
-            "name": "Vet Visit",
-            "amount": "1500",
-            "channel_id": channel_id,
-            "date": "2026-09-18",
-        },
-    )
-
-    response = client.post("/one-time-expenses/clear")
-    assert response.status_code == 200
-    assert "Aircon Repair" not in response.text
-    assert "Vet Visit" not in response.text
-    assert "0 items" in response.text
-
-
-def test_clear_all_only_affects_the_acting_user() -> None:
-    db = TestingSessionLocal()
-    try:
-        other_user_id = TEST_USER_ID + 1
-        db.add(models.User(id=other_user_id, email="other@example.com"))
-        db.commit()
-        other_channel = crud.create_channel(
-            db, schemas.ChannelCreate(name="Someone Else's Wallet"), other_user_id
-        )
-        other_expense = crud.create_one_time_expense(
-            db,
-            schemas.OneTimeExpenseCreate(
-                name="Someone else's spend",
-                amount=500,
-                channel_id=other_channel.id,
-                date=date(2026, 9, 10),
-            ),
-            other_user_id,
-        )
-
-        crud.clear_one_time_expenses(db, TEST_USER_ID)
-
-        untouched = db.get(models.OneTimeExpense, other_expense.id)
-        assert untouched is not None
-    finally:
-        db.close()
-
-
+@pytest.mark.usefixtures("september_2026")
 def test_one_time_expense_subtracted_from_channel_balance() -> None:
     """Ties into the same balance math as a recurring Expense row -- see
     crud._all_channel_balances."""
@@ -320,6 +279,7 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
         crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id()),
                 name="Aircon Repair",
                 amount=350,
                 channel_id=channel.id,
@@ -330,11 +290,12 @@ def test_one_time_expense_subtracted_from_channel_balance() -> None:
 
         # This test's only PayoutTemplate and only CashFlowMonth are both the
         # first (and only) row of their kind in this fresh per-test DB, so
-        # cycle.id also happens to be the right cash_flow_month_id here --
-        # channel_balances() itself has taken a cash_flow_month_id, not a
+        # cycle.id also happens to be the right board_id here --
+        # channel_balances() itself has taken a board_id, not a
         # payout_template_id, since #240 phase 5a.
         balances = {c.id: net for c, net in crud.channel_balances(db, cycle.id, TEST_USER_ID)}
-        assert balances[channel.id] == 1000 - 350
+        # Dated before the first board, so it comes out of that one: 1000 - 350.
+        assert balances[channel.id] == 650
     finally:
         db.close()
 
@@ -344,6 +305,7 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -356,18 +318,15 @@ def test_delete_channel_in_use_by_one_time_expense_is_rejected(client: TestClien
     assert "still used" in response.json()["detail"]
 
 
-def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: TestClient) -> None:
-    """Regression guard for #240 phase 5a: OneTimeExpense now anchors to a
-    CashFlowMonth derived from its own date (not to a specific template's
-    Payout any more, see models.OneTimeExpense's docstring), so it can never
-    block deleting a payout template -- this is the inverse of the old (now-
-    removed) in-use rejection. #240 phase 5b additionally drops the
-    OneTimeExpense form's vestigial payout-template selection entirely."""
+def test_delete_payout_template_in_use_by_one_time_expense_is_rejected(
+    client: TestClient,
+) -> None:
     channel_id = _create_channel(client, "BPI")
     cycle_id = _create_payout_template(client, 15, channel_id)
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": cycle_id,
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -376,8 +335,7 @@ def test_delete_payout_template_in_use_by_one_time_expense_succeeds(client: Test
     )
 
     response = client.delete(f"/payout-templates/{cycle_id}")
-    assert response.status_code == 200
-    assert f'id="edit-payout-template-form-{cycle_id}"' not in response.text
+    assert response.status_code == 409
 
 
 def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClient) -> None:
@@ -394,6 +352,7 @@ def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClie
     client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -407,39 +366,14 @@ def test_delete_category_in_use_by_one_time_expense_is_rejected(client: TestClie
     assert "still used" in response.json()["detail"]
 
 
-def _clear_all_button(html: str) -> str:
-    match = re.search(r'"/one-time-expenses/clear"[\s\S]*?</button>', html)
-    assert match is not None
-    return match.group(0)
-
-
-def test_clear_all_button_disabled_when_empty_enabled_once_populated(
-    client: TestClient,
-) -> None:
-    channel_id = _create_channel(client, "BPI")
-
-    empty_page = client.get("/expenses", headers={"HX-Request": "true"})
-    assert "disabled" in _clear_all_button(empty_page.text)
-
-    client.post(
-        "/one-time-expenses",
-        data={
-            "name": "Aircon Repair",
-            "amount": "3500",
-            "channel_id": channel_id,
-            "date": "2026-09-10",
-        },
-    )
-    with_item = client.get("/expenses", headers={"HX-Request": "true"})
-    assert "disabled" not in _clear_all_button(with_item.text)
-
-
+@pytest.mark.usefixtures("september_2026")
 def test_upload_receipt_on_create_is_served_back(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
 
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -467,6 +401,7 @@ def test_upload_pdf_receipt_is_accepted(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -491,6 +426,7 @@ def test_create_one_time_expense_without_receipt_has_no_paperclip(client: TestCl
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -507,6 +443,7 @@ def test_upload_receipt_rejects_non_image_non_pdf_file(client: TestClient) -> No
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -525,6 +462,7 @@ def test_upload_oversized_receipt_is_rejected(client: TestClient) -> None:
     response = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -542,6 +480,7 @@ def test_remove_receipt(client: TestClient) -> None:
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -561,12 +500,14 @@ def test_remove_receipt(client: TestClient) -> None:
     assert missing.status_code == 404
 
 
+@pytest.mark.usefixtures("september_2026")
 def test_upload_receipt_on_update(client: TestClient) -> None:
     channel_id = _create_channel(client, "BPI")
 
     create = client.post(
         "/one-time-expenses",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -580,6 +521,7 @@ def test_upload_receipt_on_update(client: TestClient) -> None:
     updated = client.patch(
         f"/one-time-expenses/{expense_id}",
         data={
+            "payout_template_id": payout_id(),
             "name": "Aircon Repair",
             "amount": "3500",
             "channel_id": channel_id,
@@ -606,6 +548,7 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
         other_expense = crud.create_one_time_expense(
             db,
             schemas.OneTimeExpenseCreate(
+                payout_template_id=int(payout_id(other_user_id)),
                 name="Someone else's spend",
                 amount=500,
                 channel_id=other_channel.id,
@@ -622,33 +565,136 @@ def test_get_receipt_requires_ownership(client: TestClient) -> None:
     assert response.status_code == 404
 
 
-def test_one_time_expenses_filter_by_name(client: TestClient) -> None:
-    """Regression test for #216: the one-time expenses table had no name
-    filter, unlike the recurring expenses table right above it."""
+@pytest.mark.usefixtures("september_2026")
+def test_saved_date_is_marked_up_for_the_browser_and_has_no_month_column(
+    client: TestClient,
+) -> None:
+    channel_id = _create_channel(client, "GCash")
+    client.post(
+        "/one-time-expenses",
+        data={
+            "payout_template_id": payout_id(),
+            "name": "Dental cleaning",
+            "amount": "1800",
+            "channel_id": channel_id,
+            "date": "2026-09-05",
+        },
+    )
+
+    page = client.get("/expenses").text.split('id="page-skeleton-overlay"')[0]
+
+    # The row and the phone card's second line.
+    assert page.count('<time class="js-date" datetime="2026-09-05">09/05/2026</time>') == 2
+    assert 'data-label="Month"' not in page
+    assert "<th>Month</th>" not in page
+    # The month filter still has its values to work from.
+    assert 'data-f-month="2026-09"' in page
+    assert 'data-filter-value="2026-09"' in page
+
+
+def _add(client: TestClient, channel_id: str, name: str, on: date, amount: str = "100") -> str:
+    response = client.post(
+        "/one-time-expenses",
+        data={
+            "payout_template_id": payout_id(),
+            "name": name,
+            "amount": amount,
+            "channel_id": channel_id,
+            "date": on.isoformat(),
+        },
+    )
+    assert response.status_code == 200
+    return response.text
+
+
+def _one_time_section(html: str) -> str:
+    start = html.index('data-list="one-time"')
+    return html[start : html.index("data-sheet-backdrop", start)]
+
+
+def test_one_time_list_starts_empty_each_month_but_keeps_the_rows(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
     channel_id = _create_channel(client, "BPI")
-    client.post(
-        "/one-time-expenses",
+    freeze_today(date(2026, 12, 31))
+    _add(client, channel_id, "New Year Ham", date(2026, 12, 31))
+    _add(client, channel_id, "January Ticket", date(2027, 1, 1))
+
+    section = _one_time_section(client.get("/expenses").text)
+    assert "New Year Ham" in section
+    assert "January Ticket" in section  # future-dated entries stay listed
+    assert "2 items" in section
+
+    freeze_today(date(2027, 1, 1))
+    section = _one_time_section(client.get("/expenses").text)
+    assert "New Year Ham" not in section
+    assert "December 2026" not in section  # nor as a month filter
+    assert "January Ticket" in section
+    assert "1 item" in section
+
+    freeze_today(date(2027, 2, 1))
+    section = _one_time_section(client.get("/expenses").text)
+    assert "No one-time expenses yet" in section
+    export = client.get("/export/one-time-expenses.csv").text
+    assert "New Year Ham" in export
+    assert "January Ticket" in export
+    with TestingSessionLocal() as db:
+        assert len(crud.list_one_time_expenses(db, TEST_USER_ID)) == 2
+
+
+def test_overview_breakdown_counts_only_this_months_one_time_expenses(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _create_channel(client, "BPI")
+    freeze_today(date(2027, 1, 15))
+    _add(client, channel_id, "Last year", date(2026, 12, 31), "1")
+    _add(client, channel_id, "Same month last year", date(2026, 1, 15), "2")
+    _add(client, channel_id, "This month", date(2027, 1, 1), "4")
+    _add(client, channel_id, "Next month", date(2027, 2, 1), "8")
+
+    with TestingSessionLocal() as db:
+        breakdown = crud.expense_category_breakdown(db, TEST_USER_ID)
+    assert breakdown is not None
+    assert breakdown["total"] == 4
+
+
+def test_saving_a_past_dated_entry_says_it_is_not_listed(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _create_channel(client, "BPI")
+    freeze_today(date(2027, 1, 15))
+
+    assert "not listed here" not in _add(client, channel_id, "Today", date(2027, 1, 15))
+    page = _add(client, channel_id, "Old Receipt", date(2026, 12, 31))
+
+    assert "Saved, but not listed here" in page
+    assert "Old Receipt is dated" in page
+    assert "This list starts at January 2027" in page
+    assert 'data-f-name="Old Receipt"' not in page
+    match = re.search(r'class="nudge-dismiss"\s+hx-delete="(/one-time-expenses/\d+)"', page)
+    assert match is not None
+    assert client.delete(match.group(1)).status_code == 200
+    assert "Old Receipt" not in client.get("/export/one-time-expenses.csv").text
+
+
+def test_moving_an_entry_to_a_past_month_says_it_is_not_listed(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _create_channel(client, "BPI")
+    freeze_today(date(2027, 1, 15))
+    page = _add(client, channel_id, "Groceries", date(2027, 1, 10))
+    match = re.search(r'hx-patch="(/one-time-expenses/\d+)"', page)
+    assert match is not None
+
+    updated = client.patch(
+        match.group(1),
         data={
-            "name": "Vet Visit",
-            "amount": "1500",
+            "payout_template_id": payout_id(),
+            "name": "Groceries",
+            "amount": "100",
             "channel_id": channel_id,
-            "date": "2026-09-10",
-        },
-    )
-    client.post(
-        "/one-time-expenses",
-        data={
-            "name": "Aircon Repair",
-            "amount": "3500",
-            "channel_id": channel_id,
-            "date": "2026-09-10",
+            "date": "2026-12-10",
         },
     )
 
-    unfiltered = client.get("/one-time-expenses", headers={"HX-Request": "true"})
-    assert "Vet Visit" in unfiltered.text
-    assert "Aircon Repair" in unfiltered.text
-
-    filtered = client.get("/one-time-expenses", params={"q": "vet"}, headers={"HX-Request": "true"})
-    assert "Vet Visit" in filtered.text
-    assert "Aircon Repair" not in filtered.text
+    assert "Saved, but not listed here" in updated.text

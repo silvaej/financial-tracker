@@ -49,8 +49,8 @@ def create_signup_key(
     db: Session = Depends(get_db),
     _admin: models.User = Depends(require_admin),
 ) -> HTMLResponse:
-    data = schemas.SignupKeyCreate(
-        max_uses=max_uses, expires_days=int(expires_days) if expires_days else None
+    data = schemas.SignupKeyCreate.model_validate(
+        {"max_uses": max_uses, "expires_days": expires_days or None}
     )
     expires_at = (
         datetime.now(UTC) + timedelta(days=data.expires_days) if data.expires_days else None

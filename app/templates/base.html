@@ -4,7 +4,8 @@
       data-palette="{{ current_user.palette if current_user else 'ledger' }}">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="csrf-token" content="{{ request.session.csrf_token }}">
     <meta name="currency-symbol" content="{{ currency_symbol }}">
     <title>Vantage</title>
@@ -13,24 +14,22 @@
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
           href="{{ url_for('static', path='favicon.svg') }}">
+    {% if current_user %}
+      {# Remembered for the signed-out pages (partials/saved_appearance.html). #}
+      <script>
+        try {
+          localStorage.setItem("palette", {{ current_user.palette|tojson }});
+        } catch (e) {}
+      </script>
+    {% endif %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet">
     <script src="https://unpkg.com/htmx.org@2.0.2"></script>
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
   </head>
   <body class="font-sans text-ink">
-    <div id="mobile-gate" class="mobile-gate">
-      <div class="card mobile-gate-card">
-        {{ macros.brand_wordmark() }}
-        <p class="mobile-gate-title">Desktop only for now</p>
-        <p class="mobile-gate-copy">
-          Vantage isn't polished for small screens yet. Please come back on a laptop or desktop
-          browser in the meantime.
-        </p>
-      </div>
-    </div>
-    <div class="flex h-screen overflow-hidden bg-paper">
+    <div class="app-shell flex h-dvh overflow-hidden bg-paper">
       <nav class="rail"
            id="rail"
            hx-boost="true"
@@ -159,7 +158,14 @@
          hx-target="#page-content"
          hx-swap="innerHTML"
          hx-push-url="true">
-      {% for href, label, icon_path in nav_items[:4] %}
+      {# The phone tab bar draws its own icons; the rail keeps the ones above. #}
+      {% set tabbar_icons = {
+        "/": "M3 13h4.5v8H3zM9.75 7.5h4.5V21h-4.5zM16.5 3H21v18h-4.5z",
+        "/expenses": "M14 2.5H6A1.5 1.5 0 004.5 4v16A1.5 1.5 0 006 21.5h12a1.5 1.5 0 001.5-1.5V8zM14 2.5V8h5.5M8.5 13h7M8.5 17h4",
+        "/cashflow": "M7.5 21L3 16.5 7.5 12M3 16.5h13.5M16.5 3L21 7.5 16.5 12M21 7.5H7.5",
+        "/goals": "M4 21V4.5c5-3 10 3 16 0v11c-6 3-11-3-16 0"
+      } %}
+      {% for href, label, _ in nav_items[:4] %}
         <a class="tabbar-item{{ ' tabbar-item-active' if request.url.path == href else '' }}"
            href="{{ href }}">
           <svg class="tabbar-icon"
@@ -167,22 +173,24 @@
                fill="none"
                stroke="currentColor"
                stroke-width="1.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="{{ icon_path }}" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="{{ tabbar_icons[href] }}" />
           </svg>
           <span>{{ label }}</span>
         </a>
       {% endfor %}
+      {# Every page in the More sheet below, Admin included. #}
+      {% set more_paths = nav_items[4:]|map(attribute=0)|list + ['/account'] %}
       <button type="button"
               id="more-tab-btn"
-              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in ('/credit', '/assets', '/calendar', '/account') else '' }}">
+              class="tabbar-item{{ ' tabbar-item-active' if request.url.path in more_paths else '' }}">
         <svg class="tabbar-icon"
              viewBox="0 0 24 24"
              fill="none"
              stroke="currentColor"
              stroke-width="1.5">
-          <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
         </svg>
         <span>More</span>
       </button>
@@ -259,26 +267,28 @@
       </div>
     </div>
     <div id="confirm-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
            aria-describedby="confirm-modal-message">
         <p id="confirm-modal-message" class="text-sm text-ink mb-4"></p>
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="confirm-modal-cancel" class="btn-secondary">Cancel</button>
-          <button type="button" id="confirm-modal-confirm" class="add-btn bg-rust mt-0">Delete</button>
+          <button type="button"
+                  id="confirm-modal-confirm"
+                  class="add-btn bg-rust text-on-rust mt-0">Delete</button>
         </div>
       </div>
     </div>
     <div id="alert-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
            aria-describedby="alert-modal-message">
         <p id="alert-modal-message" class="text-sm text-ink mb-4"></p>
-        <div class="flex justify-end">
+        <div class="modal-actions flex justify-end">
           <button type="button" id="alert-modal-ok" class="add-btn mt-0">OK</button>
         </div>
       </div>
@@ -294,7 +304,7 @@
       reason the js-copy-link handler further down is delegated.
     -->
     <div id="delete-user-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
@@ -312,11 +322,11 @@
                type="text"
                autocomplete="off"
                spellcheck="false">
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="delete-user-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="delete-user-modal-confirm"
-                  class="add-btn bg-rust mt-0"
+                  class="add-btn bg-rust text-on-rust mt-0"
                   disabled>Delete account</button>
         </div>
       </div>
@@ -333,7 +343,7 @@
       handler above is delegated.
     -->
     <div id="reset-data-modal"
-         class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+         class="modal-overlay fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
       <div class="card w-full max-w-sm mx-4"
            role="dialog"
            aria-modal="true"
@@ -351,11 +361,11 @@
                type="text"
                autocomplete="off"
                spellcheck="false">
-        <div class="flex justify-end gap-2">
+        <div class="modal-actions flex justify-end gap-2">
           <button type="button" id="reset-data-modal-cancel" class="btn-secondary">Cancel</button>
           <button type="button"
                   id="reset-data-modal-confirm"
-                  class="add-btn bg-rust mt-0"
+                  class="add-btn bg-rust text-on-rust mt-0"
                   disabled>Reset my data</button>
         </div>
       </div>
@@ -529,6 +539,19 @@
         if (evt.key === "Escape") closeMoreSheet();
       });
 
+      // The calendar's day popover also closes on a click outside it or Escape.
+      const openDayPopover = () => document.querySelector("details.cal-more[open]");
+      document.addEventListener("click", (evt) => {
+        const popover = openDayPopover();
+        if (popover && !popover.contains(evt.target)) popover.open = false;
+      });
+      document.addEventListener("keydown", (evt) => {
+        const popover = openDayPopover();
+        if (evt.key !== "Escape" || !popover) return;
+        popover.open = false;
+        popover.querySelector("summary").focus();
+      });
+
       // Nav-bar navigation skeleton (#247) -- see partials/page_skeletons.html
       // for the per-route markup this shows/hides. The overlay is a sibling
       // of #page-content (see #page-shell in base.html above), never swapped
@@ -536,12 +559,12 @@
       // hidden/visible-utility-class pattern as moreSheetOverlay above.
       const skelOverlay = document.getElementById("page-skeleton-overlay");
       const skelRouteBlocks = skelOverlay.querySelectorAll("[data-skel-route]");
-      const SKEL_KNOWN_ROUTES = ["/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar", "/account"];
       const SKEL_DELAY_MS = 120;
       let skelTimeout = null;
 
       function showSkeletonOverlay(path) {
-        const route = SKEL_KNOWN_ROUTES.includes(path) ? path : "_fallback";
+        const known = Array.from(skelRouteBlocks).some((el) => el.dataset.skelRoute === path);
+        const route = known ? path : "_fallback";
         skelRouteBlocks.forEach((el) => {
           const active = el.dataset.skelRoute === route;
           el.classList.toggle("hidden", !active);
@@ -661,9 +684,20 @@
         if (!evt.detail.question) return;
         evt.preventDefault();
         confirmMessage.textContent = evt.detail.question;
+        // The button repeats the verb the question opens with.
+        const verb = evt.detail.question.split(" ")[0];
+        confirmOkBtn.textContent = ["Remove", "Revoke"].includes(verb) ? verb : "Delete";
         pendingConfirm = evt.detail.issueRequest;
         openModal(confirmModal);
       });
+
+      // Same modal for confirmations that aren't an htmx request.
+      function showConfirm(message, okLabel, onOk) {
+        confirmMessage.textContent = message;
+        confirmOkBtn.textContent = okLabel;
+        pendingConfirm = onOk;
+        openModal(confirmModal);
+      }
 
       confirmOkBtn.addEventListener("click", () => {
         const issueRequest = pendingConfirm;
@@ -887,7 +921,121 @@
         }
       });
 
+      // One add or edit row is open at a time (#283). Open table rows carry
+      // .row-editing; everything is looked up in the DOM on each use because
+      // htmx swaps replace it.
+      function closeOpenRows() {
+        document.querySelectorAll(".led tr.row-editing:not(.hidden)").forEach((row) => {
+          if (row.dataset.addTrigger) {
+            // A new row keeps what was typed for when it is opened again;
+            // only Cancel clears it.
+            row.classList.add("hidden");
+            document.getElementById(row.dataset.addTrigger).classList.remove("hidden");
+          } else {
+            const save = row.querySelector('button[type="submit"][form]');
+            cancelEdit(row.dataset.editing, save.getAttribute("form"));
+          }
+        });
+      }
+
+      // The check is disabled while a required field is empty, which also
+      // stops Enter from submitting. Other invalid values are left to the
+      // browser's own message on submit.
+      function syncRowSubmits() {
+        document.querySelectorAll('.led tr.row-editing button[type="submit"][form]').forEach((button) => {
+          const form = document.getElementById(button.getAttribute("form"));
+          if (form) button.disabled = Array.from(form.elements).some((el) => el.validity && el.validity.valueMissing);
+        });
+        // Pause and Resume replace the page, which would drop unsaved edits.
+        document.querySelectorAll("[data-needs-saved]").forEach((button) => {
+          const changed = hasUnsavedChanges(button.closest("form"));
+          button.disabled = changed;
+          document.getElementById(button.getAttribute("aria-describedby")).hidden = !changed;
+        });
+      }
+
+      function hasUnsavedChanges(form) {
+        return Array.from(form.elements).some((el) => {
+          if (el.type === "file") return el.files.length > 0;
+          if (el.tagName === "SELECT") {
+            // With no option marked selected, the first is the original.
+            const original = Array.from(el.options).findIndex((option) => option.defaultSelected);
+            return el.selectedIndex !== Math.max(0, original);
+          }
+          return el.tagName === "INPUT" && el.value !== el.defaultValue;
+        });
+      }
+
+      function syncFileLink(input) {
+        const text = input.parentElement.querySelector("[data-file-text]");
+        const file = input.files[0];
+        text.textContent = file ? file.name : text.dataset.fileText;
+        text.title = file ? file.name : "";
+      }
+
+      // A saved date reads the way this browser's date input shows it (#285),
+      // which only the browser knows; the server's text is the fallback.
+      const savedDateFormat = new Intl.DateTimeFormat(undefined, {
+        calendar: "gregory",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+      function formatDates() {
+        document.querySelectorAll("time.js-date").forEach((el) => {
+          // Built from its parts: new Date("2026-12-28") is UTC midnight,
+          // the day before anywhere west of Greenwich.
+          const [year, month, day] = el.getAttribute("datetime").split("-").map(Number);
+          // setFullYear because new Date() reads a year below 100 as 19xx.
+          const date = new Date(year, month - 1, day);
+          date.setFullYear(year, month - 1, day);
+          // Without the right-to-left marks some locales add, which scramble
+          // the order inside this left-to-right page.
+          el.textContent = savedDateFormat
+            .format(date)
+            .replace(/[\u061c\u200e\u200f]/g, "");
+        });
+      }
+      document.body.addEventListener("htmx:afterSwap", formatDates);
+      document.body.addEventListener("htmx:historyRestore", formatDates);
+      formatDates();
+
+      // Whether this add or edit row is shown as a bottom sheet (#276).
+      // Keep in step with the sheet selectors in input.css.
+      const ROW_SHEET = [".expenses-lists [data-segment-panel]:not(.segment-off)", ".card-lists"]
+        .map((lists) => lists + " .led tr.row-editing:not(.hidden, [data-inline])")
+        .join(", ");
+      const phoneLayout = window.matchMedia("(max-width: 767px)");
+      function isRowSheet(row) {
+        return phoneLayout.matches && row.matches(ROW_SHEET);
+      }
+
+      // Picking a day only swaps the panel under the grid, so the outline has
+      // to be moved to that day here.
+      function outlinePickedDay() {
+        const detail = document.getElementById("calendar-day-detail");
+        if (!detail) return;
+        document.querySelectorAll("#calendar-page .cal-day[data-date]").forEach((day) => {
+          day.classList.toggle("cal-day-selected", day.dataset.date === detail.dataset.date);
+        });
+      }
+      document.body.addEventListener("htmx:afterSettle", outlinePickedDay);
+
+      // Setup swaps the page in place, which keeps the last step's scroll; on a
+      // phone each step is its own screen (#276), so a new one opens at the top.
+      const setupStep = () => document.querySelector("#page-content [data-step]")?.dataset.step;
+      let shownStep = setupStep();
+      document.body.addEventListener("htmx:afterSettle", () => {
+        const step = setupStep();
+        if (step !== shownStep && phoneLayout.matches) document.getElementById("page-content").scrollTop = 0;
+        shownStep = step;
+      });
+
       function toggleEditMode(id) {
+        // Cash Flow's amount labels use this too, outside any table.
+        const marker = document.querySelector(".edit-" + id);
+        const row = marker && marker.closest(".led tr");
+        if (row && !row.classList.contains("row-editing")) closeOpenRows();
         document.querySelectorAll(".view-" + id).forEach((el) => el.classList.toggle("hidden"));
         let opened = false;
         document.querySelectorAll(".edit-" + id).forEach((el) => {
@@ -895,7 +1043,14 @@
           el.classList.toggle("flex");
           if (!el.classList.contains("hidden")) opened = true;
         });
-        if (opened) {
+        if (row) {
+          row.classList.toggle("row-editing", opened);
+          row.dataset.editing = id;
+          syncRowSubmits();
+        }
+        // A phone sheet takes focus itself (sheets.js), so the keyboard only
+        // comes up once a field is tapped.
+        if (opened && !(row && isRowSheet(row))) {
           const field = document.querySelector(".edit-" + id + " input, .edit-" + id + " select, .edit-" + id + " textarea");
           if (field) field.focus();
         }
@@ -909,19 +1064,16 @@
 
       function toggleAddRow(rowId, buttonEl) {
         const row = document.getElementById(rowId);
+        if (row.classList.contains("hidden")) closeOpenRows();
         row.classList.toggle("hidden");
         const visible = !row.classList.contains("hidden");
-        // Rows outside a <table> (e.g. add-channel-row) need "flex" toggled
-        // alongside "hidden" -- a bare <tr> restores its table-row display
-        // on its own, but a <div> would otherwise default to block.
-        if (row.tagName !== "TR") row.classList.toggle("flex", visible);
-        // The trigger button hides itself while the row is open -- Cancel
-        // lives next to the row's own Add submit button instead, so the two
-        // aren't pinned to opposite ends of the form (see cancelAddRow).
+        // The trigger button hides itself while the row is open -- the row
+        // has its own check and cancel buttons (see cancelAddRow).
         buttonEl.classList.toggle("hidden", visible);
         if (visible) {
           const toSelect = row.querySelector('select[name="to_channel_id"]');
           if (toSelect) prefillTransferAmount(toSelect);
+          syncRowSubmits();
           // Bring the newly-revealed row into view smoothly instead of
           // letting the page's height jump and the scrollbar pop abruptly.
           row.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -934,9 +1086,31 @@
         const form = formId ? document.getElementById(formId) : null;
         if (form) form.reset();
         row.classList.add("hidden");
-        if (row.tagName !== "TR") row.classList.remove("flex");
         if (trigger) trigger.classList.remove("hidden");
       }
+
+      document.addEventListener("input", syncRowSubmits);
+      document.addEventListener("change", (evt) => {
+        if (evt.target.matches(".ed-file input")) syncFileLink(evt.target);
+        syncRowSubmits();
+      });
+      // The fields only take their old values after the reset event.
+      document.addEventListener("reset", (evt) => {
+        setTimeout(() => {
+          Array.from(evt.target.elements)
+            .filter((el) => el.matches(".ed-file input"))
+            .forEach(syncFileLink);
+          syncRowSubmits();
+        });
+      });
+      document.body.addEventListener("htmx:afterSettle", syncRowSubmits);
+      // A page replayed from history keeps the picked file's name in the
+      // link but not the file, which would then be left out of the save.
+      document.body.addEventListener("htmx:historyRestore", () => {
+        document.querySelectorAll(".ed-file input").forEach(syncFileLink);
+        syncRowSubmits();
+      });
+      syncRowSubmits();
 
       function closeAllPresetPopovers() {
         document.querySelectorAll(".preset-popover").forEach((p) => p.classList.add("hidden"));
@@ -952,8 +1126,32 @@
         if (wasHidden) {
           popover.classList.remove("hidden");
           buttonEl.classList.add("preset-trigger-open");
+          placePresetPopover();
         }
       }
+
+      // Fixed to the viewport beside its button: .table-wrap scrolls sideways,
+      // which would clip an absolutely positioned popover.
+      function placePresetPopover() {
+        const popover = document.querySelector(".preset-popover:not(.hidden)");
+        if (!popover) return;
+        const button = popover.previousElementSibling.getBoundingClientRect();
+        popover.style.position = "fixed";
+        popover.style.margin = "0";
+        popover.style.maxHeight = "";
+        const height = popover.offsetHeight;
+        const below = window.innerHeight - button.bottom - 16;
+        const above = button.top - 16;
+        const down = below >= height || below >= above;
+        const fit = Math.min(height, down ? below : above);
+        popover.style.maxHeight = fit + "px";
+        popover.style.top = (down ? button.bottom + 8 : button.top - 8 - fit) + "px";
+        popover.style.left = Math.max(8, Math.min(button.left, window.innerWidth - popover.offsetWidth - 8)) + "px";
+      }
+      document.addEventListener("scroll", (evt) => {
+        if (!(evt.target.closest && evt.target.closest(".preset-popover"))) placePresetPopover();
+      }, true);
+      window.addEventListener("resize", placePresetPopover);
 
       document.addEventListener("click", (evt) => {
         if (evt.target.closest(".preset-popover-wrap")) return;
@@ -970,7 +1168,28 @@
         row.querySelector('[name="color"]').value = color;
         row.querySelector('[name="channel_type"]').value = channelType;
         row.querySelector('[name="badge_label"]').value = badgeLabel;
+        // Redraws the badge and swatches, which only follow events.
+        row.querySelector('[name="color"]').dispatchEvent(new Event("input", { bubbles: true }));
+        clearPickedPreset(itemEl);
+        itemEl.setAttribute("aria-pressed", "true");
         closeAllPresetPopovers();
+        // The tile just used is gone; not the name field, which would raise a
+        // phone's keyboard.
+        row.querySelector(".preset-trigger").focus({ preventScroll: true });
+        syncRowSubmits();
+      }
+
+      function clearPickedPreset(el) {
+        el.closest("tr").querySelectorAll(".preset-tile[aria-pressed]").forEach((tile) => {
+          tile.removeAttribute("aria-pressed");
+        });
+      }
+
+      // Setup's preset grid on phones (#276).
+      function toggleAllPresets(button) {
+        const all = button.closest(".preset-popover-wrap").classList.toggle("presets-all");
+        button.setAttribute("aria-expanded", all);
+        button.textContent = all ? "Show fewer" : button.dataset.more;
       }
 
       function prefillTransferAmount(selectEl) {
@@ -994,10 +1213,11 @@
         document.querySelectorAll(".tabbar-item[href]").forEach((tab) => {
           tab.classList.toggle("tabbar-item-active", tab.getAttribute("href") === path);
         });
-        document.getElementById("more-tab-btn").classList.toggle(
-          "tabbar-item-active",
-          ["/credit", "/assets", "/calendar", "/account"].includes(path),
+        // Whatever the More sheet links to (Admin only for admins).
+        const inMoreSheet = Array.from(moreSheetOverlay.querySelectorAll("a[href]")).some(
+          (link) => link.getAttribute("href") === path,
         );
+        document.getElementById("more-tab-btn").classList.toggle("tabbar-item-active", inMoreSheet);
       }
 
       function updateWarnOverflow() {
@@ -1039,7 +1259,11 @@
         updateWarnOverflow();
       });
     </script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=21"></script>
+    <script src="{{ url_for('static', path='js/money.js') }}"></script>
+    <script src="{{ url_for('static', path='js/badges.js') }}"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=32"></script>
+    <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
+    <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}
     {% endblock extra_scripts %}
   </body>

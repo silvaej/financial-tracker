@@ -1,33 +1,14 @@
 @import "tailwindcss";
 @source "../../templates";
 
-/* Google Fonts' served IBM Plex Mono file has a malformed/mis-shaped glyph
-   for U+20B1 (PESO SIGN) that Chrome renders with a stray horizontal line
-   smeared across the *entire* text run, not just the glyph itself -- see
-   issue #49. Confirmed via a standalone repro (isolated font-weight,
-   ligatures/kerning/text-rendering tweaks, and letter-spacing changes all
-   still showed the bug; only substituting a different font for this one
-   codepoint fixed it -- and only when done as a distinct synthetic family
-   inserted ahead of "IBM Plex Mono" in the stack, not as a second
-   same-named @font-face relying on unicode-range disambiguation between
-   two rules sharing a family name, which empirically did NOT take
-   precedence reliably). "PesoFix" has no glyphs of its own outside
-   U+20B1, so every other character in --font-mono falls straight through
-   to the real IBM Plex Mono exactly as before -- no visible font change
-   anywhere else. Falls through further to the theme's own generic
-   "monospace" if none of the local() sources are installed. */
-@font-face {
-  font-family: "PesoFix";
-  src:
-    local("Consolas"),
-    local("SF Mono"),
-    local("Menlo"),
-    local("Cascadia Mono"),
-    local("Courier New");
-  unicode-range: U+20B1;
-}
-
 @layer base {
+  /* Every amount lines up in columns. Set once at the root (form controls
+     inherit it through preflight's `font: inherit`) because amounts show up
+     both with and without the font-mono/.num classes. */
+  html {
+    font-variant-numeric: tabular-nums;
+  }
+
   input[type="number"] {
     -moz-appearance: textfield;
   }
@@ -70,26 +51,38 @@
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
+
+  /* One accent focus ring for every control (#270). Components that already
+     draw their own ring via focus-visible:ring-* set outline-none, which
+     beats this base rule and looks the same; everything else gets this. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+  }
 }
 
 @theme {
   --color-ink: #14181f;
-  --color-ink-soft: #6b7280;
+  --color-ink-soft: #656b78;
   --color-paper: #f4f5f8;
   --color-paper-dim: #eceef2;
   --color-card: #ffffff;
   --color-line: #e3e6ec;
+  /* The selected half of a segmented control, on top of paper-dim. */
+  --color-segment-on: #ffffff;
   --color-accent: #2f56e8;
-  --color-gold: #a5720f;
+  --color-gold: #91640d;
   --color-gold-soft: #fbf0d8;
-  --color-rust: #c53d3d;
+  --color-rust: #bf3b3b;
   --color-rust-soft: #fbe8e8;
-  /* Not a display face any more -- flat/fintech direction dropped the serif
-     look entirely, but .page-title/.brand-wordmark still use the font-serif
-     utility, so this token is repointed to the same sans stack as body text
-     rather than touching every template that references it. */
-  --font-serif: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
-  --font-mono: "PesoFix", "IBM Plex Mono", monospace;
+  /* Text and icons on an accent or rust *fill*. The dark values live with
+     the other dark-mode tokens below and are shared by every palette. */
+  --color-on-accent: #ffffff;
+  --color-on-rust: #ffffff;
+  /* One typeface everywhere. font-serif/font-mono are kept as aliases so
+     the templates using those utilities need no changes. */
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-serif: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "Plus Jakarta Sans", system-ui, sans-serif;
 }
 
 /* Dark-mode token overrides -- @theme above only feeds Tailwind's utility
@@ -106,11 +99,14 @@
     --color-paper-dim: #161a22;
     --color-card: #12151c;
     --color-line: #242833;
+    --color-segment-on: #303746;
     --color-accent: #7291ff;
     --color-gold: #dba63f;
     --color-gold-soft: rgba(219, 166, 63, 0.16);
     --color-rust: #e57373;
     --color-rust-soft: rgba(229, 115, 115, 0.16);
+    --color-on-accent: #0b0d12;
+    --color-on-rust: #0b0d12;
   }
 }
 :root[data-theme="dark"] {
@@ -120,11 +116,14 @@
   --color-paper-dim: #161a22;
   --color-card: #12151c;
   --color-line: #242833;
+  --color-segment-on: #303746;
   --color-accent: #7291ff;
   --color-gold: #dba63f;
   --color-gold-soft: rgba(219, 166, 63, 0.16);
   --color-rust: #e57373;
   --color-rust-soft: rgba(229, 115, 115, 0.16);
+  --color-on-accent: #0b0d12;
+  --color-on-rust: #0b0d12;
 }
 
 /* Selectable accent/gold/rust palettes (see issue #170) -- distinct from
@@ -138,7 +137,7 @@
    and the blocks below in sync if a palette is ever added/changed. */
 :root[data-palette="slate"] {
   --color-accent: #51677d;
-  --color-gold: #8a7a5c;
+  --color-gold: #7a6c51;
   --color-gold-soft: #f3f1ee;
   --color-rust: #93564f;
   --color-rust-soft: #f4eeed;
@@ -161,8 +160,8 @@
 }
 
 :root[data-palette="forest"] {
-  --color-accent: #2f7d5a;
-  --color-gold: #8a7a2f;
+  --color-accent: #2b7353;
+  --color-gold: #7c6d2a;
   --color-gold-soft: #f3f1e9;
   --color-rust: #a34a3d;
   --color-rust-soft: #f6edeb;
@@ -185,8 +184,8 @@
 }
 
 :root[data-palette="sunset"] {
-  --color-accent: #d9683f;
-  --color-gold: #c98a2f;
+  --color-accent: #a34e2f;
+  --color-gold: #946523;
   --color-gold-soft: #f9f3e9;
   --color-rust: #b23b55;
   --color-rust-soft: #f7ebee;
@@ -222,6 +221,11 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+}
+
+/* Height of the phone tab bar, home-indicator clearance included. */
+:root {
+  --tabbar-h: calc(57px + max(10px, env(safe-area-inset-bottom)));
 }
 
 @layer components {
@@ -274,10 +278,10 @@
     @apply text-xl;
   }
   .brand-wordmark-beta {
-    /* True superscript position/register (mono face, tracked-out caps) --
+    /* True superscript position/register (tracked-out caps) --
        deliberately not a filled pill, reads as a trademark-style tag next
        to the mark rather than a promotional badge. */
-    @apply font-mono text-[9px] font-bold uppercase tracking-wider text-ink-soft ml-1 relative -top-0.5;
+    @apply font-mono text-[7px] font-bold uppercase tracking-wider text-ink-soft ml-1 relative -top-0.5;
   }
   .tab {
     @apply flex items-center gap-2.5 text-sm font-medium text-ink-soft px-5 py-2.5 border-l-[3px] border-transparent hover:bg-paper-dim hover:text-ink transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
@@ -305,18 +309,18 @@
   }
 
   /* Bottom tab bar -- the mobile replacement for .rail. Hidden by default;
-     the max-width:640px block below flips it to `flex` and hides .rail. */
+     the max-width:767px block below flips it to `flex` and hides .rail. */
   .tabbar {
     @apply hidden fixed bottom-0 inset-x-0 z-30 bg-card border-t border-line;
   }
   .tabbar-item {
-    @apply flex-1 flex flex-col items-center justify-center gap-0.5 py-2 text-[10px] font-semibold text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[52px] text-[11px] font-semibold text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .tabbar-item-active {
     @apply text-accent;
   }
   .tabbar-icon {
-    @apply w-5 h-5 shrink-0;
+    @apply w-[22px] h-[22px] shrink-0;
   }
 
   /* "More" sheet -- holds the rail items that don't fit in the tabbar's 5
@@ -359,34 +363,43 @@
     @apply relative flex-1 min-w-0;
   }
   .page {
-    /* Full-width scroll container -- overflow-y-auto stays here so its
-       native scrollbar sits at the true browser-window edge. The width
-       cap/centering (see issue #139) lives on [id$="-page"] below instead
-       of here: putting max-width+mx-auto directly on this same element
-       first shipped, but capping the *scrolling* element also pulls its
-       scrollbar in with it, stranding it partway across the screen
-       instead of at the window edge -- reported (with a live measurement
-       confirming the exact math: page capped to 1280px, viewport ~1912px,
-       scrollbar sitting ~280px short of the true edge) after #139 shipped
-       centered. Splitting "what scrolls" from "what's width-capped" fixes
-       that without giving up centering. absolute inset-0 (rather than the
-       old flex-1, now on .page-shell above) so .page fills .page-shell's
-       box precisely -- same resulting box as before, since .page-shell
-       occupies the flex row slot .page used to occupy directly. */
+    /* Full-width scroll container, so its native scrollbar sits at the true
+       browser-window edge. absolute inset-0 (rather than flex-1, now on
+       .page-shell above) so .page fills .page-shell's box precisely. */
     @apply absolute inset-0 px-4 py-5 sm:px-6 sm:py-6 md:px-10 md:py-8 bg-paper overflow-y-auto overflow-x-hidden;
   }
-  /* Every page partial's root element is <div id="{section}-page">
-     (expenses-page, goals-page, cashflow-page, ...) -- targeting that
-     naming convention directly means the cap/centering applies to
-     whatever htmx swaps into #page-content on every navigation, without
-     needing every partial template to carry its own wrapper div (which a
-     bare CSS class on .page's *children* couldn't reliably do, since the
-     immediate child is each partial's own differently-named root). */
+  /* Every page partial's root element is <div id="{section}-page">, so this
+     caps and centres whatever htmx swaps into #page-content without each
+     partial needing its own wrapper. */
   [id$="-page"] {
     @apply max-w-7xl mx-auto;
   }
   .page-head {
     @apply flex items-baseline justify-between gap-3 flex-wrap mb-5;
+  }
+  /* Phone-only pieces (#276, macros.segmented_control/add_bar), shown by the
+     max-width:767px block below. */
+  .page-head-brand,
+  .segments,
+  .add-bar {
+    @apply hidden;
+  }
+  .segments {
+    @apply basis-full gap-0.5 p-0.5 rounded-lg bg-paper-dim;
+  }
+  .segment {
+    @apply inline-flex items-center justify-center flex-auto h-11 px-0.5 whitespace-nowrap rounded-md text-xs font-semibold text-ink cursor-pointer;
+  }
+  .segment[aria-pressed="true"],
+  .segment-on {
+    @apply bg-segment-on shadow-sm;
+  }
+  .add-bar {
+    @apply fixed inset-x-0 z-20 px-3 py-2 bg-card border-t border-line;
+    bottom: var(--tabbar-h);
+  }
+  .add-bar-btn {
+    @apply w-full h-11 rounded-md bg-accent text-on-accent text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .table-wrap {
     @apply overflow-x-auto -mx-1 px-1;
@@ -394,8 +407,90 @@
   .page-title {
     @apply font-serif text-2xl font-semibold text-ink;
   }
+  /* A section whose prerequisite is missing. Applied to its parts rather than
+     the whole .section so the Filter button, its dialog, "Clear filters" and
+     the pager keep working (the rows already there can still be browsed). */
+  .is-locked,
+  .table-locked thead,
+  .table-locked tbody tr:not(.list-nomatch) {
+    @apply opacity-50 pointer-events-none;
+  }
   .page-sub {
     @apply text-xs text-ink-soft mt-0.5;
+  }
+
+  /* Page description behind an info icon (#270, macros.info_title). Shown on
+     hover, keyboard focus, or the .info-open class a click/tap toggles. */
+  .info-wrap {
+    @apply relative inline-flex align-middle;
+  }
+  .info {
+    @apply inline-flex items-center justify-center w-8 h-8 rounded-full text-ink-soft align-middle cursor-pointer;
+  }
+  .info-tip {
+    @apply absolute top-full -left-2 z-30 w-max max-w-[260px] px-2.5 py-2 rounded-lg bg-card border border-line shadow-lg text-xs font-medium text-ink text-left normal-case tracking-normal invisible;
+  }
+  .info-wrap:hover .info-tip,
+  .info:focus-visible + .info-tip,
+  .info-open .info-tip {
+    @apply visible;
+  }
+
+  /* Filter button, dialog and pager (#270) -- behaviour in
+     static/js/list-tools.js. */
+  .filter-btn {
+    @apply gap-1.5 bg-card text-ink;
+  }
+  .filter-count {
+    @apply min-w-[18px] rounded-full bg-accent text-on-accent text-[11px] leading-[18px] text-center;
+  }
+  .filter-overlay {
+    @apply fixed inset-0 z-50 items-center justify-center bg-black/50 p-4;
+  }
+  .filter-dialog {
+    @apply w-full max-w-[560px] max-h-full overflow-y-auto shadow-2xl;
+  }
+  .filter-head {
+    @apply flex items-center justify-between mb-3.5 text-base font-bold text-ink;
+  }
+  .filter-group {
+    @apply mb-3.5;
+  }
+  .filter-label {
+    @apply block mb-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-soft;
+  }
+  .filter-chips {
+    @apply flex flex-wrap gap-1.5;
+  }
+  .filter-chip {
+    @apply rounded-full border border-line bg-card text-ink px-3 py-1 text-xs cursor-pointer hover:border-accent;
+  }
+  .filter-chip[aria-pressed="true"] {
+    @apply border-accent bg-accent text-on-accent font-semibold;
+  }
+  .filter-range {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .filter-foot {
+    @apply flex items-center gap-2 border-t border-line pt-3.5;
+  }
+  .filter-link {
+    @apply text-xs font-semibold text-accent cursor-pointer hover:underline;
+  }
+  .pager {
+    @apply flex items-center justify-between gap-3 pt-2.5 text-xs text-ink-soft;
+  }
+  .pager-pages {
+    @apply flex flex-wrap justify-end gap-1;
+  }
+  .pager-btn {
+    @apply min-w-7 h-7 rounded-md border border-line bg-card text-ink text-xs cursor-pointer hover:bg-paper-dim;
+  }
+  .pager-btn[aria-current="page"] {
+    @apply border-accent bg-accent text-on-accent font-bold;
+  }
+  .pager-btn:disabled {
+    @apply cursor-default opacity-40 hover:bg-card;
   }
 
   .card {
@@ -419,23 +514,41 @@
   .card-label {
     @apply text-[11px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5;
   }
-  .mobile-gate {
-    @apply hidden fixed inset-0 z-50 items-center justify-center bg-paper p-6;
-  }
-  .mobile-gate-card {
-    @apply flex flex-col items-center gap-3 text-center max-w-xs py-8;
-  }
-  .mobile-gate-title {
-    @apply font-serif text-lg text-ink;
-  }
-  .mobile-gate-copy {
-    @apply text-sm text-ink-soft;
-  }
   .card-value {
     @apply font-mono text-xl font-semibold text-ink;
   }
   .card-value-neg {
     @apply text-rust;
+  }
+  .card-value-pos {
+    @apply text-accent;
+  }
+
+  /* Account: Preferences sits beside Profile and Danger zone once there's
+     room for two columns (#272). */
+  .account-fill {
+    @apply grid gap-4 items-start;
+  }
+  @media (min-width: 1024px) {
+    .account-fill {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr;
+    }
+    .account-fill > :nth-child(1) {
+      grid-area: 1 / 1;
+    }
+    .account-fill > :nth-child(2) {
+      grid-area: 1 / 2 / span 3;
+    }
+    .account-fill > :nth-child(3) {
+      grid-area: 2 / 1;
+    }
+    .account-fill > :nth-child(4) {
+      grid-area: 3 / 1;
+    }
+    .account-fill .palette-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .section {
@@ -497,7 +610,7 @@
     @apply flex items-start gap-3.5 bg-accent/10 border border-accent/20 rounded-lg px-4 py-3 mb-5;
   }
   .nudge-icon {
-    @apply w-6 h-6 rounded-md bg-accent text-white flex items-center justify-center shrink-0;
+    @apply w-6 h-6 rounded-md bg-accent text-on-accent flex items-center justify-center shrink-0;
   }
   .nudge-icon svg {
     @apply w-3.5 h-3.5;
@@ -524,6 +637,30 @@
   .num {
     @apply font-mono;
   }
+  /* Some locales put spaces in a date (2026. 12. 28.); keep it on one line. */
+  .js-date {
+    white-space: nowrap;
+  }
+
+  /* Add and edit rows (#283): the extras on the line under the name. */
+  .ed-extras {
+    @apply flex flex-wrap items-center gap-x-3 gap-y-1;
+  }
+  .ed-color {
+    @apply shrink-0 w-[30px] h-[30px] p-0.5 rounded border border-line bg-card cursor-pointer;
+  }
+  .ed-link {
+    @apply relative inline-flex items-center max-w-full text-[11px] font-semibold text-accent cursor-pointer hover:underline;
+  }
+  .ed-link-danger {
+    @apply text-rust;
+  }
+  .ed-file span {
+    @apply max-w-[10rem] truncate;
+  }
+  .ed-file:has(:focus-visible) {
+    outline: 2px solid var(--color-accent);
+  }
 
   /* Card-grid layout for repeating entities (Goals, Credit lines) shown as
      individual units instead of table rows -- each .item-card is expected to
@@ -544,10 +681,20 @@
   }
 
   .icon-btn {
-    @apply inline-flex items-center p-1 rounded text-ink-soft hover:bg-rust-soft hover:text-rust cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply inline-flex items-center p-1 rounded text-ink-soft hover:bg-paper-dim hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  /* Delete/remove only -- every other icon button hovers gray. */
+  .icon-btn-danger {
+    @apply hover:bg-rust-soft hover:text-rust;
+  }
+  .icon-btn:disabled {
+    @apply opacity-40 cursor-not-allowed hover:bg-transparent hover:text-ink-soft;
+  }
+  .icon-btn-toggle[aria-pressed="true"] {
+    @apply bg-accent/15 text-accent;
   }
   .add-btn {
-    @apply inline-flex items-center gap-1.5 bg-accent text-white text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply inline-flex items-center gap-1.5 bg-accent text-on-accent text-xs font-semibold px-3 py-1.5 rounded-md hover:brightness-90 cursor-pointer mt-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
   }
   .btn-secondary {
     @apply inline-flex items-center text-ink-soft text-xs font-semibold px-3 py-1.5 rounded-md border border-line hover:bg-paper-dim cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
@@ -566,6 +713,28 @@
   }
   .field-mono {
     @apply font-mono text-right;
+  }
+  /* A money field (macros.money_input): the currency symbol sits inside the
+     box, and the number starts beside it. */
+  .money {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    font-size: 0.8125rem;
+  }
+  .money-symbol {
+    position: absolute;
+    left: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-ink-soft);
+    pointer-events: none;
+  }
+  .money > input.field {
+    padding-left: 1.25rem;
+    padding-right: 0.25rem;
+    font-size: inherit;
+    text-align: left;
   }
 
   /* htmx adds this class to whichever element triggered a request (or its
@@ -603,10 +772,7 @@
     @apply relative;
   }
   .preset-trigger {
-    @apply inline-flex items-center gap-1.5 text-xs font-semibold text-ink px-3 py-1.5 rounded-lg border border-line bg-card cursor-pointer hover:border-accent transition-colors;
-  }
-  .preset-trigger svg {
-    @apply w-3 h-3 opacity-70;
+    @apply gap-1;
   }
   .preset-trigger-chev {
     @apply w-2 h-2 transition-transform duration-150;
@@ -615,7 +781,7 @@
     @apply rotate-180;
   }
   .preset-popover {
-    @apply absolute left-0 top-full mt-2 z-20 w-80 max-h-80 overflow-y-auto bg-card border border-line rounded-xl shadow-lg p-3;
+    @apply absolute left-0 top-full mt-2 z-40 w-80 max-h-80 overflow-y-auto bg-card border border-line rounded-xl shadow-lg p-3;
     animation: preset-popover-in 0.14s cubic-bezier(0.2, 0.9, 0.3, 1);
   }
   @keyframes preset-popover-in {
@@ -795,25 +961,72 @@
   .cal-legend-item {
     @apply inline-flex items-center gap-1.5;
   }
-  .cal-legend-dot {
-    @apply w-2 h-2 rounded-full inline-block;
+  /* One marker per look, shared by the legend and the phone's day dots. */
+  .cal-dot {
+    @apply w-2 h-2 rounded-full inline-block shrink-0 bg-rust;
   }
-  .cal-legend-dot-overdue {
-    @apply w-2 h-2 rounded-full inline-block;
+  .cal-dot-payout {
+    @apply bg-accent;
+  }
+  .cal-dot-overdue {
+    @apply bg-transparent;
     outline: 1px dashed var(--color-rust);
   }
+  /* A check mark rather than a dot, and a ring: told apart without color. */
+  .cal-dot-paid {
+    @apply flex items-center justify-center bg-transparent text-ink-soft font-bold leading-none;
+    font-size: 0.625rem;
+  }
+  .cal-dot-paid::before {
+    content: "\2713";
+  }
+  .cal-dot-norecord {
+    @apply bg-transparent border-[1.5px] border-ink-soft;
+  }
+  .cal-dot-once {
+    @apply rounded-[1px] bg-gold;
+  }
+  .cal-tag-once {
+    @apply inline-block shrink-0 rounded-[3px] border border-current px-0.5 text-[9px] font-bold leading-[1.3] text-gold;
+  }
+  .cal-mark-check {
+    @apply shrink-0 font-bold;
+  }
 
+  /* Not overflow-hidden, which would clip the "…" popover -- the corner
+     cells round themselves instead. */
   .cal-grid {
-    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg overflow-hidden mb-5;
+    @apply grid grid-cols-7 gap-px bg-line border border-line rounded-lg mb-5;
+  }
+  .cal-grid > :nth-child(1) {
+    @apply rounded-tl-[7px];
+  }
+  .cal-grid > :nth-child(7) {
+    @apply rounded-tr-[7px];
+  }
+  .cal-grid > :nth-last-child(7) {
+    @apply rounded-bl-[7px];
+  }
+  .cal-grid > :last-child {
+    @apply rounded-br-[7px];
   }
   .cal-dow {
     @apply bg-paper-dim text-center py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-ink-soft;
   }
   .cal-day {
-    @apply bg-card min-h-[92px] p-1.5 block w-full text-left align-top cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
+    @apply relative flex flex-col bg-card h-[124px] min-w-0;
+  }
+  /* The part of the cell that selects the day; "…" sits below it. */
+  .cal-day-select {
+    @apply flex flex-col items-stretch justify-start flex-1 min-h-0 w-full p-1.5 text-left cursor-pointer rounded-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset;
   }
   .cal-day-not-month {
     @apply bg-paper-dim opacity-45;
+  }
+  /* A faded cell's popover would be see-through and painted under its
+     neighbours, so the cell stops fading while it's open. */
+  .cal-day-not-month:has(.cal-more[open]) {
+    @apply opacity-100;
   }
   .cal-day-today {
     box-shadow: inset 0 0 0 2px var(--color-accent);
@@ -841,14 +1054,84 @@
   .cal-chip-text {
     @apply overflow-hidden text-ellipsis;
   }
-  .cal-chip-bill {
+  .cal-chip-due,
+  .cal-chip-overdue {
     @apply bg-rust-soft text-rust;
   }
+  /* Faded by color, not opacity, so the name stays readable. */
+  .cal-chip-paid {
+    @apply text-ink-soft;
+    background: color-mix(in srgb, var(--color-rust-soft) 55%, transparent);
+  }
+  .cal-chip-paid .badge,
+  .cal-row-paid .badge {
+    opacity: 0.55;
+  }
+  .cal-chip-paid .cal-chip-text,
+  .cal-row-paid .cal-detail-name {
+    text-decoration: line-through;
+  }
+  .cal-row-paid .cal-detail-left {
+    @apply text-ink-soft;
+  }
+  .cal-chip-norecord {
+    @apply bg-paper-dim text-ink-soft;
+  }
+  .cal-day-not-month .cal-chip-norecord {
+    @apply bg-card;
+  }
+  .cal-chip-once {
+    @apply bg-gold-soft text-gold;
+  }
+  /* The text leans toward ink: plain accent on its own tint falls under
+     4.5:1 on paper-dim in some palettes. */
   .cal-chip-payout {
-    @apply bg-accent/10 text-accent;
+    @apply bg-accent/10;
+    color: color-mix(in srgb, var(--color-accent) 85%, var(--color-ink));
   }
   .cal-chip-overdue {
     outline: 1px dashed var(--color-rust);
+  }
+
+  .cal-more {
+    @apply mx-1.5 mb-1.5;
+  }
+  .cal-more summary {
+    @apply flex items-center justify-center list-none rounded bg-paper-dim text-[10px] font-bold text-ink-soft cursor-pointer select-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  .cal-more summary::-webkit-details-marker {
+    display: none;
+  }
+  .cal-pop-title,
+  .cal-pop-close {
+    @apply hidden;
+  }
+  /* Open, the whole <details> becomes the popover and its summary the header,
+     so the same control closes it without any JS. */
+  .cal-more[open] {
+    @apply absolute -inset-x-1 top-1 z-20 m-0 p-2 bg-card border border-line rounded-lg shadow-lg;
+  }
+  .cal-more-up[open] {
+    @apply top-auto bottom-1;
+  }
+  .cal-more[open] summary {
+    @apply justify-between bg-transparent text-[11px] text-ink;
+  }
+  .cal-more[open] .cal-more-dots {
+    @apply hidden;
+  }
+  .cal-more[open] .cal-pop-title {
+    @apply inline;
+  }
+  .cal-more[open] .cal-pop-close {
+    @apply inline text-base leading-none text-ink-soft px-0.5;
+  }
+  .cal-pop-list {
+    @apply max-h-64 overflow-y-auto p-px;
+  }
+  /* Otherwise the chips squash to fit instead of letting the list scroll. */
+  .cal-pop-list > .cal-chip {
+    flex-shrink: 0;
   }
 
   .cal-detail-row {
@@ -880,12 +1163,18 @@
     @apply border border-gold pl-3;
   }
 
-  .canvas {
+  /* .skel-canvas is the loading skeleton's board: same look, but cashflow.js
+     only picks up .canvas. */
+  .canvas,
+  .skel-canvas {
     @apply relative w-full min-h-[520px] rounded-lg border border-line overflow-hidden touch-none;
     background-color: var(--color-paper);
     background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
     background-size: 18px 18px;
     cursor: grab;
+  }
+  .skel-canvas {
+    cursor: default;
   }
   .canvas.canvas-panning {
     cursor: grabbing;
@@ -899,7 +1188,7 @@
     border-left: 3px solid var(--rail, var(--color-accent));
   }
   .canvas-node-remove {
-    @apply absolute -right-1.5 -top-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-card border border-line text-ink-soft text-[10px] leading-none cursor-pointer z-20 hover:bg-rust hover:text-white hover:border-rust;
+    @apply absolute -right-1.5 -top-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-card border border-line text-ink-soft text-[10px] leading-none cursor-pointer z-20 hover:bg-rust hover:text-on-rust hover:border-rust;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.1s ease;
@@ -924,6 +1213,16 @@
   .canvas-node-goal {
     border-left-style: dashed;
     border-left-color: var(--color-gold);
+    width: 124px;
+    padding: 7px 9px;
+  }
+  .canvas-node-goal .text-sm {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .canvas-node-goal .num.text-sm {
+    font-size: 10px;
+    margin-top: 2px;
   }
   /* The base .canvas-node rule paints its own card look directly on the
      element (background/shadow/padding/rail) -- the expense variant needs
@@ -985,7 +1284,7 @@
     box-shadow: 0 0 0 4px var(--color-rust-soft);
   }
   .canvas-node-warn-badge {
-    @apply absolute -left-1.5 -top-1.5 w-4 h-4 items-center justify-center rounded-full bg-rust text-white z-20;
+    @apply absolute -left-1.5 -top-1.5 w-4 h-4 items-center justify-center rounded-full bg-rust text-on-rust z-20;
     display: none;
   }
   .canvas-node-warn .canvas-node-warn-badge {
@@ -1009,6 +1308,10 @@
   }
   .canvas-node-progress .bar-track {
     @apply h-1;
+  }
+  .canvas-node-goal .canvas-node-progress {
+    margin-top: 4px;
+    height: 3px;
   }
   .canvas-edges {
     @apply absolute inset-0 w-full h-full pointer-events-none z-0;
@@ -1049,8 +1352,12 @@
   .canvas-edge-label .icon-btn {
     @apply p-0.5;
   }
-  .canvas-edge-label .field {
-    @apply w-14 py-0 text-[10px];
+  .canvas-edge-label .money {
+    font-size: 10px;
+  }
+  .canvas-edge-label .money > input.field {
+    @apply py-0 text-[10px];
+    padding-left: 1.125rem;
   }
   .canvas-save-bar {
     @apply flex items-center justify-between gap-3 mt-3;
@@ -1078,6 +1385,14 @@
   .canvas-zoom-btn {
     @apply flex items-center justify-center w-7 h-7 text-ink-soft hover:bg-paper-dim hover:text-ink cursor-pointer;
   }
+  .canvas-zoom-btn:disabled {
+    @apply opacity-40 cursor-not-allowed hover:bg-transparent hover:text-ink-soft;
+  }
+  /* .canvas-zoom-control clips its children, so these rings go inside. */
+  .canvas-zoom-btn:focus-visible,
+  .canvas-zoom-level:focus-visible {
+    outline-offset: -2px;
+  }
   .canvas-zoom-btn svg {
     @apply w-3 h-3;
   }
@@ -1095,35 +1410,7 @@
      extends base.html), so these don't share the authenticated app's rail
      nav or #page-content wrapper. */
   .auth-shell {
-    @apply w-full max-w-4xl mx-auto bg-card border border-line rounded-2xl overflow-hidden grid;
-    grid-template-columns: 1.05fr 1fr;
-  }
-  .auth-visual {
-    @apply bg-paper-dim border-r border-line p-8 flex flex-col justify-between;
-  }
-  .auth-visual-eyebrow {
-    @apply text-[10.5px] font-bold uppercase tracking-wide text-ink-soft mb-3.5;
-  }
-  .auth-visual-copy {
-    @apply text-sm text-ink leading-relaxed mt-4;
-  }
-  .ledger-preview {
-    @apply flex flex-col gap-2.5;
-  }
-  .ledger-row {
-    @apply flex items-center justify-between gap-2.5 bg-card border border-line rounded-lg px-3 py-2.5;
-  }
-  .ledger-row-name {
-    @apply flex items-center gap-2 text-[13px] font-semibold text-ink;
-  }
-  .ledger-row-amount {
-    @apply font-mono text-[13px] font-semibold;
-  }
-  .ledger-connector {
-    @apply flex items-center gap-1.5 pl-5 text-[11px] text-ink-soft;
-  }
-  .ledger-connector svg {
-    @apply w-3 h-3;
+    @apply w-full max-w-[420px] mx-auto bg-card border border-line rounded-2xl overflow-hidden;
   }
   .auth-form-pane {
     @apply p-8 sm:p-10 flex flex-col justify-center gap-5;
@@ -1206,32 +1493,23 @@
 
   /* Calendar skeleton's day cells reuse .cal-grid/.cal-dow from the real
      Calendar page as-is -- only the day cell itself needs a placeholder
-     variant, since the real .cal-day is a <button> with hover/focus states
-     that don't apply here. */
+     variant, since the real .cal-day holds interactive children that don't
+     apply here. */
   .skel-cal-day {
-    @apply bg-card min-h-[92px] p-1.5;
+    @apply bg-card h-[124px] p-1.5;
   }
 }
 
-/* Temporary gate (see issue #168): the app's mobile responsive layout below
-   already works (card-reflow tables, bottom tabbar, "more" sheet nav -- see
-   the @media (max-width: 640px) block below), but has enough rough edges
-   that it's hidden behind this notice for now. Trivially reversible later
-   by deleting this block; the responsive CSS/JS it hides is left untouched. */
+/* The phone and desktop layouts meet at 767px/768px, Tailwind's `md`. */
+@media (min-width: 768px) {
+  /* Zero except on notched screens, which viewport-fit=cover draws under. */
+  .app-shell {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+  }
+}
+
 @media (max-width: 767px) {
-  #mobile-gate {
-    display: flex;
-  }
-  #page-content,
-  #page-shell,
-  .rail,
-  .tabbar,
-  .sheet-overlay {
-    display: none !important;
-  }
-}
-
-@media (max-width: 640px) {
   /* The left rail is replaced outright by the bottom .tabbar on mobile
      (rather than shrunk to icon-only) -- there's no room for a sidebar once
      content needs to stack into cards. */
@@ -1244,17 +1522,194 @@
   .sheet-overlay.flex {
     display: flex;
   }
-  .page {
-    padding-bottom: 4.5rem;
+  /* Scrolling still works; only the bars go. */
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
   }
 
-  /* The ledger-preview brand pane has nothing interactive in it, so it's
-     dropped rather than stacked above the form on narrow viewports. */
-  .auth-shell {
-    grid-template-columns: 1fr;
+  /* The shell stops where the tab bar starts, so .page and the loading
+     skeleton over it need no clearance of their own. */
+  .app-shell {
+    height: calc(100dvh - var(--tabbar-h));
   }
-  .auth-visual {
-    display: none;
+  .tabbar {
+    height: var(--tabbar-h);
+    padding: 4px 4px max(10px, env(safe-area-inset-bottom));
+  }
+  .page,
+  .skel-overlay {
+    padding: 0 12px 12px;
+    overscroll-behavior: contain;
+  }
+  .page {
+    scroll-padding-top: 5rem;
+  }
+  /* The segments make the header band taller. */
+  .page:has(.segments) {
+    scroll-padding-top: 8.5rem;
+  }
+  .page:has(.add-bar:not(.segment-off)) {
+    padding-bottom: 76px;
+    scroll-padding-bottom: 76px;
+  }
+  .add-bar-btn:disabled {
+    background: var(--color-ink-soft);
+    cursor: not-allowed;
+  }
+
+  /* The title becomes a full-width band that stays put. */
+  .page-head {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    align-items: flex-start;
+    margin: 0 -12px 12px;
+    padding: 20px 16px 14px;
+    background: var(--color-card);
+    border-bottom: 1px solid var(--color-line);
+  }
+  /* The description hangs off the band rather than the icon: beside a long
+     title it would reach past the screen and scroll the page sideways. */
+  .page-head .info-wrap {
+    position: static;
+  }
+  .page-head .info-tip {
+    top: 3.25rem;
+    left: 16px;
+    max-width: min(260px, calc(100% - 32px));
+  }
+  .page-head-brand {
+    display: block;
+    line-height: 2rem;
+  }
+  .page-head-brand .brand-wordmark {
+    line-height: 2rem;
+  }
+  .segments {
+    display: flex;
+  }
+  .add-bar {
+    display: block;
+  }
+  .segment-off {
+    display: none !important;
+  }
+
+  .section {
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .pager-btn {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .sheet {
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  .sheet-item {
+    min-height: 52px;
+  }
+
+  /* Dialogs become bottom sheets. The QR viewer stays centred. */
+  .modal-overlay,
+  .filter-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-overlay > .card,
+  .filter-dialog {
+    max-width: none;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 16px max(20px, env(safe-area-inset-bottom));
+  }
+  .modal-overlay > .card::before,
+  .filter-dialog::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: var(--color-line);
+  }
+  /* 16px stops iOS zooming in on focus, so every field gets it, and the text
+     around them is sized to sit with it. */
+  .field {
+    font-size: 16px;
+  }
+  .money {
+    font-size: 16px;
+  }
+  .modal-overlay .field,
+  .filter-dialog .field {
+    min-height: 44px;
+  }
+  .modal-actions > *,
+  .filter-foot > :not([data-filter-reset]) {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 0;
+    font-size: 14px;
+  }
+  .filter-foot > [data-filter-apply] {
+    flex: 1.6;
+  }
+  /* Stays in reach while a long list of filters scrolls under it. */
+  .filter-foot {
+    position: sticky;
+    bottom: calc(-1 * max(20px, env(safe-area-inset-bottom)));
+    margin: 0 -16px calc(-1 * max(20px, env(safe-area-inset-bottom)));
+    padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+    background: var(--color-card);
+  }
+
+  /* Sign-in and sign-up fill the screen instead of floating as a card. */
+  .auth-page {
+    align-items: stretch;
+    padding: 0;
+  }
+  .auth-shell {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .auth-form-pane {
+    justify-content: flex-start;
+    gap: 1rem;
+    padding: 1.5rem 1.25rem;
+  }
+  .auth-heading {
+    margin-top: 3rem;
+  }
+  .auth-footer-line {
+    margin-top: 1.5rem;
+  }
+  .provider-btn {
+    min-height: 46px;
+  }
+  .checkbox-row {
+    min-height: 44px;
+  }
+  .checkbox-row input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  /* The Terms checkbox sits above the sign-up buttons on small screens. */
+  .auth-signup-form .checkbox-row {
+    order: -1;
   }
 
   /* Bigger tap targets for the text/icon action buttons. */
@@ -1331,7 +1786,8 @@
     padding-top: 2.75rem;
   }
   .led td.led-actions [class*="view-"],
-  .led td.led-actions [class*="edit-"] {
+  .led td.led-actions [class*="edit-"],
+  .led td.led-actions .row-actions {
     position: absolute;
     top: 0.8rem;
     right: 1.25rem;
@@ -1354,11 +1810,27 @@
     border-bottom: 1px solid var(--color-line);
     padding-bottom: 0.6rem;
   }
+  /* No line under a card's last row. */
+  .led td.led-inline:has(+ td.led-actions) {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
   .led td.led-inline-2 {
     grid-column: span 3;
   }
   .led td.led-inline-3 {
     grid-column: span 2;
+  }
+  /* The extras under the name need the whole row. */
+  .led tr.row-editing td:has(.ed-extras) {
+    grid-column: 1 / -1;
+  }
+  .ed-link {
+    min-height: 2.75rem;
+  }
+  .ed-color {
+    width: 2.75rem;
+    height: 2.75rem;
   }
   /* Labelled cells stack the label above the value -- block layout (rather
      than a same-line label:value flex row) since some cells (Goals'
@@ -1391,7 +1863,7 @@
   .led td.num > .flex {
     justify-content: flex-start;
   }
-  .led td.num > .flex input {
+  .led td.num > .flex .money {
     flex: 1;
   }
   /* A lone "+ Add" trigger row shouldn't get the same card
@@ -1402,5 +1874,2028 @@
     background: none;
     border: none;
     padding: 0;
+  }
+}
+
+/* Expenses lists as cards (#276). Rows stay the desktop table's own, so their
+   inline forms keep working: a row being edited (its view- actions hidden)
+   falls back to the labelled card above. */
+@media (max-width: 767px) {
+  /* The segment (or the page title) already names the list; the pill stays. */
+  :is(.expenses-lists, .card-lists) .section-title > span:first-child {
+    font-size: 0;
+  }
+  /* An open add row has its own Add button, and the bar would cover the end of
+     it (the channel presets, during setup). */
+  .expenses-lists:has(#add-expense-row:not(.hidden)) .add-bar[data-segment-panel="bills"],
+  .expenses-lists:has(#add-one-time-expense-row:not(.hidden)) .add-bar[data-segment-panel="one-time"],
+  .expenses-lists:has(#add-payout-template-row:not(.hidden)) .add-bar[data-segment-panel="payouts"],
+  .expenses-lists:has(#add-channel-row:not(.hidden)) .add-bar[data-segment-panel="channels"],
+  .expenses-lists:has(#add-category-row:not(.hidden)) .add-bar[data-segment-panel="categories"],
+  .card-lists:has(tr[data-add-trigger]:not(.hidden)) .add-bar {
+    display: none;
+  }
+  /* The add bar takes over from the buttons under each list. */
+  :is(.expenses-lists, .card-lists) .add-btn[id$="-trigger"],
+  :is(.expenses-lists, .card-lists) span.add-btn {
+    display: none;
+  }
+  /* Lists whose rows make their own cards. */
+  .section.section-cards {
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  .section-cards .led tbody tr:not(.tr-add-btn) {
+    background: var(--color-card);
+  }
+
+  .led tbody tr.group-head {
+    display: block;
+    margin: 0;
+    padding: 0.625rem 1rem;
+    border-width: 1px 1px 0;
+    border-radius: 0.5rem 0.5rem 0 0;
+  }
+  .led tbody tr.group-head td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .group-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .group-total {
+    text-align: right;
+    font-weight: 600;
+  }
+  .group-note {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--color-ink-soft);
+  }
+
+  .led tbody tr.row-card:not(:has(.led-actions > .hidden[class*="view-"])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 0.5rem;
+    row-gap: 0;
+    min-height: 3.5rem;
+    margin: 0;
+    padding: 0.375rem 0;
+    background: none;
+    border: 0 solid var(--color-line);
+    border-radius: 0;
+
+    & td {
+      grid-column: auto;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      text-align: left;
+    }
+    & td[data-label]::before {
+      content: none;
+    }
+    & td[data-label="Name"] {
+      grid-area: 1 / 1;
+      overflow-wrap: anywhere;
+    }
+    & td.led-actions {
+      display: flex;
+    }
+    & td.led-actions > [class*="view-"] {
+      position: static;
+      gap: 0;
+    }
+    & td.led-actions .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.25rem;
+      height: 2.75rem;
+      padding: 0;
+    }
+
+    &.row-bill {
+      grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;
+      padding-inline: 0.25rem;
+      background: var(--color-card);
+      border-width: 1px 1px 0;
+
+      & td[data-label="Paid"] {
+        grid-area: 1 / 1 / span 2;
+      }
+      & td[data-label="Name"] {
+        grid-area: 1 / 2;
+      }
+      & td[data-label="Channel"] {
+        grid-area: 2 / 2;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Amount"] {
+        grid-area: 1 / 3 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 4 / span 2;
+      }
+      & td:is([data-label="Payout"], [data-label="Category"], [data-label="Due"]) {
+        display: none;
+      }
+      &:has(input[name="paid"]:checked) td:is([data-label="Name"], [data-label="Amount"]) {
+        color: var(--color-ink-soft);
+      }
+      &:has(input[name="paid"]:checked) td[data-label="Name"] > span {
+        text-decoration: line-through;
+      }
+    }
+    &.row-bill.group-end {
+      margin-bottom: 0.75rem;
+      border-bottom-width: 1px;
+      border-radius: 0 0 0.5rem 0.5rem;
+    }
+
+    &.row-once {
+      & .row-meta:not(.hidden) {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+        overflow-wrap: anywhere;
+      }
+      & td[data-label="Amount"] {
+        grid-area: 1 / 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3;
+      }
+      & td:is([data-label="Payout"], [data-label="Channel"], [data-label="Category"], [data-label="Date"]) {
+        display: none;
+      }
+    }
+
+    &.row-channel {
+      & td[data-label="Type"] {
+        grid-area: 2 / 1;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Actual balance"] {
+        grid-area: 1 / 2 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3 / span 2;
+      }
+    }
+
+    &.row-category {
+      grid-template-columns: minmax(0, 1fr) auto;
+
+      &[data-f-used] td[data-label="Name"]::after {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+        content: "Not used by recurring expenses";
+      }
+      &[data-f-used="used"] td[data-label="Name"]::after {
+        content: "Used by recurring expenses";
+      }
+      & td.led-actions {
+        grid-area: 1 / 2;
+      }
+    }
+
+    &.row-goal,
+    &.row-credit {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0.625rem;
+      margin-bottom: 0.75rem;
+      padding: 0.875rem 1rem 0.25rem;
+      background: var(--color-card);
+      border-width: 1px;
+      border-radius: 0.5rem;
+
+      & td.led-actions .icon-btn {
+        width: 2.75rem;
+      }
+      & .card-hide {
+        display: none;
+      }
+      & .card-split {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 0.5rem;
+        margin-top: 0.375rem;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+    }
+
+    &.row-goal {
+      & td:is([data-label="Channel"], [data-label="Target"], [data-label="Allocated"], [data-label="Months"]) {
+        display: none;
+      }
+      & td[data-label="Name"] {
+        grid-area: 1 / 1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 0.5rem;
+      }
+      & td[data-label="Name"] > span[class*="view-"] {
+        flex: 1;
+        min-width: 0;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      & .card-pct,
+      & .card-sub {
+        display: block;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & .card-sub {
+        flex: 0 0 100%;
+      }
+      & td[data-label="Progress"] {
+        grid-area: 2 / 1;
+      }
+      & td.led-actions {
+        grid-area: 3 / 1;
+        border-top: 1px solid var(--color-line);
+      }
+      & td.led-actions > [class*="view-"]:not(.hidden) {
+        flex: 1;
+        min-width: 0;
+      }
+      & .card-foot {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        font-size: 0.75rem;
+        overflow-wrap: anywhere;
+      }
+    }
+
+    &.row-credit {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-bottom: 0.875rem;
+
+      & td:is([data-label="Channel"], [data-label="Limit"]) {
+        display: none;
+      }
+      & td[data-label="Name"] {
+        grid-area: 1 / 1;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      & td.led-actions {
+        grid-area: 1 / 2;
+        margin-right: -0.625rem;
+      }
+      & td[data-label="Used"] {
+        grid-area: 2 / 1 / auto / span 2;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 0.5rem;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      & .warn-pill {
+        display: inline-flex;
+      }
+      & td[data-label="Utilization"] {
+        grid-area: 3 / 1 / auto / span 2;
+      }
+      & .card-split.card-total {
+        padding-top: 0.625rem;
+        font-size: 0.875rem;
+        color: var(--color-ink);
+        border-top: 1px solid var(--color-line);
+      }
+    }
+
+    &.row-asset {
+      & td[data-label="Channel"] {
+        grid-area: 2 / 1;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Amount"] {
+        grid-area: 1 / 2 / span 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3 / span 2;
+      }
+      /* With no channel the name takes both lines, level with the amount. */
+      &[data-f-channel="none"]:not(.row-editing) {
+        & td[data-label="Channel"] {
+          display: none;
+        }
+        & td[data-label="Name"] {
+          grid-area: 1 / 1 / span 2;
+        }
+      }
+    }
+
+    &.row-payout {
+      grid-template-columns: minmax(0, 1fr) auto;
+      margin-bottom: 0.75rem;
+      padding: 0.75rem 0.25rem 0.75rem 1rem;
+      background: var(--color-card);
+      border-width: 1px;
+      border-radius: 0.5rem;
+
+      & td[data-label="Payout day"] {
+        grid-area: 1 / 1;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      & td[data-label="Payout day"] > span[class*="view-"]::after {
+        content: " payout";
+      }
+      & td[data-label="Income"] {
+        grid-area: 2 / 1;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      & td[data-label="Receiving channel"] {
+        grid-area: 3 / 1;
+        font-size: 0.75rem;
+        color: var(--color-ink-soft);
+      }
+      & td .lands-in::before {
+        content: "Lands in ";
+      }
+      & td.led-actions {
+        grid-area: 1 / 2 / span 3;
+      }
+    }
+  }
+  /* A line between rows, none under the last (bill cards draw their own). */
+  .led
+    tbody
+    tr.row-card:is(.row-once, .row-channel, .row-category, .row-asset, .row-move):not(.list-row-hidden)
+    ~ tr.row-card:not(.list-row-hidden) {
+    border-top: 1px solid var(--color-line);
+  }
+  .paid-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    cursor: pointer;
+  }
+  .paid-box input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+/* Expenses add and edit sheets (#276): the open table row itself, moved to
+   the bottom of the screen, so there is one form for both layouts. Rows marked
+   data-inline (setup's own step) stay in the list. Everything keys off :has(),
+   so the backdrop and scroll lock go when the row closes or is swapped out. */
+.sheet-only,
+.row-sheet-backdrop {
+  display: none;
+}
+/* Phone-only pieces of the Goals, Credit and Assets cards. .card-only shows
+   only in a row's card, .phone-only anywhere below 768px. */
+.card-only,
+.phone-only {
+  display: none;
+}
+@media (max-width: 767px) {
+  .page:has(
+    :is(.expenses-lists [data-segment-panel]:not(.segment-off), .card-lists)
+      .led
+      tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
+  ) {
+    overflow: hidden;
+  }
+  .expenses-lists:has(
+      [data-segment-panel]:not(.segment-off)
+        .led
+        tr.row-editing:not(.hidden, [data-inline], .list-row-hidden)
+    )
+    > .row-sheet-backdrop,
+  .card-lists:has(.led tr.row-editing:not(.hidden, .list-row-hidden))
+    > .row-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(0 0 0 / 0.5);
+    touch-action: none;
+  }
+
+  /* --keyboard and --visible-height are set by static/js/sheets.js. */
+  :is(.expenses-lists, .card-lists)
+    .led
+    tbody
+    tr.row-editing:not(.hidden, [data-inline]) {
+    position: fixed;
+    inset: auto 0 var(--keyboard, 0px);
+    z-index: 45;
+    display: flex;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    gap: 0.75rem 0.5rem;
+    max-height: calc(var(--visible-height, 100dvh) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0 16px calc(84px + env(safe-area-inset-bottom));
+    background: var(--color-card);
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    outline: none;
+
+    /* The grab handle and title, staying put while the fields scroll. */
+    &::before {
+      content: attr(data-sheet-title);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      order: -1;
+      flex: 0 0 100%;
+      margin-bottom: -0.5rem;
+      padding: 24px 0 0.5rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--color-ink);
+      background: linear-gradient(var(--color-line), var(--color-line)) top 8px
+          center / 36px 4px no-repeat var(--color-card);
+    }
+
+    & td {
+      order: 10;
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+      padding: 0;
+      border: 0;
+    }
+    & td:empty,
+    & td[data-label="Paid"] {
+      display: none;
+    }
+    & td:is([data-label="Amount"], [data-label="Payout day"]) {
+      order: 2;
+    }
+    & td:is([data-label="Due"], [data-label="Date"], [data-label="Income"]) {
+      order: 3;
+    }
+    & td:is([data-label="Payout"], [data-label="Receiving channel"]) {
+      order: 4;
+      flex-basis: 100%;
+    }
+    /* Full width, so the badge beside each leaves room for the name. */
+    & td[data-label="Channel"] {
+      order: 5;
+      flex-basis: 100%;
+    }
+    & td[data-label="Category"] {
+      order: 6;
+      flex-basis: 100%;
+    }
+    & td[data-label]::before {
+      margin-bottom: 0.375rem;
+      font-size: 0.6875rem;
+    }
+    & td[data-label="Due"]::before {
+      content: "Due day";
+    }
+
+    /* The name cell's parts join the sheet's own flow, so the presets can
+       sit above the name and the files and colour below everything else. */
+    & td[data-label="Name"] {
+      display: contents;
+
+      &::before {
+        order: 1;
+        flex: 0 0 100%;
+        margin-bottom: -0.375rem;
+      }
+      & > :is(form, div):not(.hidden),
+      & .ed-extras {
+        display: contents;
+      }
+      & :is(.name-badge, input.field) {
+        order: 1;
+        flex: 0 0 100%;
+      }
+      & .preset-popover-wrap {
+        order: 0;
+        flex: 0 0 100%;
+      }
+      & .color-field {
+        order: 30;
+        flex: 0 0 100%;
+      }
+      & :is(.ed-file, .ed-link-danger, .sheet-only) {
+        order: 31;
+        flex: 1 1 40%;
+      }
+    }
+
+    & .field {
+      width: 100%;
+      min-width: 0;
+      height: 44px;
+      font-size: 16px; /* Smaller makes iOS zoom in on focus. */
+      background: var(--color-card);
+    }
+    & input.field-mono {
+      text-align: left;
+    }
+    & td.num > div > .money {
+      flex: 1;
+    }
+    & .sheet-only:not([hidden]) {
+      display: inline-flex;
+    }
+    & .ed-link {
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 0.75rem;
+      font-size: 0.8125rem;
+      border: 1px dashed var(--color-line);
+      border-radius: 6px;
+    }
+    & .ed-link:disabled {
+      opacity: 0.45;
+      cursor: default;
+      text-decoration: none;
+    }
+    & td[data-label="Name"] .sheet-only.sheet-hint {
+      order: 32;
+      flex: 1 1 100%;
+      justify-content: center;
+      margin-top: -0.5rem;
+      font-size: 0.75rem;
+      color: var(--color-ink-soft);
+    }
+    & .preset-trigger {
+      border-style: solid;
+    }
+    & .preset-popover {
+      width: min(20rem, calc(100vw - 16px));
+    }
+
+    /* Cancel and save, pinned to the sheet's bottom edge. */
+    & td.led-actions {
+      position: fixed;
+      inset: auto 0 var(--keyboard, 0px);
+      z-index: 3;
+      padding: 12px 16px max(20px, env(safe-area-inset-bottom));
+      background: var(--color-card);
+      border-top: 1px solid var(--color-line);
+
+      & > div:not(.hidden) {
+        position: static;
+        display: flex;
+        flex-direction: row-reverse;
+        gap: 0.5rem;
+      }
+      & .icon-btn {
+        flex: 1;
+        justify-content: center;
+        height: 44px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--color-ink);
+        border: 1px solid var(--color-line);
+        border-radius: 6px;
+      }
+      & .icon-btn svg {
+        display: none;
+      }
+      /* ::before, because a request's spinner takes ::after. */
+      & .icon-btn::before {
+        content: attr(data-sheet-text);
+      }
+      & .icon-btn[type="submit"] {
+        flex: 2;
+        color: var(--color-on-accent);
+        background: var(--color-accent);
+        border-color: var(--color-accent);
+      }
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .phone-only {
+    display: block;
+  }
+  .summary-card {
+    max-width: none;
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  .summary-card .card-value {
+    /* Shrinks on narrow phones so a ten-figure total stays on one line. */
+    font-size: min(1.75rem, 7.8vw);
+    line-height: 2.25rem;
+  }
+  /* The skeleton's number bar, as tall as the number. */
+  .summary-card > .skel-bar {
+    height: 2.25rem;
+  }
+  .summary-note {
+    font-size: 0.75rem;
+    color: var(--color-ink-soft);
+  }
+
+  /* The assets card holds its rows; the pill and Filter sit above it. */
+  [data-list="assets"] .table-wrap,
+  [data-skel-route="/assets"] .table-wrap {
+    margin: 0;
+    padding: 0 0.75rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+  }
+  /* Its "nothing here" rows sit in that card rather than making their own. */
+  [data-list="assets"] .led tbody tr:not(.row-card, .tr-add-btn, .row-editing) {
+    margin: 0;
+    background: none;
+    border: 0;
+  }
+  .card-lists .led tr.row-editing td > label {
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+  }
+  .card-lists .led tr.row-editing td > label input {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Goals, Credit and Assets sheets: name, channel, then the numbers. The
+     progress cells have nothing to edit. */
+  .card-lists .led tbody tr.row-editing:not(.hidden) {
+    & td[data-label="Channel"] {
+      flex-basis: 100%;
+    }
+    & td:is([data-label="Target"], [data-label="Allocated"], [data-label="Limit"], [data-label="Used"]) {
+      order: 6;
+    }
+    & td:is([data-label="Months"], [data-label="Amount"]) {
+      order: 7;
+      flex-basis: 100%;
+    }
+    & td:is([data-label="Progress"], [data-label="Utilization"]) {
+      display: none;
+    }
+  }
+}
+
+/* Cash Flow's phone list (#276): warnings, balances after the payout, then
+   transfers. The canvas sections are hidden with max-md:hidden. */
+@media (max-width: 767px) {
+  .cf-warn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.5rem;
+    font-size: 0.84375rem;
+    overflow-wrap: anywhere;
+  }
+  .cf-warn > div {
+    min-width: 0;
+    color: var(--color-ink);
+  }
+  .cf-warn strong {
+    font-weight: 600;
+  }
+  .cf-dot {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: currentColor;
+  }
+  .cf-title {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .cf-balance {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .cf-balance:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .cf-balance-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .cf-balance-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+  .cf-net {
+    margin-left: auto;
+    font-weight: 600;
+  }
+  .cf-flow {
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-empty {
+    padding: 0.625rem 0 0;
+    font-size: 0.875rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-add {
+    margin-top: 0.75rem;
+  }
+
+  /* Each transfer is one button that opens its sheet. */
+  .led tbody tr.row-card.row-move:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 3.25rem;
+
+    & td:is([data-label="Amount"], .led-actions) {
+      display: none;
+    }
+  }
+  .led-moves tbody tr:not(.row-card, .row-editing) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  /* :not(.hidden) so toggleEditMode can still take it out of its sheet. */
+  .cf-move:not(.hidden) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* A long name wraps beside the amount; a huge amount drops under it. */
+  .cf-move-names {
+    flex: 1 1 8rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cf-move-names > span {
+    display: block;
+  }
+  .cf-move-from {
+    font-size: 0.75rem;
+    color: var(--color-ink-soft);
+  }
+  .cf-move > .num {
+    margin-left: auto;
+  }
+
+  /* The sheets: what moves where, then the amount. */
+  .card-lists .led tbody tr.row-editing.row-move:not(.hidden) {
+    & td[data-label="Name"]::before {
+      content: none;
+    }
+    & :is(.cf-route, td[data-label="From"], td[data-label="To"]) {
+      order: 1;
+      flex: 0 0 100%;
+    }
+    & td[data-label="Amount"] {
+      flex-basis: 100%;
+    }
+  }
+}
+
+/* Overview, Calendar, Account and Admin on a phone (#276). */
+.pie-total,
+.legend-bar,
+.row-upcoming .row-meta,
+.row-key .row-meta {
+  display: none;
+}
+@media (max-width: 767px) {
+  /* One card for the three totals: net worth, then assets and liabilities. */
+  .worth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.875rem 1rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    overflow-wrap: anywhere;
+
+    & .card {
+      min-width: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .card-label {
+      margin-bottom: 0.25rem;
+    }
+    & .card-value {
+      /* Shrinks on narrow phones so a ten-figure total stays on one line. */
+      font-size: min(0.875rem, 3.7vw);
+      font-weight: 500;
+    }
+    & .worth-net {
+      order: -1;
+      grid-column: 1 / -1;
+      margin-bottom: 0.625rem;
+      padding-bottom: 0.625rem;
+      border-bottom: 1px solid var(--color-line);
+      border-radius: 0;
+    }
+    & .worth-net .card-value {
+      font-size: min(1.75rem, 7.8vw);
+      font-weight: 600;
+      line-height: 2.25rem;
+    }
+    & .skel-bar {
+      height: 1.25rem;
+    }
+    & .worth-net .skel-bar {
+      height: 2.25rem;
+    }
+  }
+  a.cf-warn {
+    min-height: 2.75rem;
+  }
+  .cf-chevron {
+    font-size: 1.25rem;
+    line-height: 1;
+    color: var(--color-ink);
+  }
+
+  /* Upcoming: badge, name over "channel, due day", amount. */
+  .led tbody tr.row-card.row-upcoming:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 0.625rem;
+
+    & td[data-label="Channel"] {
+      grid-area: 1 / 1;
+      font-size: 0;
+    }
+    & td[data-label="Channel"] .badge {
+      width: 1.75rem;
+      height: 1.75rem;
+      font-size: 0.625rem;
+    }
+    & td[data-label="Channel"] span:not(.badge) {
+      display: none;
+    }
+    & td[data-label="Expense"] {
+      grid-area: 1 / 2;
+      overflow-wrap: anywhere;
+    }
+    & td[data-label="Due"] {
+      display: none;
+    }
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+    }
+  }
+  .row-upcoming .row-meta,
+  .row-key .row-meta {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-ink-soft);
+    overflow-wrap: anywhere;
+  }
+  .led tbody tr.row-card:is(.row-upcoming):not(.list-row-hidden) ~ tr.row-card {
+    border-top: 1px solid var(--color-line);
+  }
+  [data-skel-route="/"] .row-upcoming td[data-label="Channel"] .skel-bar {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 999px;
+  }
+  [data-skel-route="/"] .row-upcoming td[data-label="Amount"] .skel-bar {
+    width: 4.5rem;
+  }
+  /* The "nothing due" row is part of the card, not a card of its own. */
+  :is(#overview-page, [data-skel-route="/"]) .led tbody tr:not(.row-card) {
+    display: block;
+    margin: 0;
+    padding: 0.5rem 0;
+    background: none;
+    border: 0;
+  }
+  :is(#overview-page, [data-skel-route="/"]) .led tfoot td {
+    padding-inline: 0;
+  }
+
+  /* The breakdown is bars rather than a pie. */
+  .pie-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 0.5rem;
+    margin: -0.5rem 0 0.75rem;
+    color: var(--color-ink-soft);
+  }
+  .pie-total > span:last-child {
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .pie-row > .pie-chart {
+    display: none;
+  }
+  .pie-row > .legend {
+    min-width: 0;
+    gap: 0.75rem;
+  }
+  .legend-row {
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+  }
+  .legend-row > .swatch {
+    display: none;
+  }
+  .legend-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .legend-pct {
+    order: 1;
+    width: auto;
+  }
+  .legend-bar {
+    display: block;
+    order: 2;
+    flex: 0 0 100%;
+    height: 0.375rem;
+    margin: 0.375rem 0;
+  }
+  .legend-amount {
+    order: 3;
+    font-size: 0.6875rem;
+    color: var(--color-ink-soft);
+  }
+
+  /* Goals and Credit: a list in the section's card, not cards inside it. */
+  :is(#overview-page, [data-skel-route="/"]) {
+    & .item-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.875rem;
+    }
+    & .item-card {
+      padding: 0;
+      background: none;
+      border: 0;
+      overflow-wrap: anywhere;
+    }
+    & .item-card-head {
+      margin-bottom: 0.375rem;
+    }
+    & .item-card-title {
+      flex: 1;
+      min-width: 0;
+      font-weight: 400;
+    }
+    /* A long name wraps; the percentage beside it doesn't. */
+    & .item-card-head > :last-child {
+      flex: none;
+      white-space: nowrap;
+    }
+    & .item-card .font-mono {
+      flex-wrap: wrap;
+      column-gap: 0.5rem;
+    }
+  }
+
+  /* Calendar: dots in a short grid, and the picked day listed under it. */
+  :is(#calendar-page, [data-skel-route="/calendar"]) {
+    & .month-nav {
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .month-nav .icon-btn {
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      border: 1px solid var(--color-line);
+      background: var(--color-card);
+    }
+    /* One line each for the month and the legend at 320px. */
+    & .month-nav-controls {
+      gap: 0.125rem;
+    }
+    & .month-nav-label {
+      min-width: 0;
+    }
+    & .cal-legend {
+      gap: 0.25rem 0.625rem;
+    }
+    & .cal-grid {
+      margin-bottom: 0.75rem;
+    }
+    & .cal-day,
+    & .skel-cal-day {
+      height: 3.25rem;
+    }
+    & .skel-cal-day {
+      padding: 0.375rem;
+    }
+    & .cal-day-select {
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.25rem 0.125rem;
+    }
+    & .cal-day-num {
+      font-size: 0.75rem;
+    }
+    & .cal-chip-list,
+    & .cal-more {
+      display: none;
+    }
+    & .cal-dots {
+      display: flex;
+      align-items: center;
+      gap: 0.125rem;
+      height: 0.625rem;
+    }
+    & .cal-dots .cal-dot {
+      width: 0.375rem;
+      height: 0.375rem;
+    }
+    & .cal-dots .cal-dot-paid {
+      width: 0.5rem;
+      height: 0.5rem;
+    }
+    & .cal-dot-more {
+      font-size: 0.5625rem;
+      font-weight: 700;
+      line-height: 0.625rem;
+      color: var(--color-ink-soft);
+    }
+    & .cal-detail-row {
+      flex-wrap: wrap;
+      min-height: 3rem;
+    }
+    & .cal-detail-left {
+      flex: 1 1 10rem;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    & .cal-detail-left > span:last-child {
+      min-width: 0;
+    }
+    & .cal-detail-amt {
+      margin-left: auto;
+    }
+  }
+
+  /* Account: one column, the palette on a card of its own. */
+  :is(#account-page, [data-skel-route="/account"]) {
+    & .account-fill {
+      gap: 0.75rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .account-id {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.75rem;
+    }
+    & .account-photo {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    & .account-photo > :is(.badge, .badge-xl) {
+      width: 3.5rem;
+      height: 3.5rem;
+      font-size: 1.125rem;
+    }
+    & .account-photo > div {
+      margin-top: 0;
+    }
+    & .account-prefs {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+    & .account-prefs > div {
+      margin: 0;
+      padding: 0.875rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+    }
+    & .account-prefs .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .field {
+      height: 2.75rem;
+      font-size: 16px; /* Smaller makes iOS zoom in on focus. */
+    }
+    & .skel-bar.h-8 {
+      height: 2.75rem;
+    }
+    & .palette-grid > .skel-bar {
+      height: 4.5rem;
+    }
+    & .account-prefs .pill {
+      flex: none;
+      white-space: nowrap;
+    }
+    & :is(input[type="checkbox"], .account-prefs .items-start > .skel-bar) {
+      flex: none;
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+    & :is(.account-photo .btn-secondary, .card > .add-btn, form .add-btn, .account-prefs-main > div > .add-btn) {
+      justify-content: center;
+      min-height: 2.75rem;
+      font-size: 0.875rem;
+    }
+    & :is(.card > .add-btn, form .add-btn, .account-prefs-main > div > .add-btn) {
+      width: 100%;
+    }
+    & .palette-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+    }
+    & .palette-swatch {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  /* Admin: two by two totals, then one list at a time as cards. */
+  :is(#admin-page, [data-skel-route="/admin"]) {
+    & .admin-stats {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    & .admin-stats .card {
+      min-width: 0;
+    }
+    & .segments {
+      margin-bottom: 0.75rem;
+    }
+    & .admin-lower {
+      display: block;
+    }
+    & .section {
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    /* The segment already names the list; the count pill stays. */
+    & .section-title {
+      font-size: 0;
+    }
+    & .admin-key-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.75rem 0.5rem;
+      margin-bottom: 0.75rem;
+      padding: 0.875rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+
+      & > div {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+      }
+      & .field,
+      & .skel-bar {
+        width: 100%;
+        height: 2.75rem;
+      }
+      & .field {
+        font-size: 16px;
+        text-align: left;
+      }
+      & > .add-btn {
+        grid-column: 1 / -1;
+        justify-content: center;
+        height: 2.75rem;
+        font-size: 0.875rem;
+      }
+    }
+    /* "No rows" messages sit on a card too. */
+    & [data-segment-panel] > div:not(.section-title, .table-wrap) {
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+    }
+    & .led tbody tr:not(.row-card) {
+      overflow-wrap: anywhere;
+    }
+    & .led tbody tr.row-card {
+      margin-bottom: 0.5rem;
+      padding: 0.625rem 0.25rem 0.625rem 1rem;
+      background: var(--color-card);
+      border: 1px solid var(--color-line);
+      border-radius: 0.5rem;
+      overflow-wrap: anywhere;
+    }
+    & .led tbody tr.row-user {
+      grid-template-columns: 1.3fr 1fr 1fr 1fr;
+      align-content: start;
+      gap: 0.5rem 0.25rem;
+
+      & td {
+        font-size: 0.75rem;
+      }
+      /* Sized so "Providers" fits its column at 320px. */
+      & td[data-label]::before {
+        content: attr(data-label);
+        font-size: min(0.625rem, 2.7vw);
+        letter-spacing: 0;
+      }
+      & td[data-label="Email"] {
+        grid-area: 1 / 1 / auto / span 3;
+        align-self: center;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      & td[data-label="Email"] > div {
+        font-weight: 400;
+      }
+      & td[data-label="Email"]::before {
+        content: none;
+      }
+      & td.led-actions {
+        grid-area: 1 / 4;
+        justify-content: flex-end;
+        min-height: 2.75rem;
+      }
+      & td:is([data-label="Signed up"]) {
+        grid-area: 2 / 1;
+      }
+      & td:is([data-label="Providers"]) {
+        grid-area: 2 / 2;
+      }
+      & td:is([data-label="Channels"]) {
+        grid-area: 2 / 3;
+      }
+      & td:is([data-label="Expenses"]) {
+        grid-area: 2 / 4;
+      }
+    }
+    & .led tbody tr.row-key {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+
+      & td:is([data-label="Uses"], [data-label="Expires"]) {
+        display: none;
+      }
+      & td[data-label="Key"] {
+        grid-area: 1 / 1;
+        font-size: 0.8125rem;
+      }
+      & td[data-label="Status"] {
+        grid-area: 1 / 2;
+      }
+      & td.led-actions {
+        grid-area: 1 / 3;
+        justify-content: flex-end;
+      }
+    }
+    & .led td[data-label="Assign to"] form {
+      flex-wrap: wrap;
+    }
+    & .led td[data-label="Assign to"] .field {
+      flex: 1 1 10rem;
+      width: auto;
+      height: 2.75rem;
+      font-size: 16px;
+    }
+    & .led td[data-label="Assign to"] .btn-secondary {
+      min-height: 2.75rem;
+    }
+  }
+}
+
+/* Likewise an upcoming bill's name, so its amount drops underneath. */
+@media (max-width: 359px) {
+  .led tbody tr.row-card.row-upcoming:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    & td[data-label="Amount"] {
+      grid-area: 2 / 2;
+    }
+  }
+}
+
+/* Beside the amount and three buttons a bill's name and channel get too little
+   room on a small phone, so the amount goes above the buttons. */
+@media (max-width: 389px) {
+  .led tbody tr.row-card.row-bill:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+      justify-self: end;
+      padding-right: 0.5rem;
+    }
+    & td.led-actions {
+      grid-area: 2 / 3;
+      justify-self: end;
+    }
+  }
+}
+/* A long amount does the same at any phone width, and would break the name
+   mid-word, so it gets the same stacked layout. */
+@media (min-width: 390px) and (max-width: 767px) {
+  .led tbody tr.row-card.row-bill.row-bill-big:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+
+    & td[data-label="Amount"] {
+      grid-area: 1 / 3;
+      justify-self: end;
+      padding-right: 0.5rem;
+    }
+    & td.led-actions {
+      grid-area: 2 / 3;
+      justify-self: end;
+    }
+  }
+}
+/* The channel and its QR button flow as text: a long name wraps instead of
+   squeezing the button or running under the amount. */
+@media (max-width: 767px) {
+  .led tbody tr.row-card.row-bill td[data-label="Channel"] {
+    overflow-wrap: anywhere;
+
+    & [class*="view-"] > .inline-flex {
+      display: inline;
+    }
+    & .icon-btn {
+      margin-block: -0.5rem;
+      vertical-align: middle;
+    }
+  }
+}
+
+/* A long amount would squeeze an asset's name to a few letters a line. */
+@media (max-width: 359px) {
+  .led tbody tr.row-card.row-asset:not(:has(.led-actions > .hidden[class*="view-"])) {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    & td[data-label="Amount"] {
+      grid-area: 3 / 1;
+    }
+    & td.led-actions {
+      grid-area: 1 / 2 / span 3;
+    }
+  }
+}
+
+/* The one-time card's meta line repeats cells the table already shows. */
+.row-meta {
+  display: none;
+}
+
+/* Payout headers only exist for the phone's cards. */
+@media (min-width: 768px) {
+  .led tr.group-head {
+    display: none;
+  }
+}
+
+/* "+ Add" closes its table with no line under it, and leaves no empty row
+   behind while its new row is open. */
+.led tr.tr-add-btn > td {
+  border-bottom: 0;
+}
+.led tbody tr.tr-add-btn:has(.add-btn.hidden) {
+  display: none;
+}
+
+/* Rows filtered out or on another page (static/js/list-tools.js). Unlayered
+   and !important so it also beats the mobile card layout's display:grid. */
+.list-row-hidden {
+  display: none !important;
+}
+
+/* Column widths shared between related tables (#270). Each table has one
+   unsized column that takes the rest; the min-widths keep it from collapsing
+   (the .table-wrap scrolls instead). Desktop only -- the mobile layout below
+   turns rows into cards. */
+@media (min-width: 768px) {
+  col.col-name {
+    width: 220px;
+  }
+  col.col-name-wide {
+    width: 280px;
+  }
+  col.col-channel {
+    width: 176px;
+  }
+  col.col-short {
+    width: 88px;
+  }
+  /* Room for a money field holding the largest amount, commas and symbol. */
+  col.col-num {
+    width: 148px;
+  }
+  col.col-date {
+    width: 156px;
+  }
+  col.col-actions {
+    width: 96px;
+  }
+  /* Right-aligned, so edit/delete line up whether or not a row has a third
+     button (QR, pause, round up), and check/cancel sit where they did. */
+  .led td.led-actions > div {
+    justify-content: flex-end;
+  }
+  .led input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--color-accent);
+  }
+  /* A row being added or edited. Top-aligned so the fields stay level when
+     the name has a second line under it; view-only cells and the buttons are
+     given the fields' height to stay level with them. */
+  .led tr.row-editing > td {
+    vertical-align: top;
+    background: color-mix(in srgb, var(--color-accent) 7%, transparent);
+  }
+  .led tr.row-editing .field {
+    height: 30px;
+  }
+  .led tr.row-editing select.field {
+    background: var(--color-card);
+    padding-inline: 0.375rem;
+  }
+  .led tr.row-editing input.field {
+    background: var(--color-card);
+  }
+  .led tr.row-editing td > [class*="view-"],
+  .led tr.row-editing td.led-actions > div,
+  .led tr.row-editing td > label {
+    min-height: 30px;
+  }
+  .led tr.row-editing td > span[class*="view-"],
+  .led tr.row-editing td > label {
+    display: flex;
+    align-items: center;
+  }
+  .led tr.row-editing td > span[class*="view-"].hidden {
+    display: none;
+  }
+  .led tr.row-editing td.num > div > .money {
+    flex: 1;
+  }
+  /* One line, running on under the other columns, which are empty there. */
+  .led tr.row-editing .ed-extras {
+    width: max-content;
+    flex-wrap: nowrap;
+  }
+  .led-ledger {
+    min-width: 38rem;
+  }
+  .led-goals {
+    min-width: 58rem;
+  }
+  .led-expenses {
+    min-width: 58rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1399px) {
+  col.col-name {
+    width: 180px;
+  }
+  col.col-name-wide {
+    width: 220px;
+  }
+  col.col-channel {
+    width: 144px;
+  }
+  /* Both expense tables give Category what the other columns leave; this is
+     the room its select needs to show "No category" (#285). */
+  .led-expenses col.col-name {
+    width: 156px;
+  }
+}
+
+/* Sign-up, sign-in and Terms on phones (#276). The rest of the sign-in styling
+   is in the shell's phone block above. */
+@media (max-width: 767px) {
+  .auth-signup-form {
+    gap: 1rem;
+  }
+  .auth-signup-form .checkbox-row {
+    align-items: center;
+  }
+  .auth-signup-form .checkbox-row input {
+    margin-top: 0;
+  }
+  .auth-footer-link {
+    display: block;
+    line-height: 44px;
+  }
+  .auth-footer-link::first-letter {
+    text-transform: uppercase;
+  }
+  .terms-page {
+    padding: 0;
+    background: var(--color-card);
+  }
+  .terms-column {
+    gap: 0;
+    padding: 0;
+  }
+  .terms-column > .brand-wordmark {
+    display: none;
+  }
+  .terms-head {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 0.5rem 1.25rem 0.875rem;
+    background: var(--color-card);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .terms-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2.75rem;
+  }
+  .terms-body {
+    gap: 1.25rem;
+    padding: 1rem 1.25rem 2rem;
+    border: 0;
+    font-size: 0.9375rem;
+    line-height: 1.5rem;
+  }
+  .terms-body div > p:first-child {
+    font-size: 1rem;
+  }
+}
+
+/* Setup steps 1-3 on phones (#276): a screen of their own on top of the
+   Expenses page. The banner becomes the header, the step's open add row the
+   form and its buttons the footer, so the POSTs are the desktop's. */
+.preset-more {
+  width: 100%;
+  height: 2.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+@media (max-width: 767px) {
+  body:has(.onboard-banner) .tabbar {
+    display: none;
+  }
+  body:has(.onboard-banner) .app-shell {
+    height: 100dvh;
+  }
+  #page-content.page:has(.onboard-banner) {
+    /* The footer rides up on an on-screen keyboard (--keyboard), so the room
+       under the fields has to grow with it. */
+    padding: 0 20px calc(140px + var(--keyboard, 0px) + env(safe-area-inset-bottom));
+    scroll-padding: 1rem 0 calc(140px + var(--keyboard, 0px) + env(safe-area-inset-bottom));
+    background: var(--color-card);
+  }
+
+  .expenses-lists:has(> .onboard-banner) {
+    & > .page-head,
+    & > .section:not(.section-onboarding-active),
+    & > .add-bar,
+    & .section-onboarding-active > :not(.table-wrap),
+    & .section-onboarding-active .led tbody tr:not([data-inline]) {
+      display: none !important;
+    }
+    & .section-onboarding-active {
+      display: block !important;
+      margin: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+    }
+
+    & > .onboard-banner {
+      display: block;
+      margin: 0 -20px 16px;
+      padding: 20px 20px 16px;
+      background: var(--color-card);
+      border: 0;
+      border-bottom: 1px solid var(--color-line);
+      border-radius: 0;
+    }
+    & .onboard-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    & .onboard-logout {
+      min-height: 44px;
+      margin-block: -0.5rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--color-ink-soft);
+      cursor: pointer;
+    }
+    & .onboard-progress {
+      width: auto;
+      margin: 16px 0 14px;
+    }
+    & .onboard-step-copy {
+      display: none;
+    }
+    & .onboard-title {
+      margin: 4px 0;
+      font-size: 1.5rem;
+      font-weight: 600;
+      line-height: 2rem;
+    }
+    & .onboard-sub {
+      font-size: 0.875rem;
+      color: var(--color-ink-soft);
+      overflow-wrap: anywhere;
+    }
+    /* --keyboard is set by static/js/sheets.js. */
+    & .onboard-skip {
+      position: fixed;
+      inset: auto 20px calc(var(--keyboard, 0px) + max(16px, env(safe-area-inset-bottom)));
+      z-index: 25;
+      height: 44px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--color-ink-soft);
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    & .led tbody tr[data-inline] {
+      display: flex !important;
+      flex-direction: column;
+      gap: 0.875rem;
+      margin: 0;
+      padding: 0;
+      background: none;
+      border: 0;
+
+      & > td {
+        padding: 0;
+        border: 0;
+      }
+      & td:empty,
+      & td[data-label="Paid"],
+      & td:is([data-label="Payout"], [data-label="Category"]):has(option:only-child) {
+        display: none;
+      }
+      & td[data-label]::before {
+        font-size: 0.6875rem;
+        margin-bottom: 0.25rem;
+      }
+      & td[data-label="Due"]::before {
+        content: "Due day (optional)";
+      }
+      & td[data-label="Amount"] {
+        order: 1;
+      }
+      & td:is([data-label="Channel"], [data-label="Payout"], [data-label="Category"], [data-label="Due"]) {
+        order: 2;
+      }
+      /* Bills read name, amount, channel; other steps keep their own order. */
+      & td[data-label="Name"]:has(~ td[data-label="Due"]) {
+        order: 0;
+      }
+      & .field {
+        width: 100%;
+        height: 44px;
+        font-size: 16px;
+        background: var(--color-card);
+      }
+      & input.field-mono {
+        text-align: left;
+      }
+      & .ed-extras {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      & td.led-actions {
+        position: fixed;
+        inset: auto 0 var(--keyboard, 0px);
+        z-index: 20;
+        padding: 12px 20px calc(48px + max(16px, env(safe-area-inset-bottom)));
+        background: var(--color-card);
+        border-top: 1px solid var(--color-line);
+
+        & .row-actions {
+          position: static;
+        }
+        & button[type="button"] {
+          display: none;
+        }
+        & button[type="submit"] {
+          width: 100%;
+          height: 46px;
+          justify-content: center;
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: var(--color-on-accent);
+          background: var(--color-accent);
+          border-radius: 6px;
+        }
+        & button[type="submit"]:disabled {
+          opacity: 0.45;
+        }
+        & button[type="submit"] svg {
+          display: none;
+        }
+        /* ::before, because a request's spinner takes ::after. */
+        & button[type="submit"]::before {
+          content: attr(data-sheet-text);
+        }
+      }
+    }
+
+    /* Add channel: the presets are on the page, then name, type and the extras.
+       The name cell's parts join the row's own flow to get that order. */
+    & #add-channel-row {
+      flex-flow: row wrap;
+      align-content: flex-start;
+
+      & > td {
+        flex: 0 0 100%;
+        min-width: 0;
+      }
+      & td:empty {
+        display: none;
+      }
+      & td[data-label="Name"],
+      & td[data-label="Name"] > div,
+      & td[data-label="Name"] .ed-extras {
+        display: contents;
+      }
+      & td[data-label="Name"]::before {
+        content: none;
+      }
+      & td[data-label="Name"] > div::before {
+        content: "Channel name";
+        order: 1;
+        flex: 0 0 100%;
+        margin-bottom: -0.625rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--color-ink-soft);
+      }
+      & td[data-label="Name"] :is(.name-badge, input.field) {
+        order: 1;
+        flex: 0 0 100%;
+      }
+      & td:is([data-label="Type"], [data-label="Actual balance"]) {
+        order: 2;
+      }
+      & :is(.color-field, .ed-file) {
+        order: 3;
+      }
+      & .color-field {
+        flex: 0 0 100%;
+      }
+      & .preset-popover-wrap {
+        flex: 0 0 100%;
+      }
+      & .preset-popover-wrap::before {
+        content: "Presets";
+        display: block;
+        margin-bottom: 0.375rem;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        letter-spacing: 0.025em;
+        text-transform: uppercase;
+        color: var(--color-ink-soft);
+      }
+      & .preset-trigger {
+        display: none;
+      }
+      & .preset-popover {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.5rem;
+        /* placePresetPopover's inline styles, left from a wider window, would
+           otherwise win. */
+        position: static !important;
+        width: 100%;
+        max-height: none !important;
+        padding: 0;
+        background: none;
+        border: 0;
+        box-shadow: none;
+        animation: none;
+      }
+      & .preset-group-label {
+        display: none;
+      }
+      & .preset-grid {
+        display: contents;
+      }
+      & .preset-tile {
+        min-width: 0;
+        min-height: 72px;
+        justify-content: center;
+        padding: 0.25rem;
+        border-width: 2px;
+      }
+      & .preset-tile[aria-pressed="true"] {
+        border-color: var(--color-accent);
+      }
+      & .preset-popover-wrap:not(.presets-all) .preset-tile:not(.preset-tile-featured) {
+        display: none;
+      }
+    }
+  }
+}
+/* The header stays put where there's height to spare for it and the footer. */
+@media (max-width: 767px) and (min-height: 700px) {
+  .expenses-lists:has(> .onboard-banner) > .onboard-banner {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+}
+
+/* Badges inside name fields and channel or category dropdowns, and the color
+   controls (#286). static/js/badges.js draws the badges. */
+.name-badge,
+.badge-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.badge-select:not(.has-badge) > .badge {
+  display: none;
+}
+:is(.name-badge, .badge-select) > .badge {
+  position: absolute;
+  left: 0.375rem;
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  pointer-events: none;
+}
+.led :is(.name-badge, .badge-select).has-badge > .field {
+  padding-left: 1.875rem;
+}
+/* Narrower in a table's dropdown, which has little room for the name. */
+.led .badge-select > .badge {
+  left: 0.25rem;
+  width: 15px;
+  height: 15px;
+  font-size: 6.5px;
+}
+.led .badge-select.has-badge > select.field {
+  padding-left: 1.375rem;
+  padding-right: 0;
+}
+.color-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.color-chip {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  /* The sheet's color row: the picker showing the current color, quick
+     swatches, then randomize. */
+  :is(.expenses-lists, .card-lists) .led tbody tr.row-editing:not(.hidden, [data-inline]),
+  .expenses-lists:has(> .onboard-banner) .led tbody tr[data-inline] {
+    & .color-field {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0;
+
+      &::before {
+        content: "Color";
+        flex: 0 0 100%;
+        margin-bottom: 0.375rem;
+        font-size: 0.6875rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--color-ink-soft);
+      }
+    }
+    & .ed-color,
+    & .color-chip,
+    & .color-random {
+      flex: 1 1 0;
+      max-width: 2.75rem;
+      min-width: 0;
+      height: 2.75rem;
+      border-radius: 999px;
+    }
+    /* Eight across on the narrowest phones, so they give up width first; the
+       picker stays round. */
+    & .ed-color {
+      height: auto;
+      aspect-ratio: 1;
+      align-self: center;
+      padding: 0.25rem;
+      border: 2px solid var(--color-line);
+      background: transparent;
+
+      &::-webkit-color-swatch-wrapper {
+        padding: 0;
+      }
+      &::-webkit-color-swatch {
+        border: 0;
+        border-radius: 999px;
+      }
+      &::-moz-color-swatch {
+        border: 0;
+        border-radius: 999px;
+      }
+    }
+    & .color-custom > .ed-color {
+      border-color: var(--color-accent);
+    }
+    & .color-chip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+
+      & > span {
+        width: 68%;
+        aspect-ratio: 1;
+        border-radius: 999px;
+      }
+      &[aria-pressed="true"] > span {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+    }
+    & .color-random {
+      justify-content: center;
+      border: 1px solid var(--color-line);
+    }
+  }
+  /* A sheet shows a dropdown's badge beside it, larger. */
+  :is(.expenses-lists, .card-lists) .led tbody tr.row-editing:not(.hidden, [data-inline]) {
+    & .badge-select.badge-select {
+      gap: 0.5rem;
+
+      & > .badge {
+        position: static;
+        transform: none;
+        width: 28px;
+        height: 28px;
+        font-size: 10px;
+      }
+      & > select.field {
+        padding-inline: 0.625rem;
+        flex: 1;
+      }
+    }
   }
 }

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import crud, schemas
 from app.config import settings
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
 @pytest.fixture
@@ -74,12 +74,15 @@ def test_admin_expense_count_includes_one_time_expenses(
     channel = crud.create_channel(db, schemas.ChannelCreate(name="Payroll"), TEST_USER_ID)
     crud.create_expense(
         db,
-        schemas.ExpenseCreate(name="Rent", amount=100, channel_id=channel.id),
+        schemas.ExpenseCreate(
+            payout_template_id=int(payout_id()), name="Rent", amount=100, channel_id=channel.id
+        ),
         TEST_USER_ID,
     )
     crud.create_one_time_expense(
         db,
         schemas.OneTimeExpenseCreate(
+            payout_template_id=int(payout_id()),
             name="Vet Visit",
             amount=50,
             channel_id=channel.id,

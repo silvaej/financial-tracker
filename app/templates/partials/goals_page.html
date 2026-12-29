@@ -1,28 +1,28 @@
 {% import "macros.html" as macros with context %}
-<div id="goals-page">
+{% set channel_options = [] %}
+{% for channel in goals|map(attribute="goal.channel")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% if goals|selectattr("goal.channel_id", "none")|list %}
+  {% set _ = channel_options.append(("none", "No channel")) %}
+{% endif %}
+{% set round_up_options = [('on', 'On'), ('off', 'Off')] %}
+<div id="goals-page" class="card-lists">
   <div class="page-head">
-    <div>
-      <div class="page-title">Goals</div>
-      <div class="page-sub">Savings targets and the pace to hit them</div>
-    </div>
+    <div>{{ macros.page_title("goals") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/goals/nudge/dismiss", "#goals-page", "Save toward something specific", "Set a target and fund it a little each payout — Goals track progress separately from your regular channel balances.") }}
-  <div class="section">
+  <div class="card summary-card phone-only">
+    <div class="card-label">Saved so far</div>
+    <div class="card-value">{{ macros.peso(saved_total) }}</div>
+    <div class="summary-note">
+      of {{ macros.peso(target_total) }} across {{ goals|length }} goal{{ "" if goals|length == 1 else "s" }}
+    </div>
+  </div>
+  <div class="section section-cards" data-list="goals">
     <div class="section-title">
-      <span>Goals<span class="pill">{{ goals_total }} total</span></span>
-      <input id="goal-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter goals by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/goals"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#goals-page"
-             hx-swap="outerHTML">
+      <span>Goals{{ macros.count_pill(goals|length, "total") }}</span>
+      {{ macros.filter_button('goals', 'goals') }}
     </div>
     <form id="add-goal-form"
           autocomplete="off"
@@ -31,15 +31,15 @@
           hx-swap="outerHTML">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led led-goals">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-56">
-          <col class="w-20">
+          <col class="col-name-wide">
+          <col class="col-channel">
+          <col class="col-num">
+          <col class="col-num">
+          <col class="col-short">
+          <col>
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -55,9 +55,23 @@
         <tbody>
           {% for item in goals %}
             {% set goal = item.goal %}
-            <tr>
+            <tr data-row
+                class="row-card row-goal"
+                data-sheet-title="Edit goal"
+                data-key="{{ goal.id }}"
+                data-f-name="{{ goal.name }}"
+                data-f-channel="{{ goal.channel_id or 'none' }}"
+                data-f-round-up="{{ 'on' if goal.round_up_to_hundred else 'off' }}"
+                data-f-target="{{ goal.target }}"
+                data-f-allocated="{{ goal.allocated }}"
+                data-f-months="{{ goal.months }}">
               <td data-label="Name">
                 <span class="view-goal-{{ goal.id }}">{{ goal.name }}</span>
+                <span class="card-only card-pct">{{ item.pct|round|int }}%</span>
+                <span class="card-only card-sub">
+                  {%- if goal.channel %}{{ goal.channel.name }} &middot; {% endif -%}
+                  {{ goal.months }} month{{ "" if goal.months == 1 else "s" }}
+                </span>
                 <form id="goal-edit-form-{{ goal.id }}"
                       hx-patch="/goals/{{ goal.id }}"
                       hx-target="#goals-page"
@@ -67,7 +81,9 @@
                   <input class="field"
                          type="text"
                          name="name"
+                         maxlength="255"
                          aria-label="Name"
+                         required
                          value="{{ goal.name }}">
                 </form>
               </td>
@@ -75,8 +91,6 @@
                 <span class="view-goal-{{ goal.id }}">
                   {% if goal.channel %}
                     {{ macros.channel_label(goal.channel) }}
-                  {% else %}
-                    &mdash;
                   {% endif %}
                 </span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center gap-1">
@@ -85,41 +99,21 @@
                           form="goal-edit-form-{{ goal.id }}"
                           aria-label="Channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if goal.channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, goal.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Target">
                 <span class="view-goal-{{ goal.id }}">{{ macros.peso(goal.target) }}</span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="target"
-                         form="goal-edit-form-{{ goal.id }}"
-                         aria-label="Target"
-                         value="{{ goal.target }}">
+                  {{ macros.money_input(name="target", value=goal.target, form="goal-edit-form-" ~ goal.id, label="Target", required=true) }}
                 </div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Allocated">
                 <span class="view-goal-{{ goal.id }}">{{ macros.peso(goal.allocated) }}</span>
                 <div class="edit-goal-{{ goal.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         min="0"
-                         name="allocated"
-                         form="goal-edit-form-{{ goal.id }}"
-                         aria-label="Allocated"
-                         value="{{ goal.allocated }}">
+                  {{ macros.money_input(name="allocated", value=goal.allocated, form="goal-edit-form-" ~ goal.id, label="Allocated") }}
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1">Also funded via Cash Flow</div>
               </td>
               <td class="num led-inline led-inline-3" data-label="Months">
                 <span class="view-goal-{{ goal.id }}">{{ goal.months }}</span>
@@ -128,9 +122,11 @@
                          type="number"
                          step="1"
                          min="1"
+                         max="{{ [goal.months, 1200]|max }}"
                          name="months"
                          form="goal-edit-form-{{ goal.id }}"
                          aria-label="Months"
+                         required
                          value="{{ goal.months }}">
                 </div>
               </td>
@@ -138,30 +134,32 @@
                 <div class="bar-track">
                   <div class="bar-fill" style="width: {{ item.pct }}%"></div>
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1">
-                  {{ item.pct|round|int }}% &middot; {{ macros.peso(item.remaining) }} left &middot; {{ macros.peso(item.monthly_needed) }}/mo &middot; {{ macros.peso(item.per_payout) }}/payout
+                <div class="text-[11px] text-ink-soft mt-1 card-hide">
+                  {{ item.pct|round|int }}% &middot; {{ macros.peso(item.per_payout) }}/payout
                 </div>
-                <label class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-1">
-                  <input type="checkbox"
-                         name="round_up_to_hundred"
-                         form="goal-edit-form-{{ goal.id }}"
-                         hx-patch="/goals/{{ goal.id }}"
-                         hx-include="#goal-edit-form-{{ goal.id }}, [form='goal-edit-form-{{ goal.id }}']"
-                         hx-target="#goals-page"
-                         hx-swap="outerHTML"
-                         hx-trigger="change"
-                         {{ "checked" if goal.round_up_to_hundred else "" }}>
-                  Round up to nearest {{ currency_symbol }}100
-                </label>
+                <div class="card-only card-split">
+                  <span>{{ macros.peso(goal.allocated) }}</span>
+                  <span>{{ macros.peso(goal.target) }}</span>
+                </div>
               </td>
               <td class="led-actions">
                 <div class="view-goal-{{ goal.id }} flex items-center gap-1">
+                  <span class="card-only card-foot">{{ macros.peso(item.per_payout) }}/payout</span>
+                  <button type="button"
+                          class="icon-btn icon-btn-toggle"
+                          title="Round up to nearest {{ currency_symbol }}100"
+                          aria-label="Round up to nearest {{ currency_symbol }}100"
+                          aria-pressed="{{ 'true' if goal.round_up_to_hundred else 'false' }}"
+                          hx-patch="/goals/{{ goal.id }}/round-up"
+                          hx-vals='{"round_up_to_hundred": {{ "false" if goal.round_up_to_hundred else "true" }}}'
+                          hx-target="#goals-page"
+                          hx-swap="outerHTML">{{ macros.icon_round_up() }}</button>
                   <button type="button"
                           class="icon-btn hover:bg-accent/15 hover:text-accent"
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('goal-{{ goal.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/goals/{{ goal.id }}"
@@ -169,23 +167,13 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this goal?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-goal-{{ goal.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="goal-edit-form-{{ goal.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('goal-{{ goal.id }}', 'goal-edit-form-{{ goal.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('goal-' ~ goal.id, 'goal-edit-form-' ~ goal.id) }}
               </td>
             </tr>
           {% else %}
             {{ macros.empty_row(7, 'goals') }}
           {% endfor %}
+          {{ macros.nomatch_row(7, 'goals') }}
           <tr class="tr-add-btn">
             <td colspan="7">
               <button type="button"
@@ -194,11 +182,15 @@
                       onclick="toggleAddRow('add-goal-row', this)">+ Add</button>
             </td>
           </tr>
-          <tr id="add-goal-row" class="hidden">
+          <tr id="add-goal-row"
+              class="row-editing hidden"
+              data-sheet-title="Add goal"
+              data-add-trigger="add-goal-trigger">
             <td data-label="Name">
               <input class="field"
                      type="text"
                      name="name"
+                     maxlength="255"
                      form="add-goal-form"
                      placeholder="Goal name"
                      aria-label="Goal name"
@@ -210,34 +202,19 @@
                       form="add-goal-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}<option value="{{ channel.id }}">{{ channel.name }}</option>{% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
               </select>
             </td>
             <td class="num led-inline led-inline-3" data-label="Target">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="target"
-                       form="add-goal-form"
-                       placeholder="Target"
-                       aria-label="Target"
-                       required>
+                {{ macros.money_input(name="target", form="add-goal-form", label="Target", placeholder="Target", required=true) }}
               </div>
             </td>
             <td class="num led-inline led-inline-3"
                 data-label="Allocated"
                 title="A starting balance if you already had savings toward this goal -- set once here, then funded going forward via Cash Flow goal contributions">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="allocated"
-                       form="add-goal-form"
-                       placeholder="0"
-                       aria-label="Starting allocated">
+                {{ macros.money_input(name="allocated", form="add-goal-form", label="Starting allocated", placeholder="0") }}
               </div>
             </td>
             <td class="num led-inline led-inline-3" data-label="Months">
@@ -245,6 +222,7 @@
                      type="number"
                      step="1"
                      min="1"
+                     max="1200"
                      name="months"
                      form="add-goal-form"
                      placeholder="1"
@@ -256,17 +234,21 @@
                 Round up to nearest {{ currency_symbol }}100
               </label>
             </td>
-            <td>
-              <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-goal-form">Add</button>
-                <button type="button"
-                        class="btn-secondary"
-                        onclick="cancelAddRow('add-goal-row', 'add-goal-trigger', 'add-goal-form')">Cancel</button>
-              </div>
-            </td>
+            {{ macros.add_actions('goal', 'Add goal') }}
           </tr>
         </tbody>
       </table>
     </div>
+    {{ macros.pager(goals|length) }}
+    {{ macros.filter_dialog("goals", "goals", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+        {"key": "round-up", "label": "Round up to " ~ currency_symbol ~ "100", "type": "chips", "options": round_up_options},
+        {"key": "target", "label": "Target", "type": "range", "money": true},
+        {"key": "allocated", "label": "Allocated", "type": "range", "money": true},
+        {"key": "months", "label": "Months", "type": "range"}
+        ]) }}
   </div>
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
+  {{ macros.add_bar('Add goal', {'data-add-row': 'add-goal-row', 'data-add-trigger': 'add-goal-trigger'}) }}
 </div>

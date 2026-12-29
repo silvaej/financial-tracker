@@ -1,28 +1,25 @@
-﻿{% import "macros.html" as macros with context %}
-<div id="credit-page">
+{% import "macros.html" as macros with context %}
+{% set channel_options = [] %}
+{% for channel in credit_lines|map(attribute="line.channel")|reject("none")|unique(attribute="id")|sort(attribute="name") %}
+  {% set _ = channel_options.append((channel.id, channel.name)) %}
+{% endfor %}
+{% if credit_lines|selectattr("line.channel_id", "none")|list %}
+  {% set _ = channel_options.append(("none", "No channel")) %}
+{% endif %}
+<div id="credit-page" class="card-lists">
   <div class="page-head">
-    <div>
-      <div class="page-title">Credit</div>
-      <div class="page-sub">Credit lines and how close they are to their limit</div>
-    </div>
+    <div>{{ macros.page_title("credit") }}</div>
   </div>
   {{ macros.nudge_banner(show_nudge, "/credit/nudge/dismiss", "#credit-page", "Keep an eye on utilization", "Add a credit card or line here to see how close it is to its limit at a glance.") }}
-  <div class="section">
+  <div class="card summary-card phone-only">
+    <div class="card-label">Used across {{ credit_lines|length }} line{{ "" if credit_lines|length == 1 else "s" }}</div>
+    <div class="card-value">{{ macros.peso(used_total) }}</div>
+    <div class="summary-note">of {{ macros.peso(limit_total) }} limit &middot; {{ used_pct|round|int }}%</div>
+  </div>
+  <div class="section section-cards" data-list="credit">
     <div class="section-title">
-      <span>Credit lines<span class="pill">{{ credit_lines_total }} total</span></span>
-      <input id="credit-line-search"
-             class="field w-full sm:w-48"
-             type="search"
-             name="q"
-             value="{{ q }}"
-             placeholder="Filter by name&hellip;"
-             aria-label="Filter credit lines by name"
-             autocomplete="off"
-             hx-preserve
-             hx-get="/credit"
-             hx-trigger="keyup changed delay:300ms, search"
-             hx-target="#credit-page"
-             hx-swap="outerHTML">
+      <span>Credit lines{{ macros.count_pill(credit_lines|length, "total") }}</span>
+      {{ macros.filter_button('credit', 'credit lines') }}
     </div>
     <form id="add-credit-form"
           autocomplete="off"
@@ -31,14 +28,14 @@
           hx-swap="outerHTML">
     </form>
     <div class="table-wrap">
-      <table class="led">
+      <table class="led led-goals">
         <colgroup>
-          <col class="min-w-28">
-          <col class="w-36">
-          <col class="w-24">
-          <col class="w-24">
-          <col class="w-44">
-          <col class="w-20">
+          <col class="col-name-wide">
+          <col class="col-channel">
+          <col class="col-num">
+          <col class="col-num">
+          <col>
+          <col class="col-actions">
         </colgroup>
         <thead>
           <tr>
@@ -53,7 +50,15 @@
         <tbody>
           {% for item in credit_lines %}
             {% set line = item.line %}
-            <tr>
+            <tr data-row
+                class="row-card row-credit"
+                data-sheet-title="Edit credit line"
+                data-key="{{ line.id }}"
+                data-f-name="{{ line.name }}"
+                data-f-channel="{{ line.channel_id or 'none' }}"
+                data-f-utilization="{{ item.pct|round|int }}"
+                data-f-limit="{{ line.limit }}"
+                data-f-used="{{ line.used }}">
               <td class="led-inline led-inline-2" data-label="Name">
                 <span class="view-credit-{{ line.id }}">{{ line.name }}</span>
                 <form id="credit-edit-form-{{ line.id }}"
@@ -65,7 +70,9 @@
                   <input class="field"
                          type="text"
                          name="name"
+                         maxlength="255"
                          aria-label="Name"
+                         required
                          value="{{ line.name }}">
                 </form>
               </td>
@@ -73,8 +80,6 @@
                 <span class="view-credit-{{ line.id }}">
                   {% if line.channel %}
                     {{ macros.channel_label(line.channel) }}
-                  {% else %}
-                    &mdash;
                   {% endif %}
                 </span>
                 <div class="edit-credit-{{ line.id }} hidden items-center gap-1">
@@ -83,51 +88,46 @@
                           form="credit-edit-form-{{ line.id }}"
                           aria-label="Channel">
                     <option value="">No channel</option>
-                    {% for channel in channels %}
-                      <option value="{{ channel.id }}"
-                              {{ "selected" if line.channel_id == channel.id else "" }}>{{ channel.name }}
-                      </option>
-                    {% endfor %}
+                    {% for channel in channels %}{{ macros.channel_option(channel, line.channel_id == channel.id) }}{% endfor %}
                   </select>
                 </div>
               </td>
               <td class="num led-inline led-inline-2" data-label="Limit">
                 <span class="view-credit-{{ line.id }}">{{ macros.peso(line.limit) }}</span>
                 <div class="edit-credit-{{ line.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="limit"
-                         form="credit-edit-form-{{ line.id }}"
-                         aria-label="Limit"
-                         value="{{ line.limit }}">
+                  {{ macros.money_input(name="limit", value=line.limit, form="credit-edit-form-" ~ line.id, label="Limit", required=true) }}
                 </div>
               </td>
               <td class="num led-inline led-inline-2" data-label="Used">
                 <span class="view-credit-{{ line.id }}">{{ macros.peso(line.used) }}</span>
+                {% if item.level == "amber" %}
+                  <span class="card-only warn-pill warn-amber">Near limit</span>
+                {% elif item.level == "red" %}
+                  <span class="card-only warn-pill warn-red">Over limit</span>
+                {% endif %}
                 <div class="edit-credit-{{ line.id }} hidden items-center justify-end gap-1">
-                  <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                  <input class="field field-mono w-24"
-                         type="number"
-                         step="0.01"
-                         name="used"
-                         form="credit-edit-form-{{ line.id }}"
-                         aria-label="Used"
-                         value="{{ line.used }}">
+                  {{ macros.money_input(name="used", value=line.used, form="credit-edit-form-" ~ line.id, label="Used", required=true) }}
                 </div>
               </td>
               <td data-label="Utilization">
                 <div class="bar-track">
                   <div class="bar-fill" style="width: {{ [item.pct, 100]|min }}%"></div>
                 </div>
-                <div class="text-[11px] text-ink-soft mt-1 flex items-center gap-1.5">
+                <div class="text-[11px] text-ink-soft mt-1 flex items-center gap-1.5 card-hide">
                   <span>{{ item.pct|round|int }}%</span>
                   {% if item.level == "amber" %}
                     <span class="warn-pill warn-amber">Near limit</span>
                   {% elif item.level == "red" %}
                     <span class="warn-pill warn-red">Over limit</span>
                   {% endif %}
+                </div>
+                <div class="card-only card-split">
+                  <span>{{ item.pct|round|int }}% used</span>
+                  <span>Limit {{ macros.peso(line.limit) }}</span>
+                </div>
+                <div class="card-only card-split card-total">
+                  <span>Available</span>
+                  <span>{{ macros.peso(item.available) }}</span>
                 </div>
               </td>
               <td class="led-actions">
@@ -137,7 +137,7 @@
                           title="Edit"
                           aria-label="Edit"
                           onclick="toggleEditMode('credit-{{ line.id }}')">{{ macros.icon_edit() }}</button>
-                  <button class="icon-btn"
+                  <button class="icon-btn icon-btn-danger"
                           title="Delete"
                           aria-label="Delete"
                           hx-delete="/credit/{{ line.id }}"
@@ -145,23 +145,13 @@
                           hx-swap="outerHTML"
                           hx-confirm="Delete this credit line?">{{ macros.icon_delete() }}</button>
                 </div>
-                <div class="edit-credit-{{ line.id }} hidden items-center gap-1">
-                  <button type="submit"
-                          form="credit-edit-form-{{ line.id }}"
-                          class="icon-btn hover:bg-accent/15 hover:text-accent"
-                          title="Save"
-                          aria-label="Save">{{ macros.icon_save() }}</button>
-                  <button type="button"
-                          class="icon-btn hover:bg-paper-dim hover:text-ink"
-                          title="Cancel"
-                          aria-label="Cancel"
-                          onclick="cancelEdit('credit-{{ line.id }}', 'credit-edit-form-{{ line.id }}')">{{ macros.icon_cancel() }}</button>
-                </div>
+                {{ macros.edit_actions('credit-' ~ line.id, 'credit-edit-form-' ~ line.id) }}
               </td>
             </tr>
           {% else %}
             {{ macros.empty_row(6, 'credit lines') }}
           {% endfor %}
+          {{ macros.nomatch_row(6, 'credit lines') }}
           <tr class="tr-add-btn">
             <td colspan="6">
               <button type="button"
@@ -170,11 +160,15 @@
                       onclick="toggleAddRow('add-credit-row', this)">+ Add</button>
             </td>
           </tr>
-          <tr id="add-credit-row" class="hidden">
+          <tr id="add-credit-row"
+              class="row-editing hidden"
+              data-sheet-title="Add credit line"
+              data-add-trigger="add-credit-trigger">
             <td class="led-inline led-inline-2" data-label="Name">
               <input class="field"
                      type="text"
                      name="name"
+                     maxlength="255"
                      form="add-credit-form"
                      placeholder="Credit line name"
                      aria-label="Credit line name"
@@ -186,48 +180,34 @@
                       form="add-credit-form"
                       aria-label="Channel">
                 <option value="">No channel</option>
-                {% for channel in channels %}
-                  <option value="{{ channel.id }}">{{ channel.name }}</option>
-                {% endfor %}
+                {% for channel in channels %}{{ macros.channel_option(channel) }}{% endfor %}
               </select>
             </td>
             <td class="num led-inline led-inline-2" data-label="Limit">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="limit"
-                       form="add-credit-form"
-                       placeholder="Limit"
-                       aria-label="Limit"
-                       required>
+                {{ macros.money_input(name="limit", form="add-credit-form", label="Limit", placeholder="Limit", required=true) }}
               </div>
             </td>
             <td class="num led-inline led-inline-2" data-label="Used">
               <div class="flex items-center justify-end gap-1">
-                <span class="text-ink-soft text-sm">{{ currency_symbol }}</span>
-                <input class="field field-mono w-24"
-                       type="number"
-                       step="0.01"
-                       name="used"
-                       form="add-credit-form"
-                       placeholder="0"
-                       aria-label="Used">
+                {{ macros.money_input(name="used", form="add-credit-form", label="Used", placeholder="0") }}
               </div>
             </td>
             <td></td>
-            <td>
-              <div class="flex items-center gap-2">
-                <button class="add-btn mt-0" type="submit" form="add-credit-form">Add</button>
-                <button type="button"
-                        class="btn-secondary"
-                        onclick="cancelAddRow('add-credit-row', 'add-credit-trigger', 'add-credit-form')">Cancel</button>
-              </div>
-            </td>
+            {{ macros.add_actions('credit', 'Add credit line') }}
           </tr>
         </tbody>
       </table>
     </div>
+    {{ macros.pager(credit_lines|length) }}
+    {{ macros.filter_dialog("credit", "credit lines", [
+        {"key": "name", "label": "Name contains", "type": "text"},
+        {"key": "channel", "label": "Channel", "type": "chips", "options": channel_options},
+        {"key": "utilization", "label": "Utilization %", "type": "range"},
+        {"key": "limit", "label": "Limit", "type": "range", "money": true},
+        {"key": "used", "label": "Used", "type": "range", "money": true}
+        ]) }}
   </div>
+  <div class="row-sheet-backdrop" data-sheet-backdrop></div>
+  {{ macros.add_bar('Add credit line', {'data-add-row': 'add-credit-row', 'data-add-trigger': 'add-credit-trigger'}) }}
 </div>

@@ -1,7 +1,10 @@
 {% import "macros.html" as macros %}
 <div class="flex flex-col gap-5">
   <input type="hidden" name="invite_key" value="{{ invite_key or '' }}">
-  {% if key_error %}<p class="text-sm text-rust">{{ key_error }}</p>{% endif %}
+  {# With no key at all, the phone layout says what to do under the buttons instead. #}
+  {% if key_error %}
+    <p class="text-sm text-rust{{ ' max-md:hidden' if not invite_key }}">{{ key_error }}</p>
+  {% endif %}
   <div class="provider-stack">
     <button type="submit"
             formaction="/auth/google/start"
@@ -18,4 +21,5 @@
       Continue with GitHub
     </button>
   </div>
+  {% if not invite_key %}<p class="md:hidden text-xs text-ink-soft text-center">Open your invite link to continue</p>{% endif %}
 </div>

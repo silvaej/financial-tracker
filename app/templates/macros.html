@@ -4,12 +4,12 @@
          src="/channels/{{ channel.id }}/logo"
          alt="{{ channel.name }} logo">
   {% elif channel.badge_label %}
-    <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }}"
+    <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }} {{ 'text-white' if badge_text_is_white(channel.color) else 'text-black' }}"
           style="background: {{ channel.color }}">{{ channel.badge_label }}</span>
   {% else %}
     {% set words = channel.name.split() %}
     {% set initials = (words[0][0] ~ (words[1][0] if words|length > 1 else "")) | upper %}
-    <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }}"
+    <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }} {{ 'text-white' if badge_text_is_white(channel.color) else 'text-black' }}"
           style="background: {{ channel.color }}">{{ initials }}</span>
   {% endif %}
 {% endmacro %}
@@ -19,7 +19,7 @@
      back through, just the initials treatment. #}
   {% set words = name.split() %}
   {% set initials = (words[0][0] ~ (words[1][0] if words|length > 1 else "")) | upper %}
-  <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }}"
+  <span class="badge {{ 'badge-md' if size >= 18 else 'badge-sm' }} {{ 'text-white' if badge_text_is_white(color) else 'text-black' }}"
         style="background: {{ color }}">{{ initials }}</span>
 {% endmacro %}
 {% macro channel_name(channel, max_len=18) %}
@@ -38,13 +38,13 @@
     {% set name = user.display_name if user and user.display_name else (user.email.split('@')[0] if user else '') %}
     {% set words = name.split() %}
     {% set initials = ((words[0][0] ~ (words[1][0] if words|length > 1 else '')) if words else '?') | upper %}
-    <span class="badge {{ size_class }} bg-accent">{{ initials }}</span>
+    <span class="badge {{ size_class }} bg-accent text-on-accent">{{ initials }}</span>
   {% endif %}
 {% endmacro %}
 {% macro empty_row(colspan, label) %}
   <tr>
     <td colspan="{{ colspan }}"
-        class="text-center text-ink-soft text-sm py-3">------------ No {{ label }} yet ------------</td>
+        class="text-center text-ink-soft text-sm py-3">No {{ label }} yet</td>
   </tr>
 {% endmacro %}
 {% macro empty_state(label) %}
@@ -79,6 +79,32 @@
 {% macro peso(amount) -%}
   {{- '-' if amount < 0 else '' }}{{ currency_symbol }}{{ "{:,.2f}".format(amount|abs) }}
 {%- endmacro %}
+{# Every money field (#284): the user's currency symbol inside the box, and
+   commas added while typing (static/js/money.js). A text input, since number
+   inputs refuse commas; schemas.Money strips them again on the server. #}
+{% macro money_input(name=None, value=None, form=None, label=None, placeholder=None, required=False, negative=False, width="w-24", attrs={}) %}
+  <span class="money font-mono {{ width }}">
+    <span class="money-symbol" aria-hidden="true">{{ currency_symbol }}</span>
+    <input class="field field-mono"
+           type="text"
+           inputmode="decimal"
+           autocomplete="off"
+           data-money
+           {% if negative %}data-negative{% endif %}
+           {% if name %}name="{{ name }}"{% endif %}
+           {% if value is not none %}value="{{ '{:,.2f}'.format(value) }}"{% endif %}
+           {% if form %}form="{{ form }}"{% endif %}
+           {% if label %}aria-label="{{ label }}"{% endif %}
+           {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+           {% if required %}required{% endif %}
+           {{- attrs|xmlattr }}>
+  </span>
+{% endmacro %}
+{# A date saved from a date input. base.html rewrites the text the way this
+   browser's own date field writes it (#285); this is the no-JS fallback. #}
+{% macro saved_date(value) -%}
+  <time class="js-date" datetime="{{ value.isoformat() }}">{{ value.strftime("%m/%d/%Y") }}</time>
+{%- endmacro %}
 {% macro icon_edit() %}
   <svg class="w-3.5 h-3.5"
        viewBox="0 0 24 24"
@@ -95,6 +121,15 @@
        stroke="currentColor"
        stroke-width="1.7">
     <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+  </svg>
+{% endmacro %}
+{% macro icon_round_up() %}
+  <svg class="w-3.5 h-3.5"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="1.7">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14M12 20V9m-4.5 4.5L12 9l4.5 4.5" />
   </svg>
 {% endmacro %}
 {% macro icon_save() %}
@@ -114,6 +149,55 @@
        stroke-width="1.7">
     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
   </svg>
+{% endmacro %}
+{# Add and edit rows end in a check and a cancel icon (#283). The check stays
+   disabled until the form's required fields are filled (base.html). #}
+{% macro row_submit(form_id, label, sheet_text=None) %}
+  {# data-sheet-text is the button's visible text in a phone sheet (#276). #}
+  <button type="submit"
+          data-sheet-text="{{ sheet_text or label }}"
+          form="{{ form_id }}"
+          class="icon-btn hover:bg-accent/15 hover:text-accent"
+          title="{{ label }}"
+          aria-label="{{ label }}">{{ icon_save() }}</button>
+{% endmacro %}
+{% macro edit_actions(key, form_id) %}
+  <div class="edit-{{ key }} hidden items-center gap-1">
+    {{ row_submit(form_id, "Save") }}
+    <button type="button"
+            class="icon-btn hover:bg-paper-dim hover:text-ink"
+            title="Cancel"
+            aria-label="Cancel"
+            data-sheet-text="Cancel"
+            onclick="cancelEdit('{{ key }}', '{{ form_id }}')">{{ icon_cancel() }}</button>
+  </div>
+{% endmacro %}
+{# The new row's actions cell. slug names its add-<slug>-row/-trigger/-form. #}
+{% macro add_actions(slug, sheet_text=None) %}
+  <td class="led-actions">
+    <div class="row-actions flex items-center gap-1">
+      {{ row_submit("add-" ~ slug ~ "-form", "Add", sheet_text) }}
+      <button type="button"
+              class="icon-btn hover:bg-paper-dim hover:text-ink"
+              title="Cancel"
+              aria-label="Cancel"
+              data-sheet-text="Cancel"
+              onclick="cancelAddRow('add-{{ slug }}-row', 'add-{{ slug }}-trigger', 'add-{{ slug }}-form')">{{ icon_cancel() }}</button>
+    </div>
+  </td>
+{% endmacro %}
+{# "+ Logo"-style text link over a file input, which stays focusable. base.html
+   swaps in the chosen file's name. #}
+{% macro file_link(name, label, form=None, accept="image/png,image/jpeg,image/webp,image/gif", title=None) %}
+  <label class="ed-link ed-file" {% if title %}title="{{ title }}"{% endif %}>
+    <span data-file-text="+ {{ label }}">+ {{ label }}</span>
+    <input class="sr-only"
+           type="file"
+           name="{{ name }}"
+           {% if form %}form="{{ form }}"{% endif %}
+           accept="{{ accept }}"
+           aria-label="{{ label }}">
+  </label>
 {% endmacro %}
 {% macro icon_eye() %}
   <svg class="w-4 h-4"
@@ -208,12 +292,12 @@
 {% endmacro %}
 {% macro brand_wordmark(size='md') %}
   {# "beta" reads as a version marker (like a trademark tag), not a promotional
-     badge -- deliberately plain superscript text in the mono face rather than
+     badge -- deliberately plain superscript text rather than
      a filled pill. See issue #131. #}
   <div class="brand-wordmark brand-wordmark-{{ size }}">Vantage<span class="brand-wordmark-beta">beta</span></div>
 {% endmacro %}
 {% macro icon_google() %}
-  <svg class="w-[18px] h-[18px]" viewBox="0 0 18 18">
+  <svg class="w-[18px] h-[18px]" viewBox="0 0 18 18" aria-hidden="true">
     <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84c-.21 1.13-.85 2.09-1.81 2.73v2.27h2.92c1.71-1.57 2.69-3.89 2.69-6.64z" />
     <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.27c-.81.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33C2.44 15.98 5.48 18 9 18z" />
     <path fill="#FBBC05" d="M3.97 10.7c-.18-.54-.28-1.11-.28-1.7s.1-1.16.28-1.7V4.97H.96A8.996 8.996 0 000 9c0 1.45.35 2.83.96 4.03l3.01-2.33z" />
@@ -221,7 +305,310 @@
   </svg>
 {% endmacro %}
 {% macro icon_github() %}
-  <svg class="w-[18px] h-[18px]" viewBox="0 0 16 16" fill="currentColor">
+  <svg class="w-[18px] h-[18px]"
+       viewBox="0 0 16 16"
+       fill="currentColor"
+       aria-hidden="true">
     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z" />
   </svg>
+{% endmacro %}
+{% macro info_title(title, description, interactive=true, phone_description=None) %}
+  {# Page title with its one-line description behind an info icon (#270). The
+     button is what makes hover, keyboard focus and tap all work; tap is
+     handled in static/js/list-tools.js because iOS does not focus a button
+     on tap. interactive=false is for the aria-hidden loading skeletons. #}
+  {% set tip_id = 'about-' ~ title|lower|replace(' ', '-') %}
+  <div class="page-title">
+    {{ title }}
+    {% if interactive %}
+      <span class="info-wrap">
+        <button type="button"
+                class="info"
+                aria-label="About {{ title }}"
+                aria-describedby="{{ tip_id }}">{{ icon_info() }}</button>
+        <span class="info-tip" role="tooltip" id="{{ tip_id }}">
+          {%- if phone_description -%}
+            <span class="max-md:hidden">{{ description }}</span><span class="md:hidden">{{ phone_description }}</span>
+          {%- else -%}
+            {{ description }}
+          {%- endif -%}
+        </span>
+      </span>
+    {% else %}
+      <span class="info">{{ icon_info() }}</span>
+    {% endif %}
+  </div>
+{% endmacro %}
+{# The signed-in pages' titles and descriptions, in one place so each page and
+   its loading skeleton (partials/page_skeletons.html) can't drift apart. #}
+{% macro page_title(page, interactive=true) %}
+  {# djlint:off #}
+  {% set titles = {
+    "overview": ("Overview", "Net worth and progress at a glance"),
+    "expenses": ("Expenses", "Channels, recurring payouts, and recurring bills"),
+    "cashflow": ("Cash Flow", "Drag channels and goals onto the canvas, connect them, then press Save"),
+    "goals": ("Goals", "Savings targets and the pace to hit them"),
+    "credit": ("Credit", "Credit lines and how close they are to their limit"),
+    "assets": ("Assets", "What you own, at a glance"),
+    "calendar": ("Calendar", "Bills, one-time expenses and expected payouts for the month, at a glance"),
+    "account": ("Account", "Manage your profile and preferences"),
+    "admin": ("Admin", "User accounts, invite keys, and orphaned data hygiene")
+  } %}
+  {# djlint:on #}
+  {# Where the phone layout (#276) works differently. #}
+  {% set phone = {"cashflow": "Where each payout goes"} %}
+  {{ info_title(titles[page][0], titles[page][1], interactive, phone.get(page) ) }}
+{% endmacro %}
+{% macro icon_info() %}
+  <svg class="w-4 h-4"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="1.8"
+       aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <path stroke-linecap="round" d="M12 11v5M12 8h.01" />
+  </svg>
+{% endmacro %}
+{# Shared list pieces (#270): filter button and dialog, "no match" row and
+   pager. All filtering and paging happens in static/js/list-tools.js, which
+   reads data-row / data-f-* attributes inside the enclosing [data-list]. #}
+{% macro count_pill(total, unit) %}
+  {# "1 item", not "1 items". list-tools.js reads the same word back. #}
+  {% if total == 1 and unit == "items" %}
+    {% set unit = "item" %}
+  {% endif %}
+  <span class="pill"
+        data-list-pill
+        data-total="{{ total }}"
+        data-unit="{{ unit }}">{{ total }} {{ unit }}</span>
+{% endmacro %}
+{% macro filter_button(list_id, label) %}
+  <button type="button"
+          class="btn-secondary filter-btn"
+          data-filter-open="filter-{{ list_id }}"
+          aria-haspopup="dialog"
+          aria-label="Filter {{ label }}">
+    {{ icon_filter() }}
+    Filter
+    <span class="filter-count hidden" data-filter-count></span>
+  </button>
+{% endmacro %}
+{% macro icon_filter() %}
+  <svg class="w-3.5 h-3.5"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="2"
+       aria-hidden="true">
+    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M7 12h10M10 18h4" />
+  </svg>
+{% endmacro %}
+{% macro filter_dialog(list_id, label, fields) %}
+  <div class="filter-overlay hidden"
+       id="filter-{{ list_id }}"
+       data-filter-dialog>
+    <div class="card filter-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="filter-{{ list_id }}-title">
+      <div class="filter-head">
+        <span id="filter-{{ list_id }}-title">Filter {{ label }}</span>
+        <button type="button" class="icon-btn" aria-label="Close" data-filter-close>&times;</button>
+      </div>
+      {% for field in fields %}
+        <div class="filter-group"
+             data-filter-field="{{ field.key }}"
+             data-filter-type="{{ field.type }}">
+          <span class="filter-label">{{ field.label }}</span>
+          {% if field.type == 'text' %}
+            <input class="field"
+                   type="text"
+                   autocomplete="off"
+                   aria-label="{{ field.label }}"
+                   data-filter-input="text">
+          {% elif field.type == 'chips' %}
+            <div class="filter-chips" role="group" aria-label="{{ field.label }}">
+              {% for value, text in field.options %}
+                <button type="button"
+                        class="filter-chip"
+                        aria-pressed="false"
+                        data-filter-value="{{ value }}">{{ text }}</button>
+              {% else %}
+                <span class="text-xs text-ink-soft">Nothing to choose from yet</span>
+              {% endfor %}
+            </div>
+          {% elif field.money %}
+            <div class="filter-range">
+              {% for role, bound in [("min", "Minimum"), ("max", "Maximum")] %}
+                {{ money_input(label=field.label ~ ", " ~ bound|lower, placeholder=bound, negative=true, width="w-full", attrs={"data-filter-input": role}) }}
+              {% endfor %}
+            </div>
+          {% else %}
+            <div class="filter-range">
+              <input class="field"
+                     type="number"
+                     step="any"
+                     placeholder="Minimum"
+                     aria-label="{{ field.label }}, minimum"
+                     data-filter-input="min">
+              <input class="field"
+                     type="number"
+                     step="any"
+                     placeholder="Maximum"
+                     aria-label="{{ field.label }}, maximum"
+                     data-filter-input="max">
+            </div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <div class="filter-foot">
+        <button type="button" class="filter-link mr-auto" data-filter-reset>Reset</button>
+        <button type="button" class="btn-secondary" data-filter-close>Cancel</button>
+        <button type="button" class="add-btn mt-0" data-filter-apply>
+          <span>Show <span data-filter-matching>0</span> results</span>
+        </button>
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+{% macro nomatch_row(colspan, label) %}
+  <tr class="list-nomatch hidden">
+    <td colspan="{{ colspan }}" class="text-ink-soft text-sm">
+      No {{ label }} match these filters.
+      <button type="button" class="filter-link" data-filter-clear>Clear filters</button>
+    </td>
+  </tr>
+{% endmacro %}
+{% macro pager(total, size=10) %}
+  {% set pages = [1, ((total + size - 1) // size)]|max %}
+  <nav class="pager" aria-label="Pagination" data-pager>
+    <span data-pager-range>{%- if total %}1–{{ [size, total]|min }} of {{ total }}{% else %}0 of 0{% endif -%}</span>
+    <div class="pager-pages">
+      <button type="button"
+              class="pager-btn"
+              aria-label="Previous page"
+              data-page="prev"
+              disabled>&lsaquo;</button>
+      {% for n in range(1, pages + 1) %}
+        <button type="button"
+                class="pager-btn"
+                aria-label="Page {{ n }}"
+                data-page="{{ n }}"
+                {% if n == 1 %}aria-current="page"{% endif %}>{{ n }}</button>
+      {% endfor %}
+      <button type="button"
+              class="pager-btn"
+              aria-label="Next page"
+              data-page="next"
+              {% if pages == 1 %}disabled{% endif %}>&rsaquo;</button>
+    </div>
+  </nav>
+{% endmacro %}
+{# The words a screen reader gets for each look on the Calendar. #}
+{% macro cal_status_text(status) -%}
+  {{- {"payout": "payout", "overdue": "overdue", "due": "due", "paid": "paid",
+  "norecord": "no payment record", "once": "one-time"}[status] -}}
+{%- endmacro %}
+{% macro cal_legend() %}
+  <div class="cal-legend">
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-due" aria-hidden="true"></span>Bill due</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-overdue" aria-hidden="true"></span>Overdue, unpaid</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-paid" aria-hidden="true"></span><s>Paid</s></span>
+    <span class="cal-legend-item">
+      {# Phone day cells are too small for the tag, so they show a square. #}
+      <span class="cal-dot cal-dot-once phone-only" aria-hidden="true"></span>
+      <span class="cal-tag-once" aria-hidden="true">1&times;</span>One-time
+    </span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-norecord" aria-hidden="true"></span>Past, no record</span>
+    <span class="cal-legend-item"><span class="cal-dot cal-dot-payout" aria-hidden="true"></span>Payout expected</span>
+  </div>
+{% endmacro %}
+{# Phone-only pieces (#276); both are hidden from 768px up, where everything
+   they switch or add is already on the page.
+
+   segmented_control: options is a list of (value, text) pairs, the first one
+   selected to start with. default picks another, and switches to it again
+   whenever it changes (setup moving to its next step).
+   Mark each element it switches between with data-segment-group="<id>"
+   data-segment-panel="<value>". The selection is kept by
+   static/js/list-tools.js. #}
+{% macro segmented_control(id, options, label="Show", default=None) %}
+  <div class="segments"
+       role="group"
+       aria-label="{{ label }}"
+       data-segments="{{ id }}"
+       {% if default %}data-segment-default="{{ default }}"{% endif %}>
+    {% for value, text in options %}
+      <button type="button"
+              class="segment"
+              data-segment="{{ value }}"
+              aria-pressed="{{ 'true' if value == (default or options[0][0]) else 'false' }}">{{ text }}</button>
+    {% endfor %}
+  </div>
+{% endmacro %}
+{# add_bar: the full-width button fixed above the tab bar. attrs go on the
+   button. With a segmented control, pass the group and panel it belongs to. #}
+{% macro add_bar(label, attrs={}, group=None, panel=None, plus=True) %}
+  <div class="add-bar"
+       {% if group %}data-segment-group="{{ group }}" data-segment-panel="{{ panel }}"{% endif %}>
+    <button type="button" class="add-bar-btn" {{- attrs|xmlattr }}>{{ "+ " if plus }}{{ label }}
+    </button>
+  </div>
+{% endmacro %}
+{# Options of a channel or category <select>. static/js/badges.js draws the
+   picked one's badge inside the dropdown from these attributes. #}
+{% macro channel_option(channel, selected=false, value=none) %}
+  <option value="{{ channel.id if value is none else value }}"
+          data-badge="{{ channel.badge_label or initials(channel.name) }}"
+          data-badge-color="{{ channel.color }}"
+          {% if channel.logo_data %}data-badge-logo="/channels/{{ channel.id }}/logo"{% endif %}
+          {{ "selected" if selected }}>{{ channel.name }}</option>
+{% endmacro %}
+{% macro category_option(category, selected=false) %}
+  <option value="{{ category.id }}"
+          data-badge="{{ initials(category.name) }}"
+          data-badge-color="{{ category.color }}"
+          {{ "selected" if selected }}>{{ category.name }}
+  </option>
+{% endmacro %}
+{% macro initials(name) -%}
+  {%- set words = name.split() -%}
+  {{- (words[0][0] ~ (words[1][0] if words|length > 1 else "")) | upper if words -}}
+{%- endmacro %}
+{# A color input with its randomize button, and on phone sheets a few quick
+   swatches between them (static/js/badges.js). #}
+{% macro color_field(value="#8a8a8a", form=none) %}
+  <span class="color-field">
+    <input class="ed-color"
+           type="color"
+           name="color"
+           {% if form %}form="{{ form }}"{% endif %}
+           aria-label="Color"
+           value="{{ value }}">
+    {% for color, label in [("#2f6d4f", "Green"), ("#3a6ea5", "Blue"), ("#a83f28", "Red"), ("#c2410c", "Orange"), ("#5b4a9e", "Purple"), ("#0ea5a0", "Teal")] %}
+      <button type="button"
+              class="color-chip"
+              data-color="{{ color }}"
+              aria-label="{{ label }}"
+              aria-pressed="false">
+        <span></span>
+      </button>
+    {% endfor %}
+    <button type="button"
+            class="icon-btn color-random"
+            title="Randomize color"
+            aria-label="Randomize color">
+      <svg class="w-3.5 h-3.5"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="2"
+           stroke-linecap="round"
+           stroke-linejoin="round"
+           aria-hidden="true">
+        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+      </svg>
+    </button>
+  </span>
 {% endmacro %}

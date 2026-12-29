@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from app import crud
 from app.auth import get_current_user
 from app.main import app
-from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 from tests.conftest import oauth_login as _oauth_login
 
 
@@ -117,13 +117,14 @@ def test_root_does_not_redirect_once_all_three_prerequisites_exist(
     real_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _create_user("alice@example.com")
+    alice_id = _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client)
     _create_payout_template(real_client, channel_id)
     real_client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(alice_id),
             "name": "Rent",
             "amount": "500",
             "channel_id": channel_id,
@@ -145,7 +146,7 @@ def test_expenses_page_shows_step_1_banner_with_open_channel_row(
     response = real_client.get("/expenses")
     assert response.status_code == 200
     assert "Step 1 of 3" in response.text
-    assert "flex" in _element_classes(response.text, "add-channel-row")
+    assert "hidden" not in _element_classes(response.text, "add-channel-row")
     assert "hidden" in _element_classes(response.text, "add-channel-trigger")
 
 
@@ -184,7 +185,7 @@ def test_expenses_page_shows_step_3_banner_after_cycle_created(
 def test_creating_first_expense_completes_onboarding(
     real_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _create_user("alice@example.com")
+    alice_id = _create_user("alice@example.com")
     _login(real_client, monkeypatch)
     channel_id = _create_channel(real_client, "GCash")
     _create_payout_template(real_client, channel_id)
@@ -192,6 +193,7 @@ def test_creating_first_expense_completes_onboarding(
     response = real_client.post(
         "/expenses",
         data={
+            "payout_template_id": payout_id(alice_id),
             "name": "Rent",
             "amount": "500",
             "channel_id": channel_id,

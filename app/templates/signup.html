@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-palette="ledger">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,42 +10,45 @@
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
           href="{{ url_for('static', path='favicon.svg') }}">
+    {% include "partials/saved_appearance.html" %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
   </head>
   <body class="font-sans text-ink bg-paper">
     {% import "macros.html" as macros %}
-    <div class="min-h-screen flex items-center justify-center p-4">
+    <div class="auth-page min-h-dvh flex items-center justify-center p-4">
       <div class="auth-shell">
-        {% with tagline = "You're setting up a new ledger — channels, payouts and bills, wired together." %}
-          {% include "partials/auth_visual.html" %}
-        {% endwith %}
         <div class="auth-form-pane">
           {{ macros.brand_wordmark("lg") }}
-          <div>
+          <div class="auth-heading">
             <div class="page-title">Create your account</div>
             <div class="page-sub">Access is invite-only. Ask whoever runs this ledger for a key.</div>
           </div>
           {% if error %}<p class="text-sm text-rust">{{ error }}</p>{% endif %}
-          <form method="get" class="flex flex-col gap-5">
+          <form method="get"
+                class="auth-signup-form flex flex-col gap-5"
+                data-key-valid="{{ 'true' if key_valid else 'false' }}">
             <input type="hidden" name="intent" value="signup">
             {% include "partials/signup_key_section.html" %}
             <label class="checkbox-row">
               <input type="checkbox" name="terms_accepted" required>
               <span>
                 <span class="checkbox-copy">
-                  I agree to the <a class="text-accent font-semibold" href="/terms" target="_blank">Terms of Service</a>
+                  I agree to the <a class="text-accent font-semibold"
+    href="/terms{{ '?invite_key=' ~ invite_key|urlencode if invite_key }}"
+    target="_blank">Terms of Service</a>
                 </span>
               </span>
             </label>
           </form>
           <div class="auth-footer-line">
-            Already have an account? <a class="text-accent font-semibold" href="/login">Log in</a>
+            Already have an account? <a class="auth-footer-link text-accent font-semibold" href="/login">Log in</a>
           </div>
         </div>
       </div>
     </div>
+    <script src="{{ url_for('static', path='js/signup.js') }}"></script>
   </body>
 </html>

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.templating import templates
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -16,28 +17,21 @@ def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
     )
 
 
-def _parse_channel_id(raw: str) -> int | None:
-    return int(raw) if raw else None
-
-
 @router.get("")
 def index(
     request: Request,
-    q: str = "",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
     template = "partials/assets_page.html" if request.headers.get("HX-Request") else "assets.html"
-    return templates.TemplateResponse(
-        request, template, crud.assets_page_data(db, current_user.id, q)
-    )
+    return templates.TemplateResponse(request, template, crud.assets_page_data(db, current_user.id))
 
 
 @router.post("")
 def create_asset(
     request: Request,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -45,7 +39,7 @@ def create_asset(
     try:
         crud.create_asset(
             db,
-            schemas.AssetCreate(name=name, amount=amount, channel_id=_parse_channel_id(channel_id)),
+            schemas.AssetCreate(name=name, amount=amount, channel_id=parse_optional_id(channel_id)),
             current_user.id,
         )
     except crud.OwnershipError as exc:
@@ -58,7 +52,7 @@ def update_asset(
     request: Request,
     asset_id: int,
     name: str = Form(...),
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     channel_id: str = Form(""),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
@@ -67,7 +61,7 @@ def update_asset(
         crud.update_asset(
             db,
             asset_id,
-            schemas.AssetUpdate(name=name, amount=amount, channel_id=_parse_channel_id(channel_id)),
+            schemas.AssetUpdate(name=name, amount=amount, channel_id=parse_optional_id(channel_id)),
             current_user.id,
         )
     except crud.OwnershipError as exc:

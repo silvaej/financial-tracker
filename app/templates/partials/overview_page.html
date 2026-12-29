@@ -1,12 +1,10 @@
 {% import "macros.html" as macros with context %}
 <div id="overview-page">
   <div class="page-head">
-    <div>
-      <div class="page-title">Overview</div>
-      <div class="page-sub">Net worth and progress at a glance</div>
-    </div>
+    <div>{{ macros.page_title("overview") }}</div>
+    <div class="page-head-brand">{{ macros.brand_wordmark() }}</div>
   </div>
-  <div class="flex flex-wrap gap-4 mb-5">
+  <div class="flex flex-wrap gap-4 mb-5 worth">
     <div class="card flex-1 min-w-[10rem]"
          title="Sum of everything on the Assets page — doesn't include money sitting in your channels/accounts.">
       <div class="card-label">Total assets</div>
@@ -17,14 +15,30 @@
       <div class="card-label">Total liabilities</div>
       <div class="card-value">{{ macros.peso(total_liabilities) }}</div>
     </div>
-    <div class="card flex-1 min-w-[10rem]"
+    <div class="card flex-1 min-w-[10rem] worth-net"
          title="Total assets minus total liabilities, as defined above.">
       <div class="card-label">Net worth</div>
-      <div class="card-value {{ 'card-value-neg' if net_worth < 0 else '' }}">{{ macros.peso(net_worth) }}</div>
+      {# Rounded first so float noise around zero doesn't pick up a sign. #}
+      {% set worth = net_worth|round(2) %}
+      <div class="card-value {{ 'card-value-pos' if worth > 0 else 'card-value-neg' if worth < 0 else '' }}">{{ '+' if worth > 0 else '' }}{{ macros.peso(worth) }}</div>
     </div>
   </div>
   {% if payout_template_warnings %}
-    <div class="section">
+    {# Phones get one block per kind of problem (#276), not a pill per payout. #}
+    <div class="phone-only">
+      {% for warning in phone_warnings %}
+        <a class="cf-warn {{ 'warn-red' if warning.red else 'warn-amber' }}"
+           href="/cashflow">
+          <span class="cf-dot"></span>
+          <div class="flex-1">
+            <strong>{{ warning.title }}</strong>
+            {% if warning.detail %}<div>{{ warning.detail }}</div>{% endif %}
+          </div>
+          <span class="cf-chevron" aria-hidden="true">&rsaquo;</span>
+        </a>
+      {% endfor %}
+    </div>
+    <div class="section max-md:hidden">
       <div class="section-title">
         Cash flow warnings
         <span class="pill">{{ payout_template_warnings|length }} payout{{ 's' if payout_template_warnings|length != 1 else '' }}</span>
@@ -48,10 +62,10 @@
       </div>
     </div>
   {% endif %}
-  {% if next_payout_template %}
+  {% if next_payout_label %}
     <div class="section">
       <div class="section-title">
-        Upcoming — {{ ordinal_label(next_payout_template.payout_day) }}<span class="pill">{{ upcoming_expenses|length }} due</span>
+        Upcoming — {{ next_payout_label }}<span class="pill">{{ upcoming_expenses|length }} due</span>
       </div>
       <div class="table-wrap">
         <table class="led">
@@ -71,8 +85,11 @@
           </thead>
           <tbody>
             {% for expense in upcoming_expenses %}
-              <tr>
-                <td data-label="Expense">{{ expense.name }}</td>
+              <tr class="row-card row-upcoming">
+                <td data-label="Expense">
+                  {{ expense.name }}
+                  <span class="row-meta">{{ expense.channel.name ~ (" · due " ~ expense.due_day if expense.due_day else "") }}</span>
+                </td>
                 <td data-label="Channel">{{ macros.channel_label(expense.channel) }}</td>
                 <td data-label="Due">{{ expense.due_day or "—" }}</td>
                 <td class="num" data-label="Amount">{{ macros.peso(expense.amount) }}</td>
@@ -96,6 +113,10 @@
   {% if expense_breakdown %}
     <div class="section">
       <div class="section-title">Expense breakdown<span class="pill">by category</span></div>
+      <div class="pie-total phone-only">
+        <span>Monthly</span>
+        <span>{{ macros.peso(expense_breakdown.total) }}</span>
+      </div>
       <div class="pie-row">
         <div class="pie-chart"
              style="background: {{ expense_breakdown.gradient }}">
@@ -111,6 +132,9 @@
               <span class="legend-name">{{ entry.name }}</span>
               <span class="legend-amount">{{ macros.peso(entry.total) }}</span>
               <span class="legend-pct">{{ entry.pct }}%</span>
+              <div class="bar-track legend-bar">
+                <div class="bar-fill" style="width: {{ entry.pct }}%"></div>
+              </div>
             </div>
           {% endfor %}
         </div>
@@ -126,7 +150,7 @@
             <div class="item-card-head">
               <span class="item-card-title">{{ item.goal.name }}</span>
               {% if item.pct >= 100 %}
-                <span class="pill-gold">Funded</span>
+                <span class="pill pill-gold">Funded</span>
               {% else %}
                 <span class="text-[11px] text-ink-soft">{{ item.pct|round|int }}%</span>
               {% endif %}

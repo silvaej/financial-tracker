@@ -2,21 +2,21 @@ import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
-from collections.abc import Generator
-from datetime import UTC, datetime
+from collections.abc import Callable, Generator
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import httpx
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
-from app import models
+from app import clock, crud, models, schemas
 from app import oauth as oauth_module
 from app.auth import get_current_user
 from app.csrf import csrf_protect
@@ -32,6 +32,9 @@ engine = create_engine(
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 TEST_USER_ID = 1
+
+# What "today" is in every test that doesn't pin its own.
+DEFAULT_TODAY = date(2026, 9, 20)
 
 
 def _override_get_db() -> Generator[Session, None, None]:
@@ -62,6 +65,32 @@ async def _override_csrf_protect() -> None:
 app.dependency_overrides[get_db] = _override_get_db
 app.dependency_overrides[get_current_user] = _override_get_current_user
 app.dependency_overrides[csrf_protect] = _override_csrf_protect
+
+
+def payout_id(user_id: int = TEST_USER_ID) -> str:
+    """The user's first payout template id, creating a zero-income one on the
+    28th if they have none -- expenses can't be added without a payout."""
+    db = TestingSessionLocal()
+    try:
+        templates = crud.list_payout_templates(db, user_id)
+        if not templates:
+            data = schemas.PayoutTemplateCreate(payout_day=28)
+            return str(crud.create_payout_template(db, data, user_id).id)
+        return str(templates[0].id)
+    finally:
+        db.close()
+
+
+def board_id(payout_template_id: int | str) -> str:
+    """The template's first board."""
+    db = TestingSessionLocal()
+    try:
+        stmt = select(models.Payout.id).where(
+            models.Payout.payout_template_id == int(payout_template_id)
+        )
+        return str(db.scalars(stmt.order_by(models.Payout.date)).first())
+    finally:
+        db.close()
 
 
 @pytest.fixture(autouse=True)
@@ -96,6 +125,20 @@ def _reset_db() -> Generator[None, None, None]:
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(app)
+
+
+@pytest.fixture
+def signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real get_current_user leaves the user on request.state, which is what
+    base.html reads; the override above doesn't."""
+    override = app.dependency_overrides[get_current_user]
+
+    def with_state(request: Request, db: Session = Depends(get_db)) -> models.User:
+        user: models.User = override(db)
+        request.state.user = user
+        return user
+
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, with_state)
 
 
 class _FakeOAuthResponse:
@@ -177,3 +220,39 @@ def oauth_login(
         follow_redirects=False,
     )
     return client.get(f"/auth/{provider}/callback", follow_redirects=False)
+
+
+def today() -> date:
+    """Today for a user with no timezone, as the app sees it."""
+    return clock.today_in(None)
+
+
+@pytest.fixture
+def freeze_instant(monkeypatch: pytest.MonkeyPatch) -> Callable[[datetime], None]:
+    """Pins the moment the app reads "today" from."""
+
+    def freeze(instant: datetime) -> None:
+        monkeypatch.setattr(clock, "utcnow", lambda: instant)
+
+    return freeze
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(freeze_instant: Callable[[datetime], None]) -> None:
+    freeze_instant(datetime.combine(DEFAULT_TODAY, time(12), UTC))
+
+
+@pytest.fixture
+def freeze_today(freeze_instant: Callable[[datetime], None]) -> Callable[[date], None]:
+    """Pins today. One-time expenses are listed by month, so tests with fixed
+    dates have to say what month it is."""
+
+    def freeze(on: date) -> None:
+        freeze_instant(datetime.combine(on, time(12), UTC))
+
+    return freeze
+
+
+@pytest.fixture
+def september_2026(freeze_today: Callable[[date], None]) -> None:
+    freeze_today(date(2026, 9, 20))

@@ -51,59 +51,215 @@
     return { x: box.x + box.w / 2, y: box.y + box.h };
   }
 
-  const EXPENSE_GAP = 16;
+  const CARD_GAP = 16;
+  // Room for an amount label between a goal and whatever it is stacked under.
+  const LABEL_GAP = 28;
 
-  // Expense nodes default to sitting directly below their channel, using
-  // the channel's *actual* rendered height (which varies with content --
-  // a carry-in note, etc.) rather than a guessed fixed offset, so they can
-  // never overlap their own channel or whatever's in the row below. This
-  // also makes a freshly-dragged channel's expense node land correctly
-  // without needing a Save round-trip. Once a user manually drags an
-  // expense node, it stops auto-following so their placement sticks.
-  //
-  // #209: an auto-attached Goal node (data-auto-attached="true" -- a Goal
-  // with a channel_id, rendered read-only the same way an Expenses node is)
-  // follows the same rule, grouped under its channel via data-channel-id
-  // rather than decoding it from the node id (a Goal's id is unrelated to
-  // its channel's, unlike an Expense node's "expense-{channelId}" id). Any
-  // Expenses node always sits first, then auto-attached Goals stack below
-  // it in DOM order, each using the same EXPENSE_GAP spacing so none overlap.
-  function repositionExpenseNodes(canvas) {
+  function overlaps(a, b, gap) {
+    return (
+      a.x < b.x + b.w + gap &&
+      b.x < a.x + a.w + gap &&
+      a.y < b.y + b.h + gap &&
+      b.y < a.y + a.h + gap
+    );
+  }
+
+  // The first of `preferred` that keeps `gap` clear of every box in `taken`,
+  // else the free spot beside one of them that is closest to `preferred[0]`.
+  function freeSpot(size, preferred, taken, gap) {
+    const { w, h } = size;
+    const isFree = (p) =>
+      p.x >= 0 && p.y >= 0 && !taken.some((box) => overlaps({ x: p.x, y: p.y, w, h }, box, gap));
+    const target = preferred[0];
+    const first = preferred.find(isFree);
+    if (first) return first;
+
+    let best = null;
+    let bestDistance = Infinity;
+    taken.forEach((box) => {
+      [target.x, box.x, box.x + box.w + gap, box.x - gap - w].forEach((x) => {
+        [target.y, box.y, box.y + box.h + gap, box.y - gap - h].forEach((y) => {
+          const distance = Math.hypot(x - target.x, y - target.y);
+          if (distance < bestDistance && isFree({ x, y })) {
+            best = { x, y };
+            bestDistance = distance;
+          }
+        });
+      });
+    });
+    return best || target;
+  }
+
+  function moveNode(node, spot) {
+    node.dataset.x = spot.x;
+    node.dataset.y = spot.y;
+  }
+
+  // Expense nodes, and auto-attached Goal nodes (#209: a Goal with a
+  // channel_id), have no saved position: they follow their channel until
+  // dragged by hand.
+  function isFollower(node) {
+    return (
+      (node.dataset.nodeKind === "expense" || node.dataset.autoAttached === "true") &&
+      node.dataset.manuallyPositioned !== "true"
+    );
+  }
+
+  // An Expenses node's id is "expense-{channelId}"; a Goal's id says nothing
+  // about its channel, so it carries data-channel-id.
+  function channelIdOf(node) {
+    return node.dataset.nodeKind === "expense"
+      ? "channel-" + node.dataset.nodeId.split("-")[1]
+      : "channel-" + node.dataset.channelId;
+  }
+
+  // Boards can hold cards that cover each other. Nudge the later one (top to
+  // bottom) to the nearest free spot. A card the user saved (data-saved, or a
+  // dragged Expenses card) stays exactly there, even if it covers another. Run
+  // when a canvas first appears, never after a drag, and loading writes nothing.
+  const settledCanvases = new WeakSet();
+
+  function separateSavedNodes(canvas) {
+    const fixed = (node) =>
+      node.dataset.saved === "true" || node.dataset.manuallyPositioned === "true";
+    const nodes = Array.from(canvas.querySelectorAll(".canvas-node")).filter(
+      (node) => !isFollower(node)
+    );
+    nodes.sort((a, b) => nodeBox(a).y - nodeBox(b).y || nodeBox(a).x - nodeBox(b).x);
+    const taken = nodes.filter(fixed).map(nodeBox);
+    nodes.forEach((node) => {
+      if (fixed(node)) return;
+      let box = nodeBox(node);
+      if (taken.some((other) => overlaps(box, other, 0))) {
+        const spot = freeSpot(box, [{ x: box.x, y: box.y }], taken, CARD_GAP);
+        moveNode(node, spot);
+        box = nodeBox(node);
+      }
+      taken.push(box);
+    });
+  }
+
+  // Each channel's followers stack below it, Expenses first, then Goals in
+  // DOM order. One that would cover another card goes beside its channel
+  // instead (or the nearest free spot), so no saved card has to move for it.
+  // While a card is being dragged, only the dragged channel's followers move,
+  // keeping their place beside it; everything settles when the drag ends.
+  function repositionFollowers(canvas) {
+    const dragged =
+      dragState && dragState.mode === "move" && dragState.canvas === canvas ? dragState.node : null;
     const groups = new Map();
-    canvas
-      .querySelectorAll(
-        '.canvas-node[data-node-kind="expense"], .canvas-node[data-auto-attached="true"]'
-      )
-      .forEach((node) => {
-        if (node.dataset.manuallyPositioned === "true") return;
-        const channelId =
-          node.dataset.nodeKind === "expense"
-            ? "channel-" + node.dataset.nodeId.split("-")[1]
-            : "channel-" + node.dataset.channelId;
-        if (!groups.has(channelId)) groups.set(channelId, []);
-        groups.get(channelId).push(node);
-      });
+    const taken = [];
+    canvas.querySelectorAll(".canvas-node").forEach((node) => {
+      if (!isFollower(node)) {
+        taken.push(nodeBox(node));
+        return;
+      }
+      const channelId = channelIdOf(node);
+      if (!groups.has(channelId)) groups.set(channelId, []);
+      groups.get(channelId).push(node);
+    });
 
-    groups.forEach((stackedNodes, channelId) => {
-      const channelNode = canvas.querySelector('[data-node-id="' + channelId + '"]');
-      if (!channelNode) return;
+    // A removed channel's goals stay where they are, so others go around them.
+    const ordered = [];
+    groups.forEach((followers, id) => {
+      const channelNode = canvas.querySelector('[data-node-id="' + id + '"]');
+      if (channelNode) ordered.push(channelNode);
+      else taken.push(...followers.map(nodeBox));
+    });
+    ordered.sort((a, b) => nodeBox(a).y - nodeBox(b).y || nodeBox(a).x - nodeBox(b).x);
+
+    ordered.forEach((channelNode) => {
+      if (dragged && channelNode !== dragged) return;
       const box = nodeBox(channelNode);
-      stackedNodes.sort((a, b) => {
-        const aExpense = a.dataset.nodeKind === "expense" ? 0 : 1;
-        const bExpense = b.dataset.nodeKind === "expense" ? 0 : 1;
-        return aExpense - bExpense;
-      });
-      let y = box.y + box.h + EXPENSE_GAP;
-      stackedNodes.forEach((node) => {
-        node.dataset.x = box.x;
-        node.dataset.y = y;
-        y += nodeBox(node).h + EXPENSE_GAP;
+      const followers = groups.get(channelNode.dataset.nodeId);
+      followers.sort(
+        (a, b) =>
+          (a.dataset.nodeKind === "expense" ? 0 : 1) - (b.dataset.nodeKind === "expense" ? 0 : 1)
+      );
+      let previous = box;
+      followers.forEach((node) => {
+        const size = nodeBox(node);
+        const labelled = canvas.querySelector(
+          '.canvas-edge-line[data-to="' + node.dataset.nodeId + '"]'
+        );
+        const gap = node.dataset.nodeKind !== "expense" && labelled ? LABEL_GAP : CARD_GAP;
+        const below = { x: previous.x, y: previous.y + previous.h + gap };
+        // dx/dy: where it last settled relative to its channel.
+        const spot = dragged
+          ? {
+              x: box.x + parseFloat(node.dataset.dx || below.x - box.x),
+              y: box.y + parseFloat(node.dataset.dy || below.y - box.y),
+            }
+          : freeSpot(
+              size,
+              [
+                below,
+                { x: box.x + box.w + CARD_GAP, y: box.y },
+                { x: box.x - CARD_GAP - size.w, y: box.y },
+              ],
+              taken,
+              CARD_GAP / 2
+            );
+        moveNode(node, spot);
+        node.dataset.dx = spot.x - box.x;
+        node.dataset.dy = spot.y - box.y;
+        previous = nodeBox(node);
+        taken.push(previous);
       });
     });
   }
 
+  // Offsets tried for a label: `t` along its line, `d` sideways from it.
+  const LABEL_STOPS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
+  const LABEL_SHIFTS = [0, 12, 22, 34, 46, 60, 76, 96, 120, 150];
+
+  // Each amount label sits at the middle of its line unless that would put it
+  // under a card or another label; then it takes the closest clear spot along
+  // or beside the line. Short lines have the least room, so they go first.
+  function placeEdgeLabels(canvas, edges) {
+    const taken = Array.from(canvas.querySelectorAll(".canvas-node")).map(nodeBox);
+    const length = ({ p1, p2 }) => Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    edges
+      .slice()
+      .sort((a, b) => length(a) - length(b))
+      .forEach((edge) => {
+        const { path, p1, p2 } = edge;
+        const label = canvas.querySelector(
+          '.canvas-edge-label[data-edge-id="' + path.dataset.edgeId + '"]'
+        );
+        if (!label) return;
+        const w = label.offsetWidth;
+        const h = label.offsetHeight;
+        const len = length(edge);
+        const nx = len ? -(p2.y - p1.y) / len : 0;
+        const ny = len ? (p2.x - p1.x) / len : 1;
+
+        const candidates = [];
+        LABEL_STOPS.forEach((t) => {
+          LABEL_SHIFTS.forEach((shift) => {
+            (shift ? [shift, -shift] : [0]).forEach((d) => {
+              candidates.push({
+                x: p1.x + (p2.x - p1.x) * t + nx * d,
+                y: p1.y + (p2.y - p1.y) * t + ny * d,
+                cost: Math.abs(t - 0.5) * len + shift * 1.5,
+              });
+            });
+          });
+        });
+        candidates.sort((a, b) => a.cost - b.cost);
+
+        const rectAt = (p) => ({ x: p.x - w / 2, y: p.y - h / 2, w, h });
+        const spot =
+          candidates.find((p) => !taken.some((box) => overlaps(rectAt(p), box, 1))) ||
+          candidates[0];
+        label.style.left = spot.x + "px";
+        label.style.top = spot.y + "px";
+        taken.push(rectAt(spot));
+      });
+  }
+
   function redrawCanvas(canvas) {
-    repositionExpenseNodes(canvas);
+    repositionFollowers(canvas);
 
     canvas.querySelectorAll(".canvas-node").forEach((node) => {
       node.style.left = (parseFloat(node.dataset.x) || 0) + "px";
@@ -160,15 +316,8 @@
 
     edges.forEach(({ path, p1, p2 }) => {
       path.setAttribute("d", "M " + p1.x + " " + p1.y + " L " + p2.x + " " + p2.y);
-
-      const label = canvas.querySelector(
-        '.canvas-edge-label[data-edge-id="' + path.dataset.edgeId + '"]'
-      );
-      if (label) {
-        label.style.left = (p1.x + p2.x) / 2 + "px";
-        label.style.top = (p1.y + p2.y) / 2 + "px";
-      }
     });
+    placeEdgeLabels(canvas, edges);
   }
 
   // Expense nodes/edges are a read-only summary the server derives from
@@ -335,19 +484,24 @@
   }
 
   function runPreview(canvas) {
-    const cashFlowMonthId = canvas.dataset.cashFlowMonthId;
+    const payoutId = canvas.dataset.payoutId;
     const requestId = (previewRequestIds.get(canvas) || 0) + 1;
     previewRequestIds.set(canvas, requestId);
 
-    fetch("/cashflow/" + cashFlowMonthId + "/preview", {
+    fetch("/cashflow/" + payoutId + "/preview", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify(buildCanvasPayload(canvas)),
     })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((preview) => {
-        if (!preview || previewRequestIds.get(canvas) !== requestId) return;
-        applyPreview(canvas, preview);
+      .then(async (res) => {
+        const body = await res.json();
+        if (previewRequestIds.get(canvas) !== requestId) return;
+        if (res.ok) {
+          applyPreview(canvas, body);
+        } else if (body.detail && window.showAlert) {
+          // A rejected amount: say why the balances are no longer moving.
+          window.showAlert(body.detail + " Balances weren't updated.");
+        }
       })
       .catch(() => {
         /* preview is best-effort -- leave whatever numbers are already shown */
@@ -356,6 +510,13 @@
 
   function initCashflowCanvases() {
     document.querySelectorAll(".canvas").forEach((canvas) => {
+      // Hidden by the phone layout (#276): nodes have no size to fit or draw
+      // to. The media query listener below comes back once it is shown.
+      if (!canvas.clientWidth) return;
+      if (!settledCanvases.has(canvas)) {
+        settledCanvases.add(canvas);
+        separateSavedNodes(canvas);
+      }
       redrawCanvas(canvas);
       refreshCanvasValidation(canvas);
       updateUndoButton(canvas);
@@ -378,7 +539,7 @@
   // this WeakMap and get sane defaults for free.
   const canvasViewState = new WeakMap();
   const ZOOM_MIN = 0.5;
-  const ZOOM_MAX = 1.5;
+  const ZOOM_MAX = 1;
   const ZOOM_STEP = 0.1;
 
   function getViewState(canvas) {
@@ -399,6 +560,8 @@
     }
     const level = canvas.querySelector('[data-role="zoom-reset"]');
     if (level) level.textContent = Math.round(state.scale * 100) + "%";
+    const zoomIn = canvas.querySelector('[data-role="zoom-in"]');
+    if (zoomIn) zoomIn.disabled = state.scale >= ZOOM_MAX;
   }
 
   function recenterCanvas(canvas) {
@@ -415,8 +578,17 @@
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
-    nodes.forEach((node) => {
-      const box = nodeBox(node);
+    // Labels can sit beside their line, outside the cards' bounds.
+    const boxes = nodes.map(nodeBox).concat(
+      Array.from(canvas.querySelectorAll(".canvas-edge-label")).map((label) => {
+        const w = label.offsetWidth;
+        const h = label.offsetHeight;
+        const x = parseFloat(label.style.left) - w / 2;
+        const y = parseFloat(label.style.top) - h / 2;
+        return { x, y, w, h };
+      })
+    );
+    boxes.forEach((box) => {
       minX = Math.min(minX, box.x);
       minY = Math.min(minY, box.y);
       maxX = Math.max(maxX, box.x + box.w);
@@ -469,6 +641,10 @@
       }
     }
     return null;
+  }
+
+  function parseAmount(text) {
+    return Number(window.bareMoney(text)) || 0;
   }
 
   function formatPeso(amount) {
@@ -758,18 +934,29 @@
 
     const editWrap = document.createElement("span");
     editWrap.className = "edit-" + toggleKey + " hidden";
+    // Same markup as macros.money_input.
+    const money = document.createElement("span");
+    money.className = "money font-mono w-20";
+    const symbol = document.createElement("span");
+    symbol.className = "money-symbol";
+    symbol.setAttribute("aria-hidden", "true");
+    symbol.textContent = window.CURRENCY_SYMBOL;
     const input = document.createElement("input");
-    input.className = "field field-mono w-20";
-    input.type = "number";
-    input.step = "0.01";
-    input.value = "0";
+    input.className = "field field-mono";
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.setAttribute("data-money", "");
+    input.setAttribute("aria-label", "Amount");
+    input.defaultValue = "0.00";
     input.dataset.role = "edge-amount";
-    editWrap.appendChild(input);
+    money.append(symbol, input);
+    editWrap.appendChild(money);
     label.appendChild(editWrap);
 
     const del = document.createElement("button");
     del.type = "button";
-    del.className = "icon-btn";
+    del.className = "icon-btn icon-btn-danger";
     del.dataset.role = "edge-remove";
     del.title = "Remove connection";
     del.textContent = "×";
@@ -794,7 +981,16 @@
       const x = parseFloat(node.dataset.x) || 0;
       const y = parseFloat(node.dataset.y) || 0;
       if (kind === "channel") {
-        channelPlacements.push({ channel_id: id, x, y });
+        // Only a dragged Expenses card has a position worth keeping.
+        const expense = canvas.querySelector('[data-node-id="expense-' + id + '"]');
+        const dragged = expense && expense.dataset.manuallyPositioned === "true";
+        channelPlacements.push({
+          channel_id: id,
+          x,
+          y,
+          expense_x: dragged ? parseFloat(expense.dataset.x) || 0 : null,
+          expense_y: dragged ? parseFloat(expense.dataset.y) || 0 : null,
+        });
       } else {
         goalPlacements.push({ goal_id: id, x, y });
       }
@@ -811,7 +1007,7 @@
         '.canvas-edge-label[data-edge-id="' + line.dataset.edgeId + '"]'
       );
       const input = label ? label.querySelector('[data-role="edge-amount"]') : null;
-      const amount = input ? parseFloat(input.value) || 0 : 0;
+      const amount = input ? parseAmount(input.value) : 0;
       if (toParts[0] === "goal") {
         goalContributions.push({ channel_id: fromId, goal_id: toId, amount });
       } else {
@@ -825,6 +1021,23 @@
       transfers,
       goal_contributions: goalContributions,
     };
+  }
+
+  // Saving re-renders the whole month (later boards' balances change), which
+  // would drop staged edits on any other board -- ask first.
+  function requestSave(canvas, bar) {
+    const otherDirty = Array.from(document.querySelectorAll(".canvas")).some(
+      (other) => other !== canvas && other.dataset.dirty === "true"
+    );
+    if (otherDirty && window.showConfirm) {
+      window.showConfirm(
+        "Another board has unsaved changes. Saving this one will discard them.",
+        "Save anyway",
+        () => saveCanvas(canvas, bar)
+      );
+      return;
+    }
+    saveCanvas(canvas, bar);
   }
 
   function saveCanvas(canvas, bar) {
@@ -853,7 +1066,11 @@
           return;
         }
         const page = document.getElementById("cashflow-page");
-        if (page) page.outerHTML = await res.text();
+        if (page) {
+          page.outerHTML = await res.text();
+          // A manual swap: htmx has to be told about the new hx-* elements.
+          if (window.htmx) window.htmx.process(document.getElementById("cashflow-page"));
+        }
         initCashflowCanvases();
       })
       .catch(() => {
@@ -862,6 +1079,7 @@
       });
   }
 
+  const DRAG_THRESHOLD = 3;
   let dragState = null;
 
   function onPointerDown(evt) {
@@ -895,6 +1113,9 @@
     if (node) {
       evt.preventDefault();
 
+      // A linked goal stays with its channel; it can only be connected to.
+      if (node.dataset.autoAttached === "true") return;
+
       if (node.dataset.nodeKind === "channel" && isNearNodeBorder(node, evt)) {
         const start = canvasPoint(canvas, evt);
         const ghost = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -915,17 +1136,6 @@
         return;
       }
 
-      if (node.dataset.nodeKind === "expense") {
-        // Opt out of auto-following its channel (see repositionExpenseNodes)
-        // as soon as the drag starts, not when it ends -- otherwise every
-        // redrawCanvas call during the drag would snap it straight back.
-        // Its position isn't part of the save payload either, so it's not
-        // undo-worthy.
-        node.dataset.manuallyPositioned = "true";
-      } else {
-        pushUndo(canvas);
-      }
-
       const point = canvasPoint(canvas, evt);
       dragState = {
         mode: "move",
@@ -933,6 +1143,9 @@
         node,
         offsetX: point.x - (parseFloat(node.dataset.x) || 0),
         offsetY: point.y - (parseFloat(node.dataset.y) || 0),
+        startClientX: evt.clientX,
+        startClientY: evt.clientY,
+        moved: false,
       };
       return;
     }
@@ -995,6 +1208,21 @@
     const point = canvasPoint(dragState.canvas, evt);
 
     if (dragState.mode === "move") {
+      if (!dragState.moved) {
+        // A click, or a hand's jitter during one, isn't a drag.
+        const distance = Math.hypot(
+          evt.clientX - dragState.startClientX,
+          evt.clientY - dragState.startClientY
+        );
+        if (distance < DRAG_THRESHOLD) return;
+        dragState.moved = true;
+        pushUndo(dragState.canvas);
+        // A dragged Expenses card stops following its channel. Set before the
+        // first redraw, which would otherwise snap it straight back.
+        if (dragState.node.dataset.nodeKind === "expense") {
+          dragState.node.dataset.manuallyPositioned = "true";
+        }
+      }
       dragState.node.dataset.x = Math.max(0, point.x - dragState.offsetX);
       dragState.node.dataset.y = Math.max(0, point.y - dragState.offsetY);
       redrawCanvas(dragState.canvas);
@@ -1019,15 +1247,17 @@
       dragState.ghost.remove();
       const under = document.elementFromPoint(evt.clientX, evt.clientY);
       const canvas = under ? under.closest(".canvas") : null;
-      if (canvas) {
+      // Each board has its own toolbox; a node only drops onto its own canvas.
+      if (canvas && canvas.closest(".section") === dragState.sourceItem.closest(".section")) {
         const point = canvasPoint(canvas, evt);
         placeNode(canvas, dragState.sourceItem, Math.max(0, point.x - 70), Math.max(0, point.y - 30));
       }
     } else if (dragState.mode === "move") {
-      // Expense nodes are a read-only derived summary -- their position
-      // isn't part of the save payload, so dragging one shouldn't flip the
-      // canvas into an "unsaved changes" state.
-      if (dragState.node.dataset.nodeKind !== "expense") markDirty(dragState.canvas);
+      // Cards that follow a channel settle around wherever this one landed.
+      const { canvas, moved } = dragState;
+      dragState = null;
+      redrawCanvas(canvas);
+      if (moved) markDirty(canvas);
     } else if (dragState.mode === "pan") {
       dragState.canvas.classList.remove("canvas-panning");
     } else if (dragState.mode === "connect") {
@@ -1052,6 +1282,7 @@
     document.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerup", onPointerUp);
     document.body.addEventListener("htmx:afterSettle", initCashflowCanvases);
+    window.matchMedia("(max-width: 767px)").addEventListener("change", initCashflowCanvases);
 
     document.addEventListener("click", (evt) => {
       const removeNodeBtn = evt.target.closest(".canvas-node-remove");
@@ -1066,7 +1297,22 @@
       if (removeEdgeBtn) {
         const label = removeEdgeBtn.closest(".canvas-edge-label");
         const canvas = removeEdgeBtn.closest(".canvas");
-        if (label && canvas) removeEdge(canvas, label.dataset.edgeId);
+        if (label && canvas) {
+          // Close an open amount box first, so removing it doesn't commit it. A
+          // usable new amount is kept for Undo; empty or bad text is dropped.
+          const input = label.querySelector('[data-role="edge-amount"]');
+          const key = toggleKeyForEdge(label.dataset.edgeId);
+          const editWrap = label.querySelector(".edit-" + key);
+          if (input && editWrap && !editWrap.classList.contains("hidden")) {
+            if (input.value !== input.defaultValue && window.isMoneyAmount(input.value)) {
+              commitEdgeAmount(input);
+            } else {
+              input.value = input.defaultValue;
+              toggleEditMode(key);
+            }
+          }
+          removeEdge(canvas, label.dataset.edgeId);
+        }
         return;
       }
 
@@ -1074,7 +1320,7 @@
       if (saveBtn) {
         const bar = saveBtn.closest(".canvas-save-bar");
         const canvas = bar ? bar.closest(".section").querySelector(".canvas") : null;
-        if (canvas && bar && !saveBtn.disabled) saveCanvas(canvas, bar);
+        if (canvas && bar && !saveBtn.disabled) requestSave(canvas, bar);
         return;
       }
 
@@ -1151,6 +1397,12 @@
       { passive: false }
     );
 
+    // Leaving the amount box would commit it and shift the label, so the delete
+    // button would move out from under this very click.
+    document.addEventListener("mousedown", (evt) => {
+      if (evt.target.closest('[data-role="edge-remove"]')) evt.preventDefault();
+    });
+
     function commitEdgeAmount(input) {
       const label = input.closest(".canvas-edge-label");
       const canvas = input.closest(".canvas");
@@ -1161,17 +1413,31 @@
       // both fire for one commit -- the second call is a no-op rather than
       // a second undo step, detected by the edit box already being closed.
       if (editWrap && editWrap.classList.contains("hidden")) return;
+      // The canvas sends numbers, so bad text is turned away here rather than
+      // by the server.
+      if (input.value.trim() && !window.isMoneyAmount(input.value)) {
+        input.value = input.defaultValue;
+        if (editWrap) toggleEditMode(key);
+        window.showAlert("Enter an amount like 1,234.50.");
+        return;
+      }
       pushUndo(canvas);
-      const amount = parseFloat(input.value) || 0;
+      // The snapshot above keeps the old amount for Undo; this keeps the new
+      // one in the next snapshot.
+      input.defaultValue = input.value;
+      const amount = parseAmount(input.value);
       const view = label.querySelector(".view-" + key);
       if (view) view.textContent = formatPeso(amount);
       if (editWrap) toggleEditMode(key);
+      redrawCanvas(canvas);
       markDirty(canvas);
       schedulePreview(canvas);
     }
 
-    document.addEventListener("change", (evt) => {
+    // Not "change": browsers skip it once money.js has rewritten the value.
+    document.addEventListener("focusout", (evt) => {
       if (!evt.target.matches('[data-role="edge-amount"]')) return;
+      if (evt.target.value === evt.target.defaultValue) return;
       commitEdgeAmount(evt.target);
     });
 
@@ -1185,4 +1451,14 @@
   }
 
   initCashflowCanvases();
+  // Card and label sizes can change once the web font arrives.
+  if (document.fonts) {
+    document.fonts.ready.then(() => {
+      document.querySelectorAll(".canvas").forEach((canvas) => {
+        if (!canvas.clientWidth) return;
+        separateSavedNodes(canvas);
+        redrawCanvas(canvas);
+      });
+    });
+  }
 })();

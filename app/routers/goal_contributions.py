@@ -5,14 +5,21 @@ from sqlalchemy.orm import Session
 from app import crud, models, schemas
 from app.auth import get_current_user
 from app.database import get_db
+from app.forms import REQUIRED, MoneyForm
 from app.templating import templates
 
 router = APIRouter(prefix="/goal-contributions", tags=["goal-contributions"])
 
 
-def _render_page(request: Request, db: Session, user_id: int) -> HTMLResponse:
+def _render_board_month(
+    request: Request, db: Session, user_id: int, payout_id: int | None
+) -> HTMLResponse:
+    """The page on the month of the board that was acted on."""
+    year, month = (
+        (None, None) if payout_id is None else crud.payout_year_month(db, payout_id, user_id)
+    )
     return templates.TemplateResponse(
-        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, user_id)
+        request, "partials/cashflow_page.html", crud.cashflow_page_data(db, user_id, year, month)
     )
 
 
@@ -21,8 +28,8 @@ def create_goal_contribution(
     request: Request,
     goal_id: int = Form(...),
     channel_id: int = Form(...),
-    cycle_id: int = Form(...),
-    amount: float = Form(...),
+    payout_id: int = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -32,28 +39,30 @@ def create_goal_contribution(
             schemas.GoalContributionCreate(
                 goal_id=goal_id,
                 channel_id=channel_id,
-                cycle_id=cycle_id,
+                payout_id=payout_id,
                 amount=amount,
             ),
             current_user.id,
         )
     except crud.OwnershipError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return _render_page(request, db, current_user.id)
+    return _render_board_month(request, db, current_user.id, payout_id)
 
 
 @router.patch("/{contribution_id}")
 def update_goal_contribution(
     request: Request,
     contribution_id: int,
-    amount: float = Form(...),
+    amount: MoneyForm = REQUIRED,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    crud.update_goal_contribution(
+    contribution = crud.update_goal_contribution(
         db, contribution_id, schemas.GoalContributionUpdate(amount=amount), current_user.id
     )
-    return _render_page(request, db, current_user.id)
+    return _render_board_month(
+        request, db, current_user.id, contribution.payout_id if contribution else None
+    )
 
 
 @router.delete("/{contribution_id}")
@@ -63,5 +72,5 @@ def delete_goal_contribution(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
-    crud.delete_goal_contribution(db, contribution_id, current_user.id)
-    return _render_page(request, db, current_user.id)
+    payout_id = crud.delete_goal_contribution(db, contribution_id, current_user.id)
+    return _render_board_month(request, db, current_user.id, payout_id)
