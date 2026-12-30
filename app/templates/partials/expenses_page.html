@@ -846,7 +846,7 @@
           {% else %}
             {{ macros.empty_row(8, 'recurring expenses') }}
           {% endfor %}
-          {{ macros.nomatch_row(8, 'recurring expenses') }}
+          {{ macros.nomatch_row(8, 'recurring expenses', phone_label='bills') }}
           <tr class="tr-add-btn">
             <td colspan="8">
               <button type="button"

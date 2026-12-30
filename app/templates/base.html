@@ -542,6 +542,9 @@
         setTimeout(updateWarnOverflow, 220);
       });
 
+      // iOS only shows :active styles once something listens for touches.
+      document.addEventListener("touchstart", () => {}, { passive: true });
+
       const moreSheetOverlay = document.getElementById("more-sheet-overlay");
 
       function openMoreSheet() {
