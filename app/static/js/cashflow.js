@@ -79,11 +79,10 @@
     });
     const columns = Number(stage.dataset.columns) || 1;
     const width = PAD * 2 + columns * CARD + (columns - 1) * GAP_X;
-    // An open popover makes the canvas taller until it closes (#371).
+    // The canvas takes in an open popover, so it can be scrolled to (#371).
     const pop = stage.querySelector(".map-pop:not(.hidden)");
     const height = Math.max(y - GAP_Y + PAD, pop ? pop.offsetTop + pop.offsetHeight + 8 : 0, 240);
-    viewport.style.maxHeight = pop ? "none" : "";
-    const fit = Math.max(0.6, Math.min(1, viewport.clientWidth / width));
+    const fit = Math.max(0.8, Math.min(1, viewport.clientWidth / width));
     const zoom = zooms.get(card.dataset.map) || fit;
     stage.style.width = `${width}px`;
     stage.style.height = `${height}px`;
@@ -185,7 +184,7 @@
         if (zoom.dataset.zoom === "fit") zooms.delete(card.dataset.map);
         else {
           const next = now + (zoom.dataset.zoom === "in" ? 0.1 : -0.1);
-          zooms.set(card.dataset.map, Math.max(0.5, Math.min(1.5, next)));
+          zooms.set(card.dataset.map, Math.max(0.6, Math.min(1.4, next)));
         }
         return layout(card);
       }
