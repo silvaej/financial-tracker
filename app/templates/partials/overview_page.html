@@ -18,7 +18,12 @@
 {% macro view_all(href, label) %}
   <a class="ov-more" href="{{ href }}">View all in {{ label }}</a>
 {% endmacro %}
-<div id="overview-page">
+{# Its links are navigation, so they swap the page like the menu's do. #}
+<div id="overview-page"
+     hx-boost="true"
+     hx-target="#page-content"
+     hx-swap="innerHTML"
+     hx-push-url="true">
   <div class="page-head">
     <div>{{ macros.page_title("overview") }}</div>
     {{ macros.page_brand() }}

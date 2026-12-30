@@ -637,7 +637,7 @@
       }
 
       // Scoped to clicks on an <a> inside the rail, the mobile tabbar, the
-      // "More" sheet or the month links on Calendar and Cash Flow --
+      // "More" sheet, Overview or the month links on Calendar and Cash Flow --
       // navigation only, not any other htmx-powered element on the page
       // (forms, edit/delete buttons, ...). Deliberately
       // only ever started from this click handler, never from a generic
@@ -646,7 +646,7 @@
       // Forward, which must never show a skeleton.
       document.body.addEventListener("click", (evt) => {
         const link = evt.target.closest(
-          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
+          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #overview-page a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
         );
         // A modified click opens a new tab, so nothing loads here.
         if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) return;

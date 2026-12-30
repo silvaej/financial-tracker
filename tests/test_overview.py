@@ -708,3 +708,11 @@ def test_the_goals_warning_names_three_then_counts_the_rest() -> None:
 
     assert crud._short_goal_names(names) == "Emergency, Wedding, Vacation +1 more"
     assert crud._short_goal_names(names[:2]) == "Emergency, Wedding"
+
+
+def test_overview_links_swap_the_page_instead_of_reloading_it(client: TestClient) -> None:
+    page = client.get("/overview", headers={"HX-Request": "true"}).text
+    wrapper = page.split('id="overview-page"')[1].split(">")[0]
+
+    assert 'hx-boost="true"' in wrapper and 'hx-target="#page-content"' in wrapper
+    assert "#overview-page a[href]" in client.get("/").text
