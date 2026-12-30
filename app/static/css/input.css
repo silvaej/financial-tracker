@@ -3647,7 +3647,10 @@
     @apply flex flex-col lg:flex-row lg:items-stretch gap-4 mb-4;
   }
   .ov-row > .section {
-    @apply mb-0 min-w-0 lg:basis-0 lg:grow;
+    @apply flex flex-col mb-0 min-w-0 lg:basis-0 lg:grow;
+  }
+  .ov-more {
+    @apply mt-auto pt-3 text-xs font-semibold text-accent;
   }
   .ov-row:empty {
     display: none;
@@ -3697,7 +3700,7 @@
     @apply text-ink font-bold;
   }
   .ov-donut {
-    @apply flex justify-center;
+    @apply flex flex-1 items-center justify-center;
   }
   .donut {
     @apply w-[220px] h-[220px] max-w-full;
@@ -3864,6 +3867,16 @@
   }
   .ov-split.phone-only {
     display: block;
+  }
+  .ov-more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    margin: 0.5rem -1rem -1rem;
+    padding: 0;
+    border-top: 1px solid var(--color-line);
+    font-size: 0.8125rem;
   }
 
   /* Assets: the three totals in one card. */
