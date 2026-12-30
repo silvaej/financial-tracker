@@ -245,12 +245,31 @@ def test_no_template_starts_with_a_bom() -> None:
     assert with_bom == []
 
 
-def test_wordmark_in_the_header_on_overview_only(client: TestClient) -> None:
-    def header_brands(path: str) -> int:
-        return client.get(path, headers={"HX-Request": "true"}).text.count("page-head-brand")
+@pytest.mark.parametrize(
+    "path", ["/", "/expenses", "/cashflow", "/goals", "/credit", "/assets", "/calendar", "/account"]
+)
+def test_every_page_header_carries_the_wordmark(client: TestClient, path: str) -> None:
+    page = client.get(path, headers={"HX-Request": "true"}).text
 
-    assert header_brands("/") == 1
-    assert header_brands("/goals") == 0
+    head = page.split('class="page-head', 1)[1]
+    assert head.count("page-head-brand") == 1
+    assert '<svg class="brand-mark"' in head
+
+
+@pytest.mark.parametrize("path", ["/login", "/signup", "/terms"])
+def test_signed_out_pages_show_the_mark_and_the_home_screen_icon(
+    client: TestClient, path: str
+) -> None:
+    page = client.get(path).text
+
+    assert '<svg class="brand-mark"' in page
+    assert "apple-touch-icon.png" in page
+
+
+def test_rail_toggle_is_named_and_the_icons_are_served(client: TestClient) -> None:
+    assert 'aria-label="Collapse menu"' in client.get("/").text
+    assert "#2f56e8" in client.get("/static/favicon.svg").text
+    assert client.get("/static/apple-touch-icon.png").headers["content-type"] == "image/png"
 
 
 def _render(source: str) -> str:

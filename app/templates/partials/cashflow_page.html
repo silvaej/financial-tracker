@@ -379,7 +379,8 @@
 <div id="cashflow-page" class="card-lists">
   <div class="page-head cf-head">
     <div>{{ macros.page_title("cashflow") }}</div>
-    <div class="phone-only">{{ month_nav() }}</div>
+    {{ macros.page_brand() }}
+    <div class="phone-only cf-head-month">{{ month_nav() }}</div>
     {% if payout_data %}
       <div class="max-md:hidden">
         {{ macros.segmented_control("cfview", [("steps", "Steps"), ("map", "Map")], label="View") }}
