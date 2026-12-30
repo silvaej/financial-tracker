@@ -8,7 +8,7 @@
           type="image/svg+xml"
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
-          href="{{ url_for('static', path='favicon.svg') }}">
+          href="{{ url_for('static', path='apple-touch-icon.png') }}">
     {% include "partials/saved_appearance.html" %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
@@ -22,19 +22,22 @@
       <div class="terms-column max-w-2xl w-full flex flex-col gap-6 py-6">
         {{ macros.brand_wordmark("lg") }}
         <header class="terms-head">
-          <a class="terms-back md:hidden text-accent font-semibold"
-             href="{{ signup_url }}">
-            <svg aria-hidden="true"
-                 width="18"
-                 height="18"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.7">
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
-            Back to sign up
-          </a>
+          <div class="terms-head-row">
+            <a class="terms-back md:hidden text-accent font-semibold"
+               href="{{ signup_url }}">
+              <svg aria-hidden="true"
+                   width="18"
+                   height="18"
+                   viewBox="0 0 24 24"
+                   fill="none"
+                   stroke="currentColor"
+                   stroke-width="1.7">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+              Back to sign up
+            </a>
+            <span class="md:hidden">{{ macros.brand_wordmark() }}</span>
+          </div>
           <div class="page-title">Terms of Service</div>
           <div class="page-sub">Last updated August 2026</div>
         </header>

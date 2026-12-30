@@ -1466,7 +1466,11 @@ def phone_warnings(entries: list[dict], today: date) -> list[dict]:
             {
                 "red": red,
                 "title": f"{subject} {one if single else many}",
-                "detail": "" if single else ", ".join(names),
+                "detail": ""
+                if single
+                else _short_goal_names(names)
+                if noun == "goals"
+                else ", ".join(names),
             }
         )
     return blocks
@@ -1580,6 +1584,8 @@ def update_goal(
         goal.target = data.target
         goal.months = data.months
         goal.channel_id = data.channel_id
+        if data.round_up_to_hundred is not None:
+            goal.round_up_to_hundred = data.round_up_to_hundred
         # allocated is freely editable (#238), not just a one-time seed --
         # keep the invariant allocated == starting_allocated +
         # sum(GoalContribution amounts) intact by re-solving
@@ -1806,6 +1812,19 @@ class ExpenseCategoryBreakdownEntry(NamedTuple):
     path: str
 
 
+# Overview shows this much of a list; the rest is on the section's own page.
+OVERVIEW_ROWS = 3
+OVERVIEW_CATEGORIES = 4
+
+
+def _short_goal_names(names: list[str]) -> str:
+    """ "Emergency, Wedding, Vacation +1 more": the line under "4 goals", which
+    already says what these are, so "Fund" is dropped."""
+    shown = ", ".join(n.removesuffix(" Fund") for n in names[:OVERVIEW_ROWS])
+    more = len(names) - OVERVIEW_ROWS
+    return f"{shown} +{more} more" if more > 0 else shown
+
+
 def _donut_arc(start: float, share: float) -> str:
     """The SVG path for one slice of Overview's donut (centre 100, radius 80),
     from `start` of the way round, clockwise from the top. A whole circle is
@@ -1853,6 +1872,10 @@ def expense_category_breakdown(db: Session, user_id: int) -> dict[str, Any] | No
         if category is not None:
             rows.append((category.name, category.color, total))
     rows.sort(key=lambda row: row[2], reverse=True)
+    rest = rows[OVERVIEW_CATEGORIES:]
+    if rest:
+        other = sum(row[2] for row in rest)
+        rows = [*rows[:OVERVIEW_CATEGORIES], (f"Other ({len(rest)})", "#5a4fa0", other)]
     # Uncategorized always sorts last, regardless of its own size, rather
     # than competing for a position among the real categories -- it's a
     # leftover bucket, not something the user chose to name/color.
@@ -1900,7 +1923,7 @@ def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
 
     rows = [
         {"red": True, "subject": name, "verb": "goes negative", "detail": "", "days": tags(days)}
-        for name, days in accounts.values()
+        for name, days in list(accounts.values())[:OVERVIEW_ROWS]
     ]
     if goals:
         single = len(goals) == 1
@@ -1910,8 +1933,7 @@ def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
                 "red": False,
                 "subject": names[0] if single else f"{len(names)} goals",
                 "verb": "isn't fully funded" if single else "aren't fully funded",
-                # "4 goals" already says what these are, so "Fund" is dropped.
-                "detail": "" if single else ", ".join(n.removesuffix(" Fund") for n in names),
+                "detail": "" if single else _short_goal_names(names),
                 "days": tags(goal_days),
             }
         )
@@ -2621,6 +2643,8 @@ def _board_map(
                 "parent": above,
                 "siblings": len(siblings.get(above, [])) if above is not None else 0,
                 "net": balances.get(cid, 0.0),
+                # What to send it: the transfer into it, or its balance.
+                "pay_in": totals[(above, cid)] if above is not None else balances.get(cid, 0.0),
                 "step": step_of.get(cid),
                 "payday": float(payout.income_amount) if cid == start else 0.0,
                 "also_from": [edge(p) for p in pairs if p[1] == cid and p[0] != above],

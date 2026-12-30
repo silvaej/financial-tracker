@@ -44,6 +44,7 @@
 <div id="expenses-page" class="expenses-lists">
   <div class="page-head">
     <div>{{ macros.page_title("expenses") }}</div>
+    {{ macros.page_brand() }}
     {{ macros.segmented_control("expenses", expense_segments, default=onboarding_segment) }}
   </div>
   {{ macros.nudge_banner(show_payout_notice, "/expenses/notice/dismiss", "#expenses-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
@@ -192,7 +193,7 @@
                           name="channel_type"
                           form="channel-edit-form-{{ channel.id }}"
                           aria-label="Type">
-                    <option value="">None</option>
+                    <option value="">Choose a type</option>
                     {% for ct in channel_types %}
                       <option value="{{ ct }}"
                               {{ "selected" if channel.channel_type == ct else "" }}>{{ ct }}</option>
@@ -261,6 +262,16 @@
                     <button type="button"
                             class="preset-trigger ed-link"
                             onclick="togglePresetPopover(this)">
+                      <svg class="sheet-only"
+                           viewBox="0 0 24 24"
+                           fill="none"
+                           stroke="currentColor"
+                           stroke-width="1.7"
+                           stroke-linecap="round"
+                           stroke-linejoin="round"
+                           aria-hidden="true">
+                        <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"></path>
+                      </svg>
                       Presets
                       <svg class="preset-trigger-chev"
                            viewBox="0 0 24 24"
@@ -307,7 +318,7 @@
                       name="channel_type"
                       form="add-channel-form"
                       aria-label="Type">
-                <option value="">None</option>
+                <option value="">Choose a type</option>
                 {% for ct in channel_types %}<option value="{{ ct }}">{{ ct }}</option>{% endfor %}
               </select>
             </td>
@@ -845,7 +856,7 @@
           {% else %}
             {{ macros.empty_row(8, 'recurring expenses') }}
           {% endfor %}
-          {{ macros.nomatch_row(8, 'recurring expenses') }}
+          {{ macros.nomatch_row(8, 'recurring expenses', phone_label='bills') }}
           <tr class="tr-add-btn">
             <td colspan="8">
               <button type="button"

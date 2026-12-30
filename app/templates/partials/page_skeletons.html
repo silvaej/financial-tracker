@@ -18,7 +18,7 @@
 {% macro head(page, segments=[]) %}
   <div class="page-head">
     <div>{{ macros.page_title(page, interactive=false) }}</div>
-    {% if page == "overview" %}<div class="page-head-brand">{{ macros.brand_wordmark() }}</div>{% endif %}
+    {{ macros.page_brand() }}
     {% if segments %}
       <div class="segments">
         {% for text in segments %}<span class="segment{{ ' segment-on' if loop.first }}">{{ text }}</span>{% endfor %}
@@ -264,7 +264,7 @@
   {{ head("overview") }}
   <div class="worth">
     {% for noun in ["assets", "liabilities"] %}
-      {% set label %}<span class="max-md:hidden">Total</span> <span class="max-md:capitalize">{{ noun }}</span>{% endset %}
+      {% set label %}<span class="max-md:hidden">Total</span> <span>{{ noun }}</span>{% endset %}
       {{ stat_card(label, "") }}
     {% endfor %}
     {{ stat_card('Net worth', 'worth-net') }}
@@ -376,7 +376,8 @@
 <div class="skel-route" data-skel-route="/cashflow">
   <div class="page-head cf-head">
     <div>{{ macros.page_title("cashflow", interactive=false) }}</div>
-    <div class="phone-only">{{ bar("h-5 w-32") }}</div>
+    {{ macros.page_brand() }}
+    <div class="phone-only cf-head-month">{{ bar("h-5 w-32") }}</div>
     <div class="max-md:hidden">
       <div class="segments">
         <span class="segment segment-on">Steps</span><span class="segment">Map</span>
@@ -457,7 +458,6 @@
   <div class="holdings-cards max-md:hidden">
     {% for label in ["Total assets", "In your channels", "Other assets"] %}{{ stat_card(label, "") }}{% endfor %}
   </div>
-  <p class="holdings-note max-md:hidden">Credit cards are debt, so they aren't counted here.</p>
   <div class="section section-cards skel-holdings">
     {{ section_title("In your channels", filtered=true) }}
     {{ table(holdings_columns, table_class="led-ledger", row_class="row-holding") }}
@@ -609,6 +609,7 @@
 <div class="skel-route" data-skel-route="_fallback">
   <div class="page-head">
     <div>{{ bar("h-6 w-32") }}</div>
+    {{ macros.page_brand() }}
   </div>
   <div class="section">
     <div class="section-title">{{ bar("h-4 w-24") }}</div>

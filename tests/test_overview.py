@@ -666,3 +666,53 @@ def test_summary_cards_explain_what_they_mean(client: TestClient) -> None:
     assert 'title="Sum of everything on the Assets page' in response.text
     assert "title=\"Sum of what's currently used on your Credit lines" in response.text
     assert 'title="Total assets minus total liabilities' in response.text
+
+
+def test_overview_cards_stop_short_and_link_to_the_section(client: TestClient) -> None:
+    client.post("/channels", data={"name": "Payroll", "color": "#123456"})
+    client.post(
+        "/payout-templates",
+        data={"payout_day": "30", "income_amount": "1000", "receiving_channel_id": "1"},
+    )
+    for number in range(1, 7):
+        client.post("/expense-categories", data={"name": f"Cat{number}", "color": "#123456"})
+        client.post(
+            "/expenses",
+            data={
+                "name": f"Bill{number}",
+                "amount": str(number),
+                "channel_id": "1",
+                "payout_template_id": "1",
+                "category_id": str(number),
+                "due_day": str(number),
+            },
+        )
+    for number in range(1, 5):
+        client.post("/goals", data={"name": f"Goal{number} Fund", "target": "100", "months": "1"})
+        client.post("/credit", data={"name": f"Card{number}", "limit": "100", "used": "1"})
+
+    page = client.get("/overview", headers={"HX-Request": "true"}).text
+
+    assert page.count('class="ov-up"') == 3
+    assert "Total, all 6" in page
+    assert "Other (2)" in page and "Cat3" in page
+    assert 'aria-label="Cat2,' not in page
+    assert "Goal3 Fund" in page and "Goal4 Fund" not in page
+    assert "Card3" in page and "Card4" not in page
+    for label in ("Cash Flow", "Expenses", "Goals", "Credit"):
+        assert f"View all in {label}</a>" in page
+
+
+def test_the_goals_warning_names_three_then_counts_the_rest() -> None:
+    names = ["Emergency Fund", "Wedding Fund", "Vacation Fund", "New Laptop"]
+
+    assert crud._short_goal_names(names) == "Emergency, Wedding, Vacation +1 more"
+    assert crud._short_goal_names(names[:2]) == "Emergency, Wedding"
+
+
+def test_overview_links_swap_the_page_instead_of_reloading_it(client: TestClient) -> None:
+    page = client.get("/overview", headers={"HX-Request": "true"}).text
+    wrapper = page.split('id="overview-page"')[1].split(">")[0]
+
+    assert 'hx-boost="true"' in wrapper and 'hx-target="#page-content"' in wrapper
+    assert "#overview-page a[href]" in client.get("/").text

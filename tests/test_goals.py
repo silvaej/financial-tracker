@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models
@@ -552,3 +553,34 @@ def test_dismissing_nudge_clears_it_even_while_still_empty(client: TestClient) -
 
     response = client.get("/goals")
     assert "nudge-banner" not in response.text
+
+
+def _only_goal() -> models.Goal:
+    with TestingSessionLocal() as db:
+        return db.query(models.Goal).one()
+
+
+@pytest.mark.parametrize("round_up", [True, False])
+def test_round_up_is_saved_from_the_add_and_edit_sheets(client: TestClient, round_up: bool) -> None:
+    data = {"name": "Trip", "target": "1,000"}
+    if round_up:
+        data["round_up_to_hundred"] = "true"
+    client.post("/goals", data=data)
+    goal = _only_goal()
+    assert goal.round_up_to_hundred is round_up
+
+    # The sheet sends "false" ahead of the checkbox, so unticking saves too.
+    edit = {"name": "Trip", "target": "1,000", "months": "2", "allocated": "0"}
+    flipped = ["false"] if round_up else ["false", "true"]
+    client.patch(f"/goals/{goal.id}", data={**edit, "round_up_to_hundred": flipped})
+    assert _only_goal().round_up_to_hundred is not round_up
+
+    client.patch(f"/goals/{goal.id}", data=edit)
+    assert _only_goal().round_up_to_hundred is not round_up
+
+
+def test_new_channels_and_categories_start_on_the_first_swatch(client: TestClient) -> None:
+    page = client.get("/expenses").text
+
+    assert 'value="#8a8a8a"' not in page
+    assert page.count('value="#2f6d4f"') == 2

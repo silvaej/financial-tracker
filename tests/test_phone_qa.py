@@ -34,7 +34,7 @@ def test_phone_text_is_in_scale_with_the_fields() -> None:
     assert _font_size(phone, "& .onboard-sub") == "0.875rem"
     assert _font_size(phone, '& td[data-label="Payout day"]') == "0.875rem"
     assert _font_size(phone, '& td[data-label="Income"]') == "1.25rem"
-    assert _font_size(phone, '& td[data-label="Used"]') == "1rem"
+    assert _font_size(phone, '& td[data-label="Used"]') == "1.25rem"
 
 
 def test_small_phone_bill_rows_stack_the_amount_over_the_buttons() -> None:
@@ -59,7 +59,7 @@ def test_calendar_month_arrows_have_a_size(client: TestClient) -> None:
     for label in ("Previous month", "Next month"):
         arrow = re.search(rf'aria-label="{label}".*?<svg([^>]*)>', page, re.S)
         assert arrow is not None
-        assert 'class="md:w-3.5 md:h-3.5"' in arrow[1]
+        assert 'class="w-4 h-4 md:w-3.5 md:h-3.5"' in arrow[1]
 
 
 def test_calendar_outlines_the_picked_day_at_every_width() -> None:
@@ -79,3 +79,12 @@ def test_a_requests_spinner_does_not_take_the_button_label() -> None:
     assert spinner is not None
     assert labels
     assert {pseudo for _, pseudo in labels} == {"before"}
+
+
+def test_the_rail_logo_holds_still_while_the_rail_collapses() -> None:
+    # Re-centring it on collapse made the mark jump while the width moved.
+    assert ".rail.w-16 .rail-head" not in CSS
+
+
+def test_the_maps_popover_leaves_room_for_the_channel_badge() -> None:
+    assert ":is(.led, .map-pop) :is(.name-badge, .badge-select).has-badge > .field {" in CSS

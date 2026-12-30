@@ -155,3 +155,11 @@ def test_goals_table_drops_the_cash_flow_funding_note(client: TestClient) -> Non
     page = client.post("/goals", data={"name": "Trip", "target": "100", "months": "1"}).text
     assert "Trip" in page
     assert "Also funded via Cash Flow" not in page
+
+
+def test_phone_empty_and_filtered_out_lists(client: TestClient) -> None:
+    page = client.get("/expenses", headers={"HX-Request": "true"}).text
+
+    assert 'class="list-empty"' in page
+    assert '<span class="md:hidden">bills</span>' in page
+    assert 'match these filters<span class="max-md:hidden">.</span>' in page

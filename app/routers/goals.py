@@ -66,6 +66,7 @@ def update_goal(
     months: int = Form(...),
     channel_id: str = Form(""),
     allocated: MoneyForm = 0,
+    round_up_to_hundred: bool | None = Form(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ) -> HTMLResponse:
@@ -79,6 +80,7 @@ def update_goal(
                 months=months,
                 channel_id=parse_optional_id(channel_id),
                 allocated=allocated,
+                round_up_to_hundred=round_up_to_hundred,
             ),
             current_user.id,
         )

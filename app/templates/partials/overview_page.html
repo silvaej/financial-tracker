@@ -15,23 +15,31 @@
     </div>
   </div>
 {% endmacro %}
-<div id="overview-page">
+{% macro view_all(href, label) %}
+  <a class="ov-more" href="{{ href }}">View all in {{ label }}</a>
+{% endmacro %}
+{# Its links are navigation, so they swap the page like the menu's do. #}
+<div id="overview-page"
+     hx-boost="true"
+     hx-target="#page-content"
+     hx-swap="innerHTML"
+     hx-push-url="true">
   <div class="page-head">
     <div>{{ macros.page_title("overview") }}</div>
-    <div class="page-head-brand">{{ macros.brand_wordmark() }}</div>
+    {{ macros.page_brand() }}
   </div>
   <div class="worth">
     <div class="card"
          title="Sum of everything on the Assets page — includes the money in your channels, except credit cards.">
       <div class="card-label">
-        <span class="max-md:hidden">Total</span> <span class="max-md:capitalize">assets</span>
+        <span class="max-md:hidden">Total</span> <span>assets</span>
       </div>
       <div class="card-value">{{ macros.peso(total_assets) }}</div>
     </div>
     <div class="card"
          title="Sum of what's currently used on your Credit lines — doesn't include Goals or upcoming Expenses.">
       <div class="card-label">
-        <span class="max-md:hidden">Total</span> <span class="max-md:capitalize">liabilities</span>
+        <span class="max-md:hidden">Total</span> <span>liabilities</span>
       </div>
       <div class="card-value">{{ macros.peso(total_liabilities) }}</div>
     </div>
@@ -86,16 +94,17 @@
             </span>
           </a>
         {% endfor %}
+        {{ view_all('/cashflow', 'Cash Flow') }}
       </div>
     {% endif %}
     {% if next_payout_label %}
-      <div class="section" data-list="upcoming">
+      <div class="section">
         <div class="section-title">
           Upcoming — {{ next_payout_label }}
           <span class="pill">{{ upcoming_expenses|length }} due</span>
         </div>
-        {% for expense in upcoming_expenses %}
-          <div class="ov-up" data-row data-key="{{ loop.index }}">
+        {% for expense in upcoming_expenses[:3] %}
+          <div class="ov-up">
             <span class="ov-up-badge">{{ macros.channel_badge(expense.channel) }}</span>
             <span class="ov-up-text">
               <span>{{ expense.name }}</span>
@@ -111,11 +120,11 @@
         {% endfor %}
         {% if upcoming_expenses %}
           <div class="ov-total">
-            <span>Total</span>
+            <span>Total, all {{ upcoming_expenses|length }}</span>
             <span class="num">{{ macros.peso(upcoming_expenses_total) }}</span>
           </div>
         {% endif %}
-        {% if upcoming_expenses|length > 10 %}{{ macros.pager(upcoming_expenses|length) }}{% endif %}
+        {{ view_all('/cashflow', 'Cash Flow') }}
       </div>
     {% endif %}
   </div>
@@ -165,24 +174,27 @@
             </div>
           {% endfor %}
         </div>
+        {{ view_all('/expenses', 'Expenses') }}
       </div>
     {% endif %}
     <div class="section">
       <div class="section-title">Goals<span class="pill">{{ goals|length }} total</span></div>
-      {% for item in goals %}
+      {% for item in goals[:3] %}
         {{ meter(item.goal.name, item.pct, item.goal.allocated, item.goal.target, pct=none if item.pct >= 100 else item.pct, tag="Funded" if item.pct >= 100, tag_class="pill pill-gold") }}
       {% else %}
         {{ macros.empty_state("goals") }}
       {% endfor %}
+      {{ view_all('/goals', 'Goals') }}
     </div>
     <div class="section">
       <div class="section-title">Credit<span class="pill">{{ credit_lines|length }} total</span></div>
-      {% for item in credit_lines %}
+      {% for item in credit_lines[:3] %}
         {% set tag = {"amber": "Near limit", "red": "Over limit"}.get(item.level) %}
         {{ meter(item.line.name, item.pct, item.line.used, item.line.limit, pct=item.pct, tag=tag, tag_class="warn-pill warn-pill-inline warn-" ~ item.level) }}
       {% else %}
         {{ macros.empty_state("credit lines") }}
       {% endfor %}
+      {{ view_all('/credit', 'Credit') }}
     </div>
   </div>
 </div>

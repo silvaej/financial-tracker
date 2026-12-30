@@ -163,6 +163,8 @@ class GoalUpdate(BaseModel):
     # MAX_GOAL_MONTHS.
     months: int = Field(gt=0, le=2**31 - 1)
     channel_id: int | None = None
+    # None leaves the saved choice alone.
+    round_up_to_hundred: bool | None = None
 
 
 class GoalContributionCreate(BaseModel):

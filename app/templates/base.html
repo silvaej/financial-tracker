@@ -13,7 +13,7 @@
           type="image/svg+xml"
           href="{{ url_for('static', path='favicon.svg') }}">
     <link rel="apple-touch-icon"
-          href="{{ url_for('static', path='favicon.svg') }}">
+          href="{{ url_for('static', path='apple-touch-icon.png') }}">
     {% if current_user %}
       {# Remembered for the signed-out pages (partials/saved_appearance.html). #}
       <script>
@@ -38,10 +38,20 @@
            hx-push-url="true">
         <div class="rail-head">
           <div class="rail-brand" id="rail-brand">{{ macros.brand_wordmark() }}</div>
-          <button class="shrink-0 bg-paper-dim text-ink-soft rounded w-6 h-6 flex items-center justify-center cursor-pointer hover:bg-line"
+          <button class="rail-toggle"
                   id="collapse-toggle"
-                  type="button">
-            <span id="collapse-icon">‹</span>
+                  type="button"
+                  aria-label="Collapse menu"
+                  title="Collapse menu">
+            <svg aria-hidden="true"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2.5"
+                 stroke-linecap="round"
+                 stroke-linejoin="round">
+              <path d="M15 6l-6 6 6 6"></path>
+            </svg>
           </button>
         </div>
         {% set nav_items = [('/', 'Overview', 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'), ('/expenses', 'Expenses', 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'), ('/cashflow', 'Cash Flow', 'M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5'), ('/goals', 'Goals', 'M3 3v1.5M3 21v-6m0 0l2.77-.693a9 9 0 016.208.682l.108.054a9 9 0 006.086.71l3.114-.732a48.524 48.524 0 01-.005-10.499l-3.11.732a9 9 0 01-6.085-.711l-.108-.054a9 9 0 00-6.208-.682L3 4.5M3 15V4.5'), ('/credit', 'Credit', 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z'), ('/assets', 'Assets', 'M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z'), ('/calendar', 'Calendar', 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5')] %}
@@ -400,9 +410,22 @@
         <button type="button"
                 id="qr-viewer-close"
                 class="qr-viewer-close"
-                aria-label="Close">×</button>
+                aria-label="Close">
+          <svg aria-hidden="true"
+               width="14"
+               height="14"
+               viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="2.5"
+               stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+        <p id="qr-viewer-title" class="qr-viewer-title"></p>
         <img id="qr-viewer-image" class="qr-viewer-image" src="" alt="">
         <p id="qr-viewer-name" class="qr-viewer-name"></p>
+        <p id="qr-viewer-amount" class="qr-viewer-amount num"></p>
       </div>
     </div>
     <script>
@@ -466,9 +489,9 @@
       applyTheme();
 
       const rail = document.getElementById("rail");
-      const railBrand = document.getElementById("rail-brand");
-      const icon = document.getElementById("collapse-icon");
-      const labels = () => document.querySelectorAll(".tab-label");
+      const collapseToggle = document.getElementById("collapse-toggle");
+      // The mark stays when the rail collapses; only the words go.
+      const labels = () => document.querySelectorAll(".tab-label, .rail .brand-name, .rail .brand-wordmark-beta");
 
       // Tracks the in-flight "hide after fade" timeout so a second toggle
       // fired before the first one finishes can cancel it -- otherwise the
@@ -482,18 +505,20 @@
       function applyCollapsed(collapsed, { animate = true } = {}) {
         rail.classList.toggle("w-52", !collapsed);
         rail.classList.toggle("w-16", collapsed);
-        icon.textContent = collapsed ? "›" : "‹";
+        const toggleName = collapsed ? "Expand menu" : "Collapse menu";
+        collapseToggle.setAttribute("aria-label", toggleName);
+        collapseToggle.setAttribute("title", toggleName);
 
         clearTimeout(fadeHideTimeout);
 
-        // Fade .tab-label/.rail-brand out *before* hiding them, and only
+        // Fade the labels and the name out *before* hiding them, and only
         // hide once faded -- instantly toggling `display` here (the old
         // behavior) snapped label text in/out of layout while .rail's own
         // 200ms width transition was still running, causing a flicker as
         // text reflowed/wrapped mid-animation. Skipped on initial page load
         // (animate=false) so a collapsed-by-default rail doesn't flash
         // labels visible-then-fading before its first paint.
-        const fadeTargets = [railBrand, ...labels()];
+        const fadeTargets = [...labels()];
         if (collapsed) {
           if (animate) {
             fadeTargets.forEach((el) => el.classList.add("opacity-0"));
@@ -521,7 +546,7 @@
       const stored = localStorage.getItem("railCollapsed") === "true";
       applyCollapsed(stored, { animate: false });
 
-      document.getElementById("collapse-toggle").addEventListener("click", () => {
+      collapseToggle.addEventListener("click", () => {
         const collapsed = !rail.classList.contains("w-16");
         localStorage.setItem("railCollapsed", collapsed);
         applyCollapsed(collapsed);
@@ -529,6 +554,9 @@
         // finish before re-measuring how many warning chips now fit.
         setTimeout(updateWarnOverflow, 220);
       });
+
+      // iOS only shows :active styles once something listens for touches.
+      document.addEventListener("touchstart", () => {}, { passive: true });
 
       const moreSheetOverlay = document.getElementById("more-sheet-overlay");
 
@@ -609,7 +637,7 @@
       }
 
       // Scoped to clicks on an <a> inside the rail, the mobile tabbar, the
-      // "More" sheet or the month links on Calendar and Cash Flow --
+      // "More" sheet, Overview or the month links on Calendar and Cash Flow --
       // navigation only, not any other htmx-powered element on the page
       // (forms, edit/delete buttons, ...). Deliberately
       // only ever started from this click handler, never from a generic
@@ -618,7 +646,7 @@
       // Forward, which must never show a skeleton.
       document.body.addEventListener("click", (evt) => {
         const link = evt.target.closest(
-          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
+          '#rail a[href], #tabbar a[href], #more-sheet-overlay a[href], #overview-page a[href], #calendar-page a[hx-target="#calendar-page"], #cashflow-page a[hx-target="#cashflow-page"]',
         );
         // A modified click opens a new tab, so nothing loads here.
         if (!link || evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey) return;
@@ -852,6 +880,8 @@
       const qrViewerImage = document.getElementById("qr-viewer-image");
       const qrViewerName = document.getElementById("qr-viewer-name");
       const qrViewerCloseBtn = document.getElementById("qr-viewer-close");
+      const qrViewerTitle = document.getElementById("qr-viewer-title");
+      const qrViewerAmount = document.getElementById("qr-viewer-amount");
 
       function closeQrViewer() {
         closeModal(qrViewerModal);
@@ -863,7 +893,12 @@
         if (!trigger) return;
         qrViewerImage.src = trigger.dataset.qrUrl;
         qrViewerImage.alt = trigger.dataset.qrName + " QR code";
+        const amount = trigger.dataset.qrAmount;
         qrViewerName.textContent = trigger.dataset.qrName;
+        qrViewerTitle.textContent = amount ? "Pay into " + trigger.dataset.qrName : "";
+        qrViewerAmount.textContent = amount || "";
+        qrViewerModal.classList.toggle("qr-pay", Boolean(amount));
+        qrViewerModal.firstElementChild.setAttribute("aria-labelledby", amount ? "qr-viewer-title" : "qr-viewer-name");
         openModal(qrViewerModal);
       });
 
@@ -1277,7 +1312,7 @@
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
     <script src="{{ url_for('static', path='js/badges.js') }}"></script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=33"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=34"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
     <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}

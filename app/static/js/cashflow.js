@@ -79,7 +79,10 @@
     });
     const columns = Number(stage.dataset.columns) || 1;
     const width = PAD * 2 + columns * CARD + (columns - 1) * GAP_X;
-    const height = Math.max(y - GAP_Y + PAD, 240);
+    // An open popover makes the canvas taller until it closes (#371).
+    const pop = stage.querySelector(".map-pop:not(.hidden)");
+    const height = Math.max(y - GAP_Y + PAD, pop ? pop.offsetTop + pop.offsetHeight + 8 : 0, 240);
+    viewport.style.maxHeight = pop ? "none" : "";
     const fit = Math.max(0.6, Math.min(1, viewport.clientWidth / width));
     const zoom = zooms.get(card.dataset.map) || fit;
     stage.style.width = `${width}px`;
@@ -122,7 +125,9 @@
 
   function closePops(except) {
     document.querySelectorAll(".map-pop:not(.hidden)").forEach((pop) => {
-      if (pop !== except) pop.classList.add("hidden");
+      if (pop === except) return;
+      pop.classList.add("hidden");
+      layout(pop.closest("[data-map]"));
     });
   }
 
@@ -139,6 +144,8 @@
     const left = Math.min((at.left - base.left) / zoom, stage.offsetWidth - pop.offsetWidth - 8);
     pop.style.left = `${Math.max(8, left)}px`;
     pop.style.top = `${Math.max(8, (at.bottom - base.top) / zoom + 6)}px`;
+    layout(card);
+    pop.scrollIntoView({ block: "nearest", inline: "nearest" });
     pop.querySelector("input:not([type=hidden]):not([type=checkbox]), select")?.focus();
   }
 
