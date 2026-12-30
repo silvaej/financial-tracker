@@ -410,9 +410,22 @@
         <button type="button"
                 id="qr-viewer-close"
                 class="qr-viewer-close"
-                aria-label="Close">×</button>
+                aria-label="Close">
+          <svg aria-hidden="true"
+               width="14"
+               height="14"
+               viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="2.5"
+               stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+        <p id="qr-viewer-title" class="qr-viewer-title"></p>
         <img id="qr-viewer-image" class="qr-viewer-image" src="" alt="">
         <p id="qr-viewer-name" class="qr-viewer-name"></p>
+        <p id="qr-viewer-amount" class="qr-viewer-amount num"></p>
       </div>
     </div>
     <script>
@@ -867,6 +880,8 @@
       const qrViewerImage = document.getElementById("qr-viewer-image");
       const qrViewerName = document.getElementById("qr-viewer-name");
       const qrViewerCloseBtn = document.getElementById("qr-viewer-close");
+      const qrViewerTitle = document.getElementById("qr-viewer-title");
+      const qrViewerAmount = document.getElementById("qr-viewer-amount");
 
       function closeQrViewer() {
         closeModal(qrViewerModal);
@@ -878,7 +893,12 @@
         if (!trigger) return;
         qrViewerImage.src = trigger.dataset.qrUrl;
         qrViewerImage.alt = trigger.dataset.qrName + " QR code";
+        const amount = trigger.dataset.qrAmount;
         qrViewerName.textContent = trigger.dataset.qrName;
+        qrViewerTitle.textContent = amount ? "Pay into " + trigger.dataset.qrName : "";
+        qrViewerAmount.textContent = amount || "";
+        qrViewerModal.classList.toggle("qr-pay", Boolean(amount));
+        qrViewerModal.firstElementChild.setAttribute("aria-labelledby", amount ? "qr-viewer-title" : "qr-viewer-name");
         openModal(qrViewerModal);
       });
 

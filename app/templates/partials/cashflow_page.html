@@ -115,7 +115,7 @@
                 title="Copy amount"
                 aria-label="Copy amount"
                 data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
-        {% if move.target %}{{ macros.qr_button(move.target) }}{% endif %}
+        {% if move.target %}{{ macros.qr_button(move.target, amount=move.amount) }}{% endif %}
         <button type="button"
                 class="icon-btn hover:bg-accent/15 hover:text-accent"
                 title="Edit transfer"
@@ -278,7 +278,7 @@
                 {% endif %}
                 {{ macros.channel_badge(node.channel) }}
                 <span class="map-node-name">{{ node.channel.name }}</span>
-                {{ macros.qr_button(node.channel) }}
+                {{ macros.qr_button(node.channel, amount=node.pay_in) }}
                 <button type="button"
                         class="icon-btn"
                         data-pop="add-{{ data.payout_id }}-{{ cid }}"

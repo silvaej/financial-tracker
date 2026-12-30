@@ -268,7 +268,8 @@
     <path stroke-linecap="round" stroke-linejoin="round" d="M14 14h3v3h-3zM20 14v3M17 20h3" />
   </svg>
 {% endmacro %}
-{% macro qr_button(channel, extra_class="icon-btn") %}
+{# With an amount (Cash Flow), the viewer is "Pay into <channel>" and shows it. #}
+{% macro qr_button(channel, extra_class="icon-btn", amount=none) %}
   {# Only when a QR code is actually uploaded -- channels without one show
      no extra control, same discipline the logo feature already follows.
      Shared viewer modal lives once in base.html; this button just feeds it
@@ -280,7 +281,8 @@
             title="View QR code"
             aria-label="View {{ channel.name }}'s QR code"
             data-qr-url="/channels/{{ channel.id }}/qr"
-            data-qr-name="{{ channel.name }}">{{ icon_qr() }}</button>
+            data-qr-name="{{ channel.name }}"
+            {% if amount is not none %}data-qr-amount="{{ peso(amount) }}"{% endif %}>{{ icon_qr() }}</button>
   {% endif %}
 {% endmacro %}
 {% macro icon_paperclip() %}

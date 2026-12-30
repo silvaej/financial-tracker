@@ -534,13 +534,54 @@
     @apply relative bg-white rounded-2xl p-6 flex flex-col items-center gap-3 shadow-2xl;
   }
   .qr-viewer-image {
-    @apply w-56 h-56 object-contain;
+    @apply object-contain bg-white;
+    width: 15rem;
+    height: 15rem;
+  }
+  @media (min-width: 768px) {
+    .qr-viewer-image {
+      width: min(22.5rem, 70vh);
+      height: min(22.5rem, 70vh);
+    }
   }
   .qr-viewer-name {
     @apply text-sm font-semibold text-black;
   }
   .qr-viewer-close {
-    @apply absolute -top-3 -right-3 w-8 h-8 rounded-full bg-ink text-paper flex items-center justify-center text-lg leading-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+    @apply absolute -top-3 -right-3 w-8 h-8 rounded-full bg-ink text-paper flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  /* Cash Flow's "Pay into": a themed dialog around the white code, with the
+     amount under it. */
+  .qr-viewer-title,
+  .qr-viewer-amount,
+  .qr-pay .qr-viewer-name {
+    display: none;
+  }
+  .qr-pay .qr-viewer-card {
+    @apply bg-card text-ink;
+    padding: 1rem 1.5rem 1.5rem;
+    min-width: 24rem;
+  }
+  /* A quiet zone, so the code still scans on a dark card. */
+  .qr-pay .qr-viewer-image {
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+  }
+  .qr-pay .qr-viewer-title {
+    @apply block self-stretch font-semibold;
+    padding-right: 2.5rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  .qr-pay .qr-viewer-amount {
+    @apply block font-semibold;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+  .qr-pay .qr-viewer-close {
+    @apply bg-transparent text-ink-soft hover:bg-paper-dim hover:text-ink;
+    top: 0.75rem;
+    right: 0.75rem;
   }
   .card-label {
     @apply text-[11px] uppercase tracking-wide text-ink-soft font-semibold mb-1.5;
@@ -1404,9 +1445,39 @@
     right: 0.25rem;
     width: 2.75rem;
     height: 2.75rem;
-    font-size: 1.375rem;
     background: none;
     color: #656b78;
+  }
+  /* "Pay into" is a bottom sheet (#365). */
+  #qr-viewer-modal.qr-pay {
+    align-items: flex-end;
+  }
+  .qr-pay .qr-viewer-card {
+    width: 100%;
+    min-width: 0;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 0.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+    border-radius: 1rem 1rem 0 0;
+  }
+  .qr-pay .qr-viewer-card::before {
+    content: "";
+    flex: none;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--color-line);
+  }
+  .qr-pay .qr-viewer-title {
+    font-size: 1rem;
+  }
+  .qr-pay .qr-viewer-amount {
+    font-size: 1.375rem;
+    line-height: 1.75rem;
+  }
+  .qr-pay .qr-viewer-card .qr-viewer-close {
+    top: 0.75rem;
+    color: var(--color-ink-soft);
   }
   .modal-actions > *,
   .filter-foot > :not([data-filter-reset]) {
@@ -1976,11 +2047,17 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 0.25rem 0.5rem;
-        font-size: 1rem;
+        font-size: 1.25rem;
+        line-height: 1.75rem;
+        justify-content: space-between;
         font-weight: 600;
       }
       & .warn-pill {
         display: inline-flex;
+        align-self: center;
+        border: 1px solid currentColor;
+        font-size: 11px;
+        line-height: 15px;
       }
       & td[data-label="Utilization"] {
         grid-area: 3 / 1 / auto / span 2;
@@ -4357,6 +4434,9 @@
   .cf-step-head {
     flex-wrap: wrap;
   }
+  .cf-step-head .badge {
+    display: none;
+  }
   .cf-short .add-btn {
     width: 100%;
     height: 2.75rem;
@@ -4468,6 +4548,10 @@
 }
 
 @media (min-width: 768px) {
+  /* A step card's list has no line under its last row. */
+  .led.cf-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
   /* Room between a badge and the name beside it in a table cell. */
   .led tbody td [class*="view-"] .badge,
   .led tbody tr.row-holding td[data-label="Channel"] .badge {
@@ -4619,8 +4703,8 @@
     font-size: 15px;
   }
   .cf-hero h2 {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+    font-size: 0.875rem;
+    line-height: 1.375rem;
   }
 }
 

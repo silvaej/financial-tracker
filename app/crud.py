@@ -2623,6 +2623,8 @@ def _board_map(
                 "parent": above,
                 "siblings": len(siblings.get(above, [])) if above is not None else 0,
                 "net": balances.get(cid, 0.0),
+                # What to send it: the transfer into it, or its balance.
+                "pay_in": totals[(above, cid)] if above is not None else balances.get(cid, 0.0),
                 "step": step_of.get(cid),
                 "payday": float(payout.income_amount) if cid == start else 0.0,
                 "also_from": [edge(p) for p in pairs if p[1] == cid and p[0] != above],
