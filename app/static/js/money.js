@@ -78,6 +78,38 @@
       [head, added, tail, caret] = ["", value, "", el.selectionStart];
     }
     show(el, head + added + tail, caret ?? head.length + added.length, added.length > 1);
+    fit(el);
+  }
+
+  // Desktop tables keep the sign beside a right-aligned number, so CSS needs
+  // to know how wide both are (#364). Measured off to the side, which works
+  // for a row that isn't open yet.
+  const ruler = document.createElement("span");
+  ruler.setAttribute("aria-hidden", "true");
+  ruler.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre";
+
+  function fit(el) {
+    const box = el.parentElement;
+    const symbol = box.querySelector(":scope > .money-symbol");
+    if (!symbol || !el.closest(".led")) return;
+    const style = getComputedStyle(el);
+    for (const name of ["fontFamily", "fontSize", "fontWeight", "fontVariantNumeric", "letterSpacing"]) {
+      ruler.style[name] = style[name];
+    }
+    document.body.append(ruler);
+    const width = (text) => {
+      ruler.textContent = text;
+      return ruler.getBoundingClientRect().width + "px";
+    };
+    box.style.setProperty("--number-w", width(el.value || el.placeholder));
+    box.style.setProperty("--symbol-w", width(symbol.textContent));
+    box.classList.add("money-fitted");
+    ruler.remove();
+  }
+
+  function fitAll(root) {
+    if (root.matches && isMoney(root)) fit(root);
+    root.querySelectorAll("input[data-money]").forEach(fit);
   }
 
   function remember(el) {
@@ -100,4 +132,15 @@
   document.addEventListener("compositionend", (evt) => {
     if (isMoney(evt.target)) onEdit(evt.target, "insertCompositionText");
   }, true);
+  document.addEventListener("focusin", (evt) => {
+    if (isMoney(evt.target)) fit(evt.target);
+  });
+  // Fields only take their old values after the reset event.
+  document.addEventListener("reset", (evt) => setTimeout(() => fitAll(evt.target)), true);
+  document.addEventListener("htmx:load", (evt) => fitAll(evt.detail.elt));
+  document.addEventListener("htmx:historyRestore", () => fitAll(document));
+  // The type is smaller on desktop, and the web font arrives late.
+  window.matchMedia("(min-width: 768px)").addEventListener("change", () => fitAll(document));
+  document.fonts.ready.then(() => fitAll(document));
+  fitAll(document);
 })();

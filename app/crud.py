@@ -1580,6 +1580,8 @@ def update_goal(
         goal.target = data.target
         goal.months = data.months
         goal.channel_id = data.channel_id
+        if data.round_up_to_hundred is not None:
+            goal.round_up_to_hundred = data.round_up_to_hundred
         # allocated is freely editable (#238), not just a one-time seed --
         # keep the invariant allocated == starting_allocated +
         # sum(GoalContribution amounts) intact by re-solving

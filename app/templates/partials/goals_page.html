@@ -130,6 +130,21 @@
                          required
                          value="{{ goal.months }}">
                 </div>
+                {# Phone sheet only: the table has the round-up button instead. #}
+                <div class="edit-goal-{{ goal.id }} hidden sheet-only">
+                  <input type="hidden"
+                         name="round_up_to_hundred"
+                         value="false"
+                         form="goal-edit-form-{{ goal.id }}">
+                  <label class="sheet-check">
+                    <input type="checkbox"
+                           name="round_up_to_hundred"
+                           value="true"
+                           form="goal-edit-form-{{ goal.id }}"
+                           {{ "checked" if goal.round_up_to_hundred else "" }}>
+                    Round up to nearest {{ currency_symbol }}100
+                  </label>
+                </div>
               </td>
               <td data-label="Progress">
                 <div class="bar-track">
@@ -227,6 +242,16 @@
                      name="months"
                      form="add-goal-form"
                      aria-label="Months">
+              {# Wrapped: the table's own label rule would show a bare one. #}
+              <div class="sheet-only">
+                <label class="sheet-check">
+                  <input type="checkbox"
+                         name="round_up_to_hundred"
+                         value="true"
+                         form="add-goal-form">
+                  Round up to nearest {{ currency_symbol }}100
+                </label>
+              </div>
             </td>
             <td></td>
             {{ macros.add_actions('goal', 'Add goal') }}
