@@ -89,7 +89,7 @@
             </span>
           </a>
         {% endfor %}
-        {{ view_all("/cashflow", "Cash Flow") }}
+        {{ view_all('/cashflow', 'Cash Flow') }}
       </div>
     {% endif %}
     {% if next_payout_label %}
@@ -119,7 +119,7 @@
             <span class="num">{{ macros.peso(upcoming_expenses_total) }}</span>
           </div>
         {% endif %}
-        {{ view_all("/cashflow", "Cash Flow") }}
+        {{ view_all('/cashflow', 'Cash Flow') }}
       </div>
     {% endif %}
   </div>
@@ -169,7 +169,7 @@
             </div>
           {% endfor %}
         </div>
-        {{ view_all("/expenses", "Expenses") }}
+        {{ view_all('/expenses', 'Expenses') }}
       </div>
     {% endif %}
     <div class="section">
@@ -179,7 +179,7 @@
       {% else %}
         {{ macros.empty_state("goals") }}
       {% endfor %}
-      {{ view_all("/goals", "Goals") }}
+      {{ view_all('/goals', 'Goals') }}
     </div>
     <div class="section">
       <div class="section-title">Credit<span class="pill">{{ credit_lines|length }} total</span></div>
@@ -189,7 +189,7 @@
       {% else %}
         {{ macros.empty_state("credit lines") }}
       {% endfor %}
-      {{ view_all("/credit", "Credit") }}
+      {{ view_all('/credit', 'Credit') }}
     </div>
   </div>
 </div>
