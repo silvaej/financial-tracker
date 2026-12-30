@@ -188,6 +188,20 @@ def test_map_lays_accounts_out_from_the_receiving_one(client: TestClient) -> Non
     assert [i["channel"].name for i in board_map["idle"]] == ["Idle"]
 
 
+def test_map_idle_account_sends_from_itself(client: TestClient) -> None:
+    board = _setup(client)
+    client.post("/channels", data={"name": "Idle", "color": "#123456"})
+
+    page = _page(client)
+    assert 'aria-label="Add transfer from Idle"' in page
+    pop = page.split(f'id="idle-{board}-4"')[1].split("</form>")[0]
+    assert "Send from Idle" in pop
+    assert 'name="from_channel_id" value="4"' in pop
+    assert "Choose where" in pop
+    assert 'value="channel-1"' in pop
+    assert 'value="channel-4"' not in pop
+
+
 def test_map_order_is_saved_copied_forward_and_reset(client: TestClient) -> None:
     board = _setup(client)
     client.post(

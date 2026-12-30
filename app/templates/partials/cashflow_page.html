@@ -40,15 +40,15 @@
   <span class="cf-chip cf-chip-{{ value[1] }}">{{ value[0] }}</span>
 {%- endmacro %}
 {# Choose a channel or goal to send to, and how much. #}
-{% macro destination_select(form=none, chosen=none) %}
+{% macro destination_select(form=none, source_id=none) %}
   <select class="field"
           name="destination"
           {% if form %}form="{{ form }}"{% endif %}
           aria-label="To"
           required>
-    <option value="">Choose a channel or goal</option>
+    <option value="">Choose where</option>
     <optgroup label="Channels">
-      {% for channel in channels %}{{ macros.channel_option(channel, channel.id == chosen, value="channel-" ~ channel.id) }}{% endfor %}
+      {% for channel in channels if channel.id != source_id %}{{ macros.channel_option(channel, false, value="channel-" ~ channel.id) }}{% endfor %}
     </optgroup>
     {% if goals %}
       <optgroup label="Goals">
@@ -218,7 +218,7 @@
     {% endfor %}
   </div>
 {% endmacro %}
-{% macro add_pop(id, title, payout_id, source_id, chosen=none) %}
+{% macro add_pop(id, title, payout_id, source_id) %}
   <div class="map-pop hidden"
        id="{{ id }}"
        role="dialog"
@@ -230,7 +230,7 @@
           {{ swaps() }}>
       <input type="hidden" name="payout_id" value="{{ payout_id }}">
       <input type="hidden" name="from_channel_id" value="{{ source_id }}">
-      {{ destination_select(chosen=chosen) }}
+      {{ destination_select(source_id=source_id) }}
       <div class="map-pop-line">
         {{ macros.money_input(name="amount", label="Amount", placeholder="0.00", required=true, width="w-full") }}
         {{ pop_buttons() }}
@@ -358,11 +358,9 @@
           {% for node in map.nodes %}
             {{ add_pop("add-" ~ data.payout_id ~ "-" ~ node.channel.id, "Send from " ~ node.channel.name, data.payout_id, node.channel.id) }}
           {% endfor %}
-          {% if data.receiving_channel %}
-            {% for idle in map.idle %}
-              {{ add_pop("idle-" ~ data.payout_id ~ "-" ~ idle.channel.id, "Send to " ~ idle.channel.name, data.payout_id, data.receiving_channel.id, idle.channel.id) }}
-            {% endfor %}
-          {% endif %}
+          {% for idle in map.idle %}
+            {{ add_pop("idle-" ~ data.payout_id ~ "-" ~ idle.channel.id, "Send from " ~ idle.channel.name, data.payout_id, idle.channel.id) }}
+          {% endfor %}
         </div>
       </div>
     </div>
@@ -372,7 +370,8 @@
         {% for idle in map.idle %}
           <button type="button"
                   class="map-idle-item"
-                  {% if data.receiving_channel %} data-pop="idle-{{ data.payout_id }}-{{ idle.channel.id }}" aria-label="Send to {{ idle.channel.name }}" {% else %} disabled {% endif %}>
+                  data-pop="idle-{{ data.payout_id }}-{{ idle.channel.id }}"
+                  aria-label="Add transfer from {{ idle.channel.name }}">
             {{ macros.channel_badge(idle.channel) }}
             <span>{{ idle.channel.name }}</span>
             <span class="num">{{ macros.peso(idle.net) }}</span>
