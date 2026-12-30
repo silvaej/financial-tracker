@@ -26,7 +26,7 @@ Sign-in is Google/GitHub OAuth only — no passwords. Multi-tenant: every user's
 
 ## Status
 
-Pre-1.0 (`0.8.0-beta`). Actively developed; expect schema and UI changes between releases.
+Pre-1.0 (`0.8.1-beta`). Actively developed; expect schema and UI changes between releases.
 
 ## Quickstart
 
