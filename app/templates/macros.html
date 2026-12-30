@@ -292,11 +292,28 @@
     <path stroke-linecap="round" stroke-linejoin="round" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" />
   </svg>
 {% endmacro %}
+{# The horizon mark. The square follows the palette but never the theme
+   (--brand), and the sun stays white. #}
+{% macro brand_mark() %}
+  <svg class="brand-mark" aria-hidden="true" viewBox="0 0 64 64">
+    <rect width="64" height="64" rx="16" />
+    <path d="M14 40A18 18 0 0 1 50 40Z" />
+    <path d="M0 40H64V48A16 16 0 0 1 48 64H16A16 16 0 0 1 0 48Z" fill-opacity=".3" />
+    <path d="M0.130 50H63.870A16 16 0 0 1 48 64H16A16 16 0 0 1 0.130 50Z" fill-opacity=".3" />
+  </svg>
+{%- endmacro %}
+{# The wordmark at the top right of a phone page's header. #}
+{% macro page_brand() %}
+  <div class="page-head-brand">{{ brand_wordmark() }}</div>
+{% endmacro %}
 {% macro brand_wordmark(size='md') %}
   {# "beta" reads as a version marker (like a trademark tag), not a promotional
      badge -- deliberately plain superscript text rather than
      a filled pill. See issue #131. #}
-  <div class="brand-wordmark brand-wordmark-{{ size }}">Vantage<span class="brand-wordmark-beta">beta</span></div>
+  <div class="brand-wordmark brand-wordmark-{{ size }}">
+    {{- brand_mark() -}}
+    <span class="brand-name">Vantage</span><span class="brand-wordmark-beta">beta</span>
+  </div>
 {% endmacro %}
 {% macro icon_google() %}
   <svg class="w-[18px] h-[18px]" viewBox="0 0 18 18" aria-hidden="true">

@@ -2,6 +2,7 @@
 <div id="account-page">
   <div class="page-head">
     <div>{{ macros.page_title("account") }}</div>
+    {{ macros.page_brand() }}
   </div>
   {% if profile_success %}<p class="text-sm text-accent mb-4">Profile updated.</p>{% endif %}
   {% if profile_error %}<p class="text-sm text-rust mb-4">{{ profile_error }}</p>{% endif %}

@@ -44,6 +44,7 @@
 <div id="expenses-page" class="expenses-lists">
   <div class="page-head">
     <div>{{ macros.page_title("expenses") }}</div>
+    {{ macros.page_brand() }}
     {{ macros.segmented_control("expenses", expense_segments, default=onboarding_segment) }}
   </div>
   {{ macros.nudge_banner(show_payout_notice, "/expenses/notice/dismiss", "#expenses-page", "Please check the payout assignments", "Cash Flow now has one board per payout, so your existing expenses, transfers and goal funding were assigned to payouts. Move anything that landed on the wrong one.") }}
