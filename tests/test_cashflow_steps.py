@@ -320,3 +320,19 @@ def test_add_forms_start_on_the_next_payout_and_its_account() -> None:
 
     assert defaults == {"default_payout_id": 2, "default_channel_id": 2}
     assert crud.add_form_defaults(channels, [], date(2026, 9, 20))["default_channel_id"] == 1
+
+
+def test_cash_flow_qr_buttons_carry_the_amount_to_pay(client: TestClient) -> None:
+    _setup(client)
+    with TestingSessionLocal() as db:
+        for channel in db.scalars(select(models.Channel)):
+            channel.qr_data, channel.qr_mimetype = b"png", "image/png"
+        db.commit()
+
+    page = _selected(client)
+
+    # The two transfers, into Wallet and Savings.
+    assert 'data-qr-amount="₱600.00"' in page
+    assert 'data-qr-amount="₱100.00"' in page
+    # Expenses keeps the plain viewer.
+    assert "data-qr-amount" not in client.get("/expenses", headers=FRAGMENT).text
