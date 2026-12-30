@@ -92,14 +92,13 @@
             <input type="checkbox"
                    name="notify_cash_flow_warnings"
                    class="mt-0.5 disabled:opacity-40 disabled:cursor-not-allowed"
-                   disabled
-                   {{ "checked" if current_user.notify_cash_flow_warnings else "" }}>
+                   disabled>
             <span class="text-sm">
-              <span class="flex items-center gap-1.5 font-semibold text-ink-soft">
+              <span class="account-notify flex items-center gap-1.5 font-semibold text-ink-soft">
                 Email me when a channel is projected to go negative
                 <span class="pill">Coming soon</span>
               </span>
-              <span class="flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
+              <span class="account-note flex items-center gap-1.5 text-[11px] text-ink-soft mt-0.5">
                 <span class="w-[5px] h-[5px] rounded-full bg-gold shrink-0"></span>
                 Not active yet — we'll turn this on once email delivery ships
               </span>

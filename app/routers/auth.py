@@ -45,12 +45,10 @@ def _key_check_context(db: Session, invite_key: str) -> dict[str, object]:
     invite_key = invite_key.strip()
     key_valid = False
     key_error = None
-    if not invite_key:
-        key_error = "You need an invite key from the developer to create an account."
-    elif crud.get_active_signup_key(db, invite_key) is not None:
-        key_valid = True
-    else:
-        key_error = "That invite key is invalid or has expired."
+    if invite_key:
+        key_valid = crud.get_active_signup_key(db, invite_key) is not None
+        if not key_valid:
+            key_error = "That invite key is invalid or has expired."
     return {"invite_key": invite_key, "key_valid": key_valid, "key_error": key_error}
 
 

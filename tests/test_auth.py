@@ -149,10 +149,11 @@ def test_signup_form_starts_with_provider_buttons_disabled(client: TestClient) -
     assert "disabled" in response.text
 
 
-def test_signup_form_shows_error_when_no_invite_key_given(client: TestClient) -> None:
+def test_signup_form_shows_a_hint_when_no_invite_key_given(client: TestClient) -> None:
     response = client.get("/signup")
     assert response.status_code == 200
-    assert "invite key from the developer" in response.text
+    assert "Open your invite link to continue" in response.text
+    assert "text-rust" not in response.text
     assert "disabled" in response.text
 
 

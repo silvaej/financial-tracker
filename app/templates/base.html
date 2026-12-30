@@ -997,8 +997,9 @@
       // stops Enter from submitting. Other invalid values are left to the
       // browser's own message on submit.
       function syncRowSubmits() {
-        document.querySelectorAll('.led tr.row-editing button[type="submit"][form]').forEach((button) => {
-          const form = document.getElementById(button.getAttribute("form"));
+        const checks = '.led tr.row-editing button[type="submit"][form], .map-pop button[type="submit"]';
+        document.querySelectorAll(checks).forEach((button) => {
+          const form = button.form;
           if (form) button.disabled = Array.from(form.elements).some((el) => el.validity && el.validity.valueMissing);
         });
         // Pause and Resume replace the page, which would drop unsaved edits.
@@ -1312,7 +1313,7 @@
     </script>
     <script src="{{ url_for('static', path='js/money.js') }}"></script>
     <script src="{{ url_for('static', path='js/badges.js') }}"></script>
-    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=34"></script>
+    <script src="{{ url_for('static', path='js/cashflow.js') }}?v=35"></script>
     <script src="{{ url_for('static', path='js/list-tools.js') }}?v=6"></script>
     <script src="{{ url_for('static', path='js/sheets.js') }}?v=2"></script>
     {% block extra_scripts %}

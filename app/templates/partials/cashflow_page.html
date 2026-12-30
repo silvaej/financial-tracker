@@ -40,15 +40,15 @@
   <span class="cf-chip cf-chip-{{ value[1] }}">{{ value[0] }}</span>
 {%- endmacro %}
 {# Choose a channel or goal to send to, and how much. #}
-{% macro destination_select(form=none, chosen=none) %}
+{% macro destination_select(form=none, source_id=none) %}
   <select class="field"
           name="destination"
           {% if form %}form="{{ form }}"{% endif %}
           aria-label="To"
           required>
-    <option value="">Choose a channel or goal</option>
+    <option value="">Choose where</option>
     <optgroup label="Channels">
-      {% for channel in channels %}{{ macros.channel_option(channel, channel.id == chosen, value="channel-" ~ channel.id) }}{% endfor %}
+      {% for channel in channels if channel.id != source_id %}{{ macros.channel_option(channel, false, value="channel-" ~ channel.id) }}{% endfor %}
     </optgroup>
     {% if goals %}
       <optgroup label="Goals">
@@ -172,6 +172,15 @@
     </div>
   {% endif %}
 {% endmacro %}
+{# A map popover saves with a check and closes with a cross, beside the amount. #}
+{% macro pop_buttons() %}
+  <button type="submit" class="icon-btn" title="Save" aria-label="Save">{{ macros.icon_check() }}</button>
+  <button type="button"
+          class="icon-btn"
+          title="Cancel"
+          aria-label="Cancel"
+          data-pop-close>{{ macros.icon_cancel() }}</button>
+{% endmacro %}
 {# One map popover: amounts to edit or mark sent. #}
 {% macro edge_pop(id, title, moves) %}
   <div class="map-pop hidden"
@@ -181,12 +190,12 @@
     <div class="map-pop-title">{{ title }}</div>
     {% for move in moves %}
       <div class="map-pop-move">
-        <form class="flex items-center gap-1"
+        <form class="map-pop-line"
               autocomplete="off"
               hx-patch="{{ move.url }}"
               {{ swaps() }}>
           {{ macros.money_input(name="amount", value=move.amount, label="Amount", required=true, width="w-full") }}
-          <button type="submit" class="icon-btn" title="Save" aria-label="Save">{{ macros.icon_check() }}</button>
+          {{ pop_buttons() }}
         </form>
         <div class="flex items-center justify-between">
           <label class="map-pop-sent">
@@ -207,10 +216,9 @@
         </div>
       </div>
     {% endfor %}
-    <button type="button" class="btn-secondary" data-pop-close>Close</button>
   </div>
 {% endmacro %}
-{% macro add_pop(id, title, payout_id, source_id, chosen=none) %}
+{% macro add_pop(id, title, payout_id, source_id) %}
   <div class="map-pop hidden"
        id="{{ id }}"
        role="dialog"
@@ -222,11 +230,10 @@
           {{ swaps() }}>
       <input type="hidden" name="payout_id" value="{{ payout_id }}">
       <input type="hidden" name="from_channel_id" value="{{ source_id }}">
-      {{ destination_select(chosen=chosen) }}
-      {{ macros.money_input(name="amount", label="Amount", placeholder="0.00", required=true, width="w-full") }}
-      <div class="flex justify-end gap-1">
-        <button type="button" class="btn-secondary" data-pop-close>Cancel</button>
-        <button type="submit" class="add-btn">Add transfer</button>
+      {{ destination_select(source_id=source_id) }}
+      <div class="map-pop-line">
+        {{ macros.money_input(name="amount", label="Amount", placeholder="0.00", required=true, width="w-full") }}
+        {{ pop_buttons() }}
       </div>
     </form>
   </div>
@@ -277,13 +284,13 @@
                           aria-label="Move {{ node.channel.name }} up or down">⋮</button>
                 {% endif %}
                 {{ macros.channel_badge(node.channel) }}
-                <span class="map-node-name">{{ node.channel.name }}</span>
+                <span class="map-node-name" title="{{ node.channel.name }}">{{ node.channel.name }}</span>
                 {{ macros.qr_button(node.channel, amount=node.pay_in) }}
                 <button type="button"
                         class="icon-btn"
                         data-pop="add-{{ data.payout_id }}-{{ cid }}"
                         title="Add transfer from {{ node.channel.name }}"
-                        aria-label="Add transfer from {{ node.channel.name }}">+</button>
+                        aria-label="Add transfer from {{ node.channel.name }}">{{ macros.icon_plus() }}</button>
               </div>
               <div class="map-row map-net">
                 <span>{{ "Ends short" if node.net < 0 else "Ends with" }}</span>
@@ -351,11 +358,9 @@
           {% for node in map.nodes %}
             {{ add_pop("add-" ~ data.payout_id ~ "-" ~ node.channel.id, "Send from " ~ node.channel.name, data.payout_id, node.channel.id) }}
           {% endfor %}
-          {% if data.receiving_channel %}
-            {% for idle in map.idle %}
-              {{ add_pop("idle-" ~ data.payout_id ~ "-" ~ idle.channel.id, "Send to " ~ idle.channel.name, data.payout_id, data.receiving_channel.id, idle.channel.id) }}
-            {% endfor %}
-          {% endif %}
+          {% for idle in map.idle %}
+            {{ add_pop("idle-" ~ data.payout_id ~ "-" ~ idle.channel.id, "Send from " ~ idle.channel.name, data.payout_id, idle.channel.id) }}
+          {% endfor %}
         </div>
       </div>
     </div>
@@ -365,7 +370,8 @@
         {% for idle in map.idle %}
           <button type="button"
                   class="map-idle-item"
-                  {% if data.receiving_channel %} data-pop="idle-{{ data.payout_id }}-{{ idle.channel.id }}" aria-label="Send to {{ idle.channel.name }}" {% else %} disabled {% endif %}>
+                  data-pop="idle-{{ data.payout_id }}-{{ idle.channel.id }}"
+                  aria-label="Add transfer from {{ idle.channel.name }}">
             {{ macros.channel_badge(idle.channel) }}
             <span>{{ idle.channel.name }}</span>
             <span class="num">{{ macros.peso(idle.net) }}</span>

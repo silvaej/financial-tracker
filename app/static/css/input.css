@@ -1534,8 +1534,21 @@
   .provider-btn {
     min-height: 46px;
   }
+  /* The phone screens keep the border and dim only the logo. */
+  .provider-btn:disabled {
+    opacity: 1;
+    color: var(--color-ink-soft);
+  }
+  .provider-btn:disabled svg {
+    opacity: 0.5;
+  }
+  /* A 44px target that takes the drawn row's 20px of room. */
   .checkbox-row {
     min-height: 44px;
+    margin-block: -0.75rem;
+  }
+  .auth-heading .page-sub {
+    line-height: 1.125rem;
   }
   .checkbox-row input {
     width: 1.25rem;
@@ -2543,6 +2556,10 @@
       & td[data-label="Name"]::before {
         content: "Channel name";
       }
+      /* Unlike Edit channel, this one says the uploads can be skipped. */
+      & .ed-file::before {
+        content: attr(data-caption) " (optional)";
+      }
       & .preset-trigger {
         justify-self: start;
         align-self: flex-start;
@@ -2560,9 +2577,11 @@
           height: 0.875rem;
           opacity: 1;
         }
+        /* PopPresets draws the arrow the same way open or closed. */
         & > .preset-trigger-chev {
           width: 0.625rem;
           height: 0.625rem;
+          rotate: none;
         }
       }
       & .preset-popover-wrap {
@@ -2587,8 +2606,6 @@
         gap: 0.25rem;
         min-height: 58px;
         padding: 0.25rem;
-        background: transparent;
-        border-color: var(--color-line);
       }
       & .preset-tile .badge {
         width: 1.75rem;
@@ -2599,22 +2616,6 @@
         font-size: 0.6875rem;
         line-height: 0.875rem;
         font-weight: 500;
-      }
-      /* "+ Logo" and "+ QR code", without the captions. */
-      & .ed-file {
-        &::before {
-          display: none;
-        }
-        & span:is(:not([title]), [title=""]) {
-          font-size: 0.8125rem;
-
-          &::after {
-            content: none;
-          }
-        }
-      }
-      & td.led-actions .icon-btn {
-        flex: 1;
       }
     }
   }
@@ -2738,11 +2739,6 @@
 @media (max-width: 767px) {
   a.cf-warn {
     min-height: 2.75rem;
-  }
-  .cf-chevron {
-    font-size: 1.25rem;
-    line-height: 1;
-    color: var(--color-ink);
   }
   .row-key .row-meta {
     display: block;
@@ -2893,9 +2889,21 @@
     & .palette-grid > .skel-bar {
       height: 4.5rem;
     }
-    & .account-prefs .pill {
-      flex: none;
-      white-space: nowrap;
+    /* The phone mockup words this as two plain lines: no pill, no note. */
+    & .account-notify {
+      display: block;
+      font-weight: 400;
+    }
+    & .account-notify .pill {
+      display: block;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font-size: 11px;
+      font-weight: 400;
+    }
+    & .account-note {
+      display: none;
     }
     & :is(input[type="checkbox"], .account-prefs .items-start > .skel-bar) {
       flex: none;
@@ -3488,6 +3496,21 @@
       }
       & input.field-mono {
         text-align: left;
+      }
+      /* The same gap after the sign as in the other phone sheets. */
+      & .money-symbol {
+        left: 0.75rem;
+      }
+      & .money > input.field {
+        padding-left: 1.875rem;
+      }
+      /* The setup mockups draw a plain channel dropdown. */
+      & .badge-select > .badge {
+        display: none;
+      }
+      & .badge-select.has-badge > select.field {
+        padding-left: 0.75rem;
+        padding-right: 0.5rem;
       }
       & .ed-extras {
         flex-wrap: wrap;
@@ -4379,7 +4402,6 @@
     @apply overflow-auto bg-paper;
     background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
     background-size: 18px 18px;
-    max-height: 70vh;
   }
   .map-sizer {
     @apply overflow-hidden mx-auto;
@@ -4406,7 +4428,7 @@
     fill: var(--color-accent);
   }
   .map-node {
-    @apply absolute bg-card border border-line rounded-xl px-3.5 pt-3 pb-2.5 text-[13px] shadow-sm;
+    @apply absolute bg-card border border-line rounded-xl px-3.5 pt-3 pb-2.5 text-xs shadow-sm;
     width: 260px;
   }
   .map-node-short {
@@ -4416,39 +4438,49 @@
     @apply shadow-lg z-20;
   }
   .map-node-head {
-    @apply flex items-center gap-2;
+    @apply flex items-center gap-2 h-7;
+  }
+  .map-node-head .badge {
+    @apply w-6 h-6 text-[9px];
+  }
+  .map-node-head .icon-btn {
+    @apply flex items-center justify-center shrink-0 w-7 h-7 p-0 rounded-md text-ink-soft;
+  }
+  .map-node-head .icon-btn svg {
+    @apply w-4 h-4;
   }
   .map-node-name {
-    @apply flex-1 min-w-0 font-semibold;
-    overflow-wrap: anywhere;
+    @apply flex-1 min-w-0 truncate font-semibold;
   }
   .map-grip {
-    @apply cursor-grab text-ink-soft px-1 touch-none select-none;
+    @apply shrink-0 w-3.5 h-7 -ml-1.5 cursor-grab text-center text-ink-soft touch-none select-none;
   }
   .map-row {
-    @apply flex w-full items-baseline justify-between gap-2 py-0.5 text-left;
+    @apply flex w-full items-center justify-between gap-2 min-h-[26px] text-left font-medium;
+  }
+  .map-row .num {
+    @apply shrink-0 font-semibold;
   }
   .map-row[hidden] {
     display: none;
   }
   .map-row > span:first-child {
-    @apply min-w-0;
-    overflow-wrap: anywhere;
+    @apply min-w-0 truncate;
   }
   button.map-row {
     @apply cursor-pointer rounded hover:bg-paper-dim;
   }
   .map-net {
-    @apply mt-1.5;
+    @apply min-h-7 font-normal;
+  }
+  .map-net > span:first-child {
+    @apply text-ink-soft;
   }
   /* Divides the balance from the rows under it, when there are any. */
   .map-net:has(+ .map-row) {
-    @apply pb-1.5 border-b border-line;
+    @apply min-h-[29px] mb-2 border-b border-line;
   }
-  .map-net .num {
-    @apply font-semibold;
-  }
-  .map-node-short .map-net {
+  .map-node-short .map-net .num {
     @apply text-rust;
   }
   .map-payday {
@@ -4461,17 +4493,18 @@
     @apply text-gold;
   }
   .map-step {
-    @apply absolute -top-2.5 -left-2.5 flex items-center justify-center w-5 h-5 rounded-full bg-accent text-on-accent text-[11px] font-bold;
+    @apply absolute -top-2.5 -left-2.5 flex items-center justify-center w-[22px] h-[22px] rounded-full bg-accent text-on-accent text-[11px] font-bold;
   }
   .map-chip {
-    @apply absolute z-10 inline-flex items-center gap-1 whitespace-nowrap px-2 py-1 rounded-full border border-line bg-card text-xs font-semibold cursor-pointer;
+    @apply absolute z-10 inline-flex items-center gap-1.5 whitespace-nowrap h-7 px-2.5 rounded-full border border-line bg-card text-xs font-semibold cursor-pointer;
     transform: translate(-50%, -50%);
   }
   .map-chip-sent {
     @apply border-accent text-accent;
   }
   .map-pop {
-    @apply absolute z-30 w-60 flex flex-col gap-2 p-3 bg-card border border-line rounded-lg shadow-lg text-[13px];
+    @apply absolute z-30 w-[268px] flex flex-col gap-2 px-3.5 py-3 bg-card border border-line rounded-xl text-xs;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
   }
   .map-pop.hidden {
     display: none;
@@ -4483,13 +4516,41 @@
     @apply flex flex-col gap-2;
   }
   .map-pop-sent {
-    @apply flex items-center gap-1.5 cursor-pointer;
+    @apply flex items-center gap-2 cursor-pointer;
+  }
+  .map-pop-sent input {
+    @apply w-[18px] h-[18px] m-0;
+    accent-color: var(--color-accent);
+  }
+  .map-pop-line {
+    @apply flex items-center gap-1;
+  }
+  .map-pop .field {
+    height: 2.25rem;
+  }
+  .map-pop .money > .field {
+    text-align: right;
+  }
+  .map-pop .icon-btn {
+    @apply flex items-center justify-center shrink-0 w-8 h-8 p-0 rounded-md;
+  }
+  .map-pop .icon-btn svg {
+    @apply w-4 h-4;
   }
   .map-idle {
     @apply flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-line text-xs text-ink-soft;
   }
   .map-idle-item {
-    @apply inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-line bg-card text-ink cursor-pointer;
+    @apply inline-flex items-center gap-2 h-8 pl-1.5 pr-2.5 rounded-full border border-line bg-card text-ink cursor-pointer;
+  }
+  .map-idle-item .badge {
+    @apply w-5 h-5 text-[8px];
+  }
+  .map-idle-item .num {
+    @apply font-semibold;
+  }
+  .map-idle-item > span:last-child {
+    @apply text-sm leading-none text-ink-soft;
   }
 
   /* The count of transfers left to send, on the menu's Cash Flow item. */
@@ -4508,6 +4569,35 @@
   }
   .nav-count-tab {
     @apply absolute top-1 ml-6;
+  }
+}
+/* With the map showing, it takes the screen below the payout tabs and any
+   warning, and scrolls inside that (#391). On a short screen the canvas keeps
+   enough height for its popovers and the page scrolls instead. */
+@media (min-width: 768px) {
+  #cashflow-page:has(
+    [data-segment-group="cashflow"]:not(.segment-off)
+      > [data-segment-panel="map"]:not(.segment-off)
+  ) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    & > * {
+      flex: none;
+      width: 100%;
+    }
+    & > [data-segment-group="cashflow"]:not(.segment-off),
+    & [data-segment-panel="map"]:not(.segment-off),
+    & .map-card {
+      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    & .map-viewport {
+      flex: 1 1 0;
+      min-height: 20rem;
+    }
   }
 }
 /* A payout or view that isn't chosen is hidden at every width here; the other
