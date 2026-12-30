@@ -79,3 +79,8 @@ def test_a_requests_spinner_does_not_take_the_button_label() -> None:
     assert spinner is not None
     assert labels
     assert {pseudo for _, pseudo in labels} == {"before"}
+
+
+def test_the_rail_logo_holds_still_while_the_rail_collapses() -> None:
+    # Re-centring it on collapse made the mark jump while the width moved.
+    assert ".rail.w-16 .rail-head" not in CSS

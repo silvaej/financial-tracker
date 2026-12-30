@@ -243,18 +243,14 @@
   }
   .rail-head {
     /* One row at every width, so the tabs below never jump (#140). The
-       22px mark sets its height in both states. */
-    @apply flex items-center px-5 pb-4 mb-3 border-b border-line;
+       22px mark sets its height in both states. Its left edge never changes,
+       like the tab icons', so it holds still while the rail's width moves;
+       21px also centres it in the collapsed rail. */
+    @apply flex items-center pb-4 mb-3 border-b border-line;
+    padding-inline: 21px 20px;
   }
   .rail-brand {
     @apply min-w-0 overflow-hidden whitespace-nowrap;
-  }
-  /* Collapsed, the mark alone sits in the middle. */
-  .rail.w-16 .rail-head {
-    @apply justify-center px-0;
-  }
-  .rail.w-16 .brand-wordmark {
-    gap: 0;
   }
   .rail-head .brand-name,
   .rail-head .brand-wordmark-beta {
