@@ -3497,6 +3497,21 @@
       & input.field-mono {
         text-align: left;
       }
+      /* The same gap after the sign as in the other phone sheets. */
+      & .money-symbol {
+        left: 0.75rem;
+      }
+      & .money > input.field {
+        padding-left: 1.875rem;
+      }
+      /* The setup mockups draw a plain channel dropdown. */
+      & .badge-select > .badge {
+        display: none;
+      }
+      & .badge-select.has-badge > select.field {
+        padding-left: 0.75rem;
+        padding-right: 0.5rem;
+      }
       & .ed-extras {
         flex-wrap: wrap;
         gap: 0.5rem;
