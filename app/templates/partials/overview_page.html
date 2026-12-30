@@ -63,7 +63,7 @@
             <strong>{{ warning.title }}</strong>
             {% if warning.detail %}<div>{{ warning.detail }}</div>{% endif %}
           </div>
-          <span class="cf-chevron" aria-hidden="true">›</span>
+          {{ macros.icon_chevron_right() }}
         </a>
       {% endfor %}
     </div>

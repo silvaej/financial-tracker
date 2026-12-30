@@ -2740,11 +2740,6 @@
   a.cf-warn {
     min-height: 2.75rem;
   }
-  .cf-chevron {
-    font-size: 1.25rem;
-    line-height: 1;
-    color: var(--color-ink);
-  }
   .row-key .row-meta {
     display: block;
     font-family: var(--font-sans);
@@ -2894,9 +2889,21 @@
     & .palette-grid > .skel-bar {
       height: 4.5rem;
     }
-    & .account-prefs .pill {
-      flex: none;
-      white-space: nowrap;
+    /* The phone mockup words this as two plain lines: no pill, no note. */
+    & .account-notify {
+      display: block;
+      font-weight: 400;
+    }
+    & .account-notify .pill {
+      display: block;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font-size: 11px;
+      font-weight: 400;
+    }
+    & .account-note {
+      display: none;
     }
     & :is(input[type="checkbox"], .account-prefs .items-start > .skel-bar) {
       flex: none;
