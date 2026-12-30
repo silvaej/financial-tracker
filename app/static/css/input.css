@@ -502,6 +502,18 @@
   .filter-range {
     @apply grid grid-cols-2 gap-2;
   }
+  /* Thumb-sized chips in the phone's sheet. */
+  @media (max-width: 767px) {
+    .filter-chip {
+      min-height: 2.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+    }
+    .filter-chip[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+      color: var(--color-ink);
+    }
+  }
   .filter-foot {
     @apply flex items-center gap-2 border-t border-line pt-3.5;
   }
@@ -2028,6 +2040,7 @@
     &.row-credit {
       grid-template-columns: minmax(0, 1fr) auto;
       padding-bottom: 0.875rem;
+      row-gap: 0.5rem;
 
       & td:is([data-label="Channel"], [data-label="Limit"]) {
         display: none;
@@ -2039,6 +2052,7 @@
       }
       & td.led-actions {
         grid-area: 1 / 2;
+        margin-block: -0.625rem;
         margin-right: -0.625rem;
       }
       & td[data-label="Used"] {
@@ -2297,16 +2311,15 @@
       flex: 1 1 4.5rem;
       height: 44px;
       border: 1px solid var(--color-line);
-      border-radius: 6px;
+      border-radius: 999px;
       background: var(--color-card);
       color: var(--color-ink);
-      font-size: 0.875rem;
+      font-size: 0.8125rem;
       font-weight: 600;
     }
     & .payout-button[aria-pressed="true"] {
       border-color: var(--color-accent);
-      background: var(--color-accent);
-      color: var(--color-on-accent);
+      background: color-mix(in srgb, var(--color-accent) 10%, transparent);
     }
     /* Text fields start empty; amounts keep their "0.00". */
     & input.field:not([data-money])::placeholder {
@@ -4535,16 +4548,16 @@
 /* Tablet: the rail leaves little room, so the steps' columns close up. */
 @media (min-width: 768px) and (max-width: 1023px) {
   .cf-col-tick {
-    width: 2rem;
+    width: 1.75rem;
   }
   .cf-col-due {
-    width: 7rem;
+    width: 5.75rem;
   }
   .cf-col-amount {
-    width: 7.5rem;
+    width: 7rem;
   }
   .cf-col-actions {
-    width: 6.5rem;
+    width: 4.25rem;
   }
   .led.cf-table td {
     padding-inline: 0.125rem;

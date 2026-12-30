@@ -264,7 +264,7 @@
   {{ head("overview") }}
   <div class="worth">
     {% for noun in ["assets", "liabilities"] %}
-      {% set label %}<span class="max-md:hidden">Total</span> <span class="max-md:capitalize">{{ noun }}</span>{% endset %}
+      {% set label %}<span class="max-md:hidden">Total</span> <span>{{ noun }}</span>{% endset %}
       {{ stat_card(label, "") }}
     {% endfor %}
     {{ stat_card('Net worth', 'worth-net') }}
