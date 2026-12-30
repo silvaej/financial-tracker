@@ -84,3 +84,7 @@ def test_a_requests_spinner_does_not_take_the_button_label() -> None:
 def test_the_rail_logo_holds_still_while_the_rail_collapses() -> None:
     # Re-centring it on collapse made the mark jump while the width moved.
     assert ".rail.w-16 .rail-head" not in CSS
+
+
+def test_the_maps_popover_leaves_room_for_the_channel_badge() -> None:
+    assert ":is(.led, .map-pop) :is(.name-badge, .badge-select).has-badge > .field {" in CSS

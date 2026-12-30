@@ -3527,7 +3527,7 @@
   margin: 0;
   pointer-events: none;
 }
-.led :is(.name-badge, .badge-select).has-badge > .field {
+:is(.led, .map-pop) :is(.name-badge, .badge-select).has-badge > .field {
   padding-left: 1.875rem;
 }
 /* Narrower in a table's dropdown, which has little room for the name. */
