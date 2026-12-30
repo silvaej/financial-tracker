@@ -2740,11 +2740,6 @@
   a.cf-warn {
     min-height: 2.75rem;
   }
-  .cf-chevron {
-    font-size: 1.25rem;
-    line-height: 1;
-    color: var(--color-ink);
-  }
   .row-key .row-meta {
     display: block;
     font-family: var(--font-sans);
@@ -2894,9 +2889,21 @@
     & .palette-grid > .skel-bar {
       height: 4.5rem;
     }
-    & .account-prefs .pill {
-      flex: none;
-      white-space: nowrap;
+    /* The phone mockup words this as two plain lines: no pill, no note. */
+    & .account-notify {
+      display: block;
+      font-weight: 400;
+    }
+    & .account-notify .pill {
+      display: block;
+      padding: 0;
+      background: none;
+      color: inherit;
+      font-size: 11px;
+      font-weight: 400;
+    }
+    & .account-note {
+      display: none;
     }
     & :is(input[type="checkbox"], .account-prefs .items-start > .skel-bar) {
       flex: none;
@@ -3489,6 +3496,21 @@
       }
       & input.field-mono {
         text-align: left;
+      }
+      /* The same gap after the sign as in the other phone sheets. */
+      & .money-symbol {
+        left: 0.75rem;
+      }
+      & .money > input.field {
+        padding-left: 1.875rem;
+      }
+      /* The setup mockups draw a plain channel dropdown. */
+      & .badge-select > .badge {
+        display: none;
+      }
+      & .badge-select.has-badge > select.field {
+        padding-left: 0.75rem;
+        padding-right: 0.5rem;
       }
       & .ed-extras {
         flex-wrap: wrap;
