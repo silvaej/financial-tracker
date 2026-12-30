@@ -14,12 +14,15 @@ def _start_setup() -> None:
         db.commit()
 
 
-def test_phone_sign_up_without_a_key_says_to_open_the_invite_link(client: TestClient) -> None:
+def test_sign_up_without_a_key_says_to_open_the_invite_link(client: TestClient) -> None:
     page = client.get("/signup").text
 
     assert "Open your invite link to continue" in page
     assert 'data-key-valid="false"' in page
-    assert "max-md:hidden" in page.split("You need an invite key")[0].rsplit("<p", 1)[1]
+    # The same hint at every width, with no error beside it (#386).
+    hint = page.split("Open your invite link to continue")[0].rsplit("<p", 1)[1]
+    assert "md:hidden" not in hint
+    assert "text-rust" not in page
 
 
 def test_phone_sign_up_keeps_the_error_for_a_bad_key(client: TestClient) -> None:
@@ -27,7 +30,7 @@ def test_phone_sign_up_keeps_the_error_for_a_bad_key(client: TestClient) -> None
 
     assert 'data-key-valid="false"' in page
     assert "Open your invite link to continue" not in page
-    assert "max-md:hidden" not in page.split("That invite key is invalid")[0].rsplit("<p", 1)[1]
+    assert "That invite key is invalid" in page
 
 
 def test_phone_sign_up_moves_the_terms_above_the_buttons(client: TestClient) -> None:
