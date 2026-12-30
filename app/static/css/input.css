@@ -1534,8 +1534,21 @@
   .provider-btn {
     min-height: 46px;
   }
+  /* The phone screens keep the border and dim only the logo. */
+  .provider-btn:disabled {
+    opacity: 1;
+    color: var(--color-ink-soft);
+  }
+  .provider-btn:disabled svg {
+    opacity: 0.5;
+  }
+  /* A 44px target that takes the drawn row's 20px of room. */
   .checkbox-row {
     min-height: 44px;
+    margin-block: -0.75rem;
+  }
+  .auth-heading .page-sub {
+    line-height: 1.125rem;
   }
   .checkbox-row input {
     width: 1.25rem;
@@ -2543,6 +2556,10 @@
       & td[data-label="Name"]::before {
         content: "Channel name";
       }
+      /* Unlike Edit channel, this one says the uploads can be skipped. */
+      & .ed-file::before {
+        content: attr(data-caption) " (optional)";
+      }
       & .preset-trigger {
         justify-self: start;
         align-self: flex-start;
@@ -2560,9 +2577,11 @@
           height: 0.875rem;
           opacity: 1;
         }
+        /* PopPresets draws the arrow the same way open or closed. */
         & > .preset-trigger-chev {
           width: 0.625rem;
           height: 0.625rem;
+          rotate: none;
         }
       }
       & .preset-popover-wrap {
@@ -2587,8 +2606,6 @@
         gap: 0.25rem;
         min-height: 58px;
         padding: 0.25rem;
-        background: transparent;
-        border-color: var(--color-line);
       }
       & .preset-tile .badge {
         width: 1.75rem;
@@ -2599,22 +2616,6 @@
         font-size: 0.6875rem;
         line-height: 0.875rem;
         font-weight: 500;
-      }
-      /* "+ Logo" and "+ QR code", without the captions. */
-      & .ed-file {
-        &::before {
-          display: none;
-        }
-        & span:is(:not([title]), [title=""]) {
-          font-size: 0.8125rem;
-
-          &::after {
-            content: none;
-          }
-        }
-      }
-      & td.led-actions .icon-btn {
-        flex: 1;
       }
     }
   }
