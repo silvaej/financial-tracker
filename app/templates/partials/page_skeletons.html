@@ -458,7 +458,6 @@
   <div class="holdings-cards max-md:hidden">
     {% for label in ["Total assets", "In your channels", "Other assets"] %}{{ stat_card(label, "") }}{% endfor %}
   </div>
-  <p class="holdings-note max-md:hidden">Credit cards are debt, so they aren't counted here.</p>
   <div class="section section-cards skel-holdings">
     {{ section_title("In your channels", filtered=true) }}
     {{ table(holdings_columns, table_class="led-ledger", row_class="row-holding") }}

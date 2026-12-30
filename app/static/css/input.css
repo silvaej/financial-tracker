@@ -3721,13 +3721,10 @@
 
   /* Assets: three totals, then money in channels apart from the rest. */
   .holdings-cards {
-    @apply flex flex-wrap gap-3 mb-2;
+    @apply flex flex-wrap gap-3 mb-5;
   }
   .holdings-cards > .card {
     @apply flex-[0_1_14.5rem] min-w-[10rem];
-  }
-  .holdings-note {
-    @apply mb-5 text-xs text-ink-soft;
   }
 }
 @media (max-width: 767px) {
@@ -3797,9 +3794,11 @@
     font-size: 1.5rem;
   }
   .holdings-split {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
     margin-top: 0.625rem;
     padding-top: 0.625rem;
     border-top: 1px solid var(--color-line);
@@ -3820,10 +3819,10 @@
   /* A channel's balance: badge, name over type, amount, edit. */
   .led tbody tr.row-card.row-holding:not(:has(.led-actions > .hidden[class*="view-"])) {
     margin: 0;
-    padding: 0.5rem 0.75rem;
-    background: var(--color-card);
+    padding: 0.5rem 0;
+    background: none;
     border: solid var(--color-line);
-    border-width: 0 1px;
+    border-width: 0 0 1px;
     border-radius: 0;
     grid-template-columns: minmax(0, 1fr) auto auto;
     column-gap: 0.625rem;
@@ -3836,7 +3835,7 @@
     }
     & td[data-label="Channel"] .badge {
       position: absolute;
-      left: 0.75rem;
+      left: 0;
       top: 50%;
       transform: translateY(-50%);
       width: 1.75rem;
@@ -3859,17 +3858,17 @@
       display: none;
     }
   }
-  .led tbody tr.row-card.row-holding:not(.list-row-hidden) ~ tr.row-card:not(.list-row-hidden) {
-    border-top-width: 1px;
+  /* No line under the page's last row. */
+  .led tbody tr.row-card.row-holding:not(.list-row-hidden):not(:has(~ tr.row-holding:not(.list-row-hidden))) {
+    border-bottom: 0;
   }
-  /* One card around the whole list. */
-  [data-list="holdings"] .table-wrap,
-  .skel-holdings .table-wrap {
-    margin: 0 -4px;
-    padding: 0 4px;
-    border-block: 1px solid var(--color-line);
+  /* One rounded card around the whole list, the lines inset in it. */
+  [data-list="holdings"] .led tbody,
+  .skel-holdings .led tbody {
+    padding: 0 1rem 0 0.75rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
     border-radius: 0.5rem;
-    overflow: hidden;
   }
   /* Its sheet holds only the balance. */
   .card-lists .led tbody tr.row-editing.row-holding:not(.hidden) td:is([data-label="Channel"], [data-label="Type"]) {
@@ -4622,5 +4621,61 @@
   .cf-hero h2 {
     font-size: 1.25rem;
     line-height: 1.75rem;
+  }
+}
+
+/* Phones have no hover, so an icon button answers a press (#366): gray, and
+   red for delete. !important because lists restyle their own buttons. */
+@media (hover: none) {
+  .icon-btn:active:not(:disabled, [type="submit"]) {
+    background: var(--color-paper-dim) !important;
+    color: var(--color-ink) !important;
+  }
+  .icon-btn-danger:active:not(:disabled) {
+    background: var(--color-rust-soft) !important;
+    color: var(--color-rust) !important;
+  }
+}
+
+/* An empty list, or one a filter has emptied, is one centered line in a single
+   card (#366). */
+@media (max-width: 767px) {
+  .led tbody tr.list-empty,
+  .led tbody tr.list-nomatch:not(.hidden) {
+    display: block;
+    margin: 0;
+    padding: 1.5rem 1rem;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+  }
+  .led tbody tr.list-empty td,
+  .led tbody tr.list-nomatch td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: center;
+  }
+  .led tbody tr.list-nomatch .filter-link {
+    display: block;
+    min-height: 2.75rem;
+    margin: 0 auto -0.75rem;
+  }
+  /* The list's own card stands down, so there is never a second border. */
+  .section .led tbody:has(> tr.list-empty),
+  .section .led tbody:has(> tr.list-nomatch:not(.hidden)) {
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .section .table-wrap:has(tr.list-empty),
+  .section .table-wrap:has(tr.list-nomatch:not(.hidden)) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  #cashflow-page .cf-empty {
+    text-align: center;
   }
 }

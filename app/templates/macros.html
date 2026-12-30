@@ -42,7 +42,7 @@
   {% endif %}
 {% endmacro %}
 {% macro empty_row(colspan, label) %}
-  <tr>
+  <tr class="list-empty">
     <td colspan="{{ colspan }}"
         class="text-center text-ink-soft text-sm py-3">No {{ label }} yet</td>
   </tr>
@@ -488,10 +488,16 @@
     </div>
   </div>
 {% endmacro %}
-{% macro nomatch_row(colspan, label) %}
+{# The phone's message has no period, puts "Clear filters" on its own line, and
+   can name the list as its segment does. #}
+{% macro nomatch_row(colspan, label, phone_label=none) %}
   <tr class="list-nomatch hidden">
     <td colspan="{{ colspan }}" class="text-ink-soft text-sm">
-      No {{ label }} match these filters.
+      {% if phone_label %}
+        No <span class="max-md:hidden">{{ label }}</span><span class="md:hidden">{{ phone_label }}</span> match these filters<span class="max-md:hidden">.</span>
+      {% else %}
+        No {{ label }} match these filters<span class="max-md:hidden">.</span>
+      {% endif %}
       <button type="button" class="filter-link" data-filter-clear>Clear filters</button>
     </td>
   </tr>

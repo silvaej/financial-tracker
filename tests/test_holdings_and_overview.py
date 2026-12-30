@@ -37,7 +37,7 @@ def test_totals_count_channel_money_but_not_credit_cards(client: TestClient) -> 
     page = client.get("/assets", headers=FRAGMENT).text
     holdings = page.split('data-list="holdings"')[1].split('data-list="assets"')[0]
     assert "Bank" in holdings and "Card" not in holdings
-    assert "Credit cards are debt" in page
+    assert "Credit cards are debt" not in page
     assert "Total assets ₱1,500.00" in _text(client.get("/", headers=FRAGMENT).text)
 
 
