@@ -2080,6 +2080,24 @@
 .row-sheet-backdrop {
   display: none;
 }
+/* A labelled checkbox inside a phone sheet. */
+@media (max-width: 767px) {
+  tr .sheet-check {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 0.375rem;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  tr .sheet-check input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
 /* Phone-only pieces of the Goals, Credit and Assets cards. .card-only shows
    only in a row's card, .phone-only anywhere below 768px. */
 .card-only,
@@ -4459,6 +4477,18 @@
   /* Amounts stay right-aligned while being typed, as they read. */
   .led tbody .money > input.field {
     text-align: right;
+  }
+  /* The sign sits just left of the number. money.js measures the number and
+     the sign (#364). */
+  .led tbody .money-fitted > .money-symbol {
+    left: auto;
+    right: min(
+      calc(var(--number-w) + 0.25rem + 5px),
+      calc(100% - var(--symbol-w) - 0.375rem)
+    );
+  }
+  .led tbody .money-fitted > input.field {
+    padding-left: calc(var(--symbol-w) + 0.625rem);
   }
 }
 

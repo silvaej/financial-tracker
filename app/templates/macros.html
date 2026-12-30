@@ -603,7 +603,8 @@
 {%- endmacro %}
 {# A color input with its randomize button, and on phone sheets a few quick
    swatches between them (static/js/badges.js). #}
-{% macro color_field(value="#8a8a8a", form=none) %}
+{# A new channel or category starts on the first swatch. #}
+{% macro color_field(value="#2f6d4f", form=none) %}
   <span class="color-field">
     <input class="ed-color"
            type="color"
