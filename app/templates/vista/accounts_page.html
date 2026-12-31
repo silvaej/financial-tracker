@@ -1,0 +1,211 @@
+{% import "macros.html" as macros with context %}
+{% import "vista/macros.html" as vm with context %}
+{% set base = "/vista/" ~ vista.id %}
+{% macro account_dialog(id, title, account) %}
+  <div id="{{ id }}"
+       class="modal-overlay vista-modal fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+    <div class="card vista-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-label="{{ title }}">
+      <form autocomplete="off"
+            hx-post="{{ base }}/accounts{{ '/' ~ account.id if account }}"
+            hx-target="#vista-page"
+            hx-swap="outerHTML"
+            hx-encoding="multipart/form-data">
+        <h2 class="vista-dialog-title">{{ title }}</h2>
+        <label class="vista-label" for="{{ id }}-name">Account name</label>
+        <input class="field"
+               id="{{ id }}-name"
+               type="text"
+               name="name"
+               maxlength="100"
+               required
+               value="{{ account.name if account else '' }}">
+        <label class="vista-label" for="{{ id }}-type">Type</label>
+        <select class="field" id="{{ id }}-type" name="account_type">
+          {% for value, label in types.items() %}
+            <option value="{{ value }}"
+                    {{ "selected" if account and account.account_type == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <label class="vista-label" for="{{ id }}-holder">Held by</label>
+        <select class="field" id="{{ id }}-holder" name="holder_id">
+          <option value="">Joint</option>
+          {% for member in members %}
+            <option value="{{ member.id }}"
+                    {{ "selected" if account and account.holder_id == member.id }}>{{ names[member.id] }}</option>
+          {% endfor %}
+        </select>
+        {% if not account %}
+          <span class="vista-label">Balance now</span>
+          {{ macros.money_input(name="balance", label="Balance now", placeholder="0.00", width="w-full") }}
+        {% endif %}
+        <span class="vista-label">QR code</span>
+        {{ macros.file_link("qr", "Upload a QR code" if not account or not account.qr_data else "Replace the QR code") }}
+        <p class="vista-sub mt-3">Members see this account, its balance and its QR code</p>
+        <div class="vista-dialog-foot justify-end">
+          <button type="button" class="btn-secondary vista-btn js-close-dialog">Cancel</button>
+          <button type="submit" class="add-btn vista-btn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endmacro %}
+<div id="vista-page">
+  <div class="page-head">
+    <div>{{ macros.info_title('Accounts', 'Shared bank and e-wallet accounts') }}</div>
+    <button type="button"
+            class="add-btn vista-btn max-md:hidden"
+            data-dialog="account-new">+ Add shared account</button>
+    {{ macros.page_brand() }}
+  </div>
+  <div class="vista-halves">
+    <div class="vista-main">
+      <div class="section vista-fill" data-list="vista-accounts">
+        <div class="vista-total-head">
+          <div>
+            <div class="card-label">Total in shared accounts</div>
+            <div class="vista-sub">{{ accounts|length }} account{{ "" if accounts|length == 1 else "s" }}</div>
+          </div>
+          <div class="vista-total-amount num">{{ macros.peso(total) }}</div>
+        </div>
+        {% for row in accounts %}
+          <a class="vista-account{{ ' vista-account-on' if selected and selected.account.id == row.account.id }}"
+             href="{{ base }}/accounts?account={{ row.account.id }}"
+             hx-get="{{ base }}/accounts?account={{ row.account.id }}"
+             hx-target="#vista-page"
+             hx-swap="outerHTML"
+             data-row
+             data-key="{{ row.account.id }}">
+            <span>
+              <span class="vista-name block">{{ row.account.name }}</span>
+              <span class="vista-sub">{{ row.account.account_type }} · {{ row.held }}</span>
+            </span>
+            <span class="num font-semibold">{{ macros.peso(row.balance) }}</span>
+          </a>
+        {% else %}
+          <p class="vista-empty">No shared accounts yet</p>
+        {% endfor %}
+        <button type="button"
+                class="add-btn-dashed w-full md:hidden"
+                data-dialog="account-new">+ Add shared account</button>
+        <div class="vista-fill-end">{{ macros.pager(accounts|length, 5) }}</div>
+      </div>
+      <p class="vista-sub mb-5">
+        <span class="md:hidden block text-center">Tap an account to see its balance, QR code and activity</span>
+        Vantage records balances. It never moves money.
+      </p>
+    </div>
+    <div class="vista-aside">
+      {% if not selected %}
+        <div class="vista-none max-md:hidden">
+          <svg class="w-7 h-7"
+               viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="1.5"
+               aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z" />
+          </svg>
+          <strong>No account selected</strong>
+          <span class="vista-sub">Select an account to see its balance, QR code and activity</span>
+        </div>
+      {% else %}
+        {% set account = selected.account %}
+        <div class="section vista-fill vista-detail">
+          <div class="vista-detail-head">
+            <div>
+              <div class="font-semibold">{{ account.name }} <span class="pill">{{ account.account_type }}</span></div>
+              <div class="vista-sub">{{ selected.held }}</div>
+            </div>
+            <div class="flex gap-2 items-center">
+              <button type="button"
+                      class="btn-secondary vista-btn"
+                      data-dialog="account-edit">Edit</button>
+              <button type="button"
+                      class="vista-close md:hidden"
+                      aria-label="Close"
+                      hx-get="{{ base }}/accounts"
+                      hx-target="#vista-page"
+                      hx-swap="outerHTML">×</button>
+            </div>
+          </div>
+          <div class="vista-balance num">{{ macros.peso(selected.balance) }}</div>
+          <div class="vista-line">
+            <span>Balance when added</span><span class="num">{{ macros.peso(parts.start) }}</span>
+          </div>
+          <div class="vista-line">
+            <span>Contributions sent</span><span class="num">+{{ macros.peso(parts.sent) }}</span>
+          </div>
+          <div class="vista-line">
+            <span>Bills paid</span><span class="num">{{ "-" if parts.paid }}{{ macros.peso(parts.paid) }}</span>
+          </div>
+          {% if parts.correction %}
+            <div class="vista-line">
+              <span>Correction</span><span class="num">{{ "+" if parts.correction > 0 }}{{ macros.peso(parts.correction) }}</span>
+            </div>
+          {% endif %}
+          <div class="vista-detail-actions">
+            {% if account.qr_data %}
+              <button type="button"
+                      class="btn-secondary vista-btn js-qr-trigger"
+                      data-qr-url="{{ base }}/accounts/{{ account.id }}/qr"
+                      data-qr-name="{{ selected.qr_caption }}">Show QR code</button>
+            {% endif %}
+            {% if me.is_owner %}
+              <button type="button"
+                      class="btn-secondary vista-btn"
+                      data-dialog="account-correct">Correct balance</button>
+            {% endif %}
+          </div>
+          <div class="section-title mt-4">
+            <span>Activity</span><span class="vista-sub">{{ activity_month }}</span>
+          </div>
+          <div data-list="vista-activity">
+            {% for row in activity %}
+              <div class="vista-line" data-row data-key="{{ loop.index }}">
+                <span>
+                  {{ row.text }}
+                  <span class="vista-sub block">{{ row.on.strftime("%a, %b") }} {{ row.on.day }}</span>
+                </span>
+                <span class="num">{{ "+" if row.amount > 0 }}{{ macros.peso(row.amount) }}</span>
+              </div>
+            {% else %}
+              <p class="vista-empty">No activity on this account in {{ activity_month }}</p>
+            {% endfor %}
+            {% if activity|length > 10 %}{{ macros.pager(activity|length) }}{% endif %}
+          </div>
+          {% if owing %}<p class="vista-sub mt-3">{{ owing }}</p>{% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  {{ account_dialog("account-new", "Add shared account", none) }}
+  {% if selected %}
+    {{ account_dialog("account-edit", "Edit shared account", selected.account) }}
+    {% if me.is_owner %}
+      <div id="account-correct"
+           class="modal-overlay vista-modal fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+        <div class="card vista-dialog"
+             role="dialog"
+             aria-modal="true"
+             aria-label="Correct balance">
+          <form autocomplete="off"
+                hx-post="{{ base }}/accounts/{{ selected.account.id }}/correct"
+                hx-target="#vista-page"
+                hx-swap="outerHTML">
+            <h2 class="vista-dialog-title">Correct balance</h2>
+            <span class="vista-label">What the account shows now</span>
+            {{ macros.money_input(name="balance", value=selected.balance, label="What the account shows now", required=true, width="w-full") }}
+            <p class="vista-sub mt-3">The difference is recorded as a correction</p>
+            <div class="vista-dialog-foot justify-end">
+              <button type="button" class="btn-secondary vista-btn js-close-dialog">Cancel</button>
+              <button type="submit" class="add-btn vista-btn">Save</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

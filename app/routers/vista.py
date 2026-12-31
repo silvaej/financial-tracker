@@ -1,19 +1,25 @@
 from collections.abc import Callable
+from datetime import date
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app import crud, models
 from app.auth import get_current_user
 from app.database import get_db
-from app.forms import parse_optional_id
+from app.forms import REQUIRED, MoneyForm, parse_optional_id
+from app.image_uploads import read_image_upload
+from app.routers.channels import MAX_QR_BYTES
 from app.templating import templates
-from app.vista import core, shares, views
+from app.vista import core, records, shares, views
 
 router = APIRouter(prefix="/vista", tags=["vista"])
 
 SECTIONS: dict[str, Callable[[Session, models.VistaMember], views.Context]] = {
+    "overview": views.overview_page,
+    "bills": views.bills_page,
+    "accounts": views.accounts_page,
     "members": views.members_page,
 }
 
@@ -33,9 +39,15 @@ def current_member(
     return member
 
 
-def render(request: Request, db: Session, member: models.VistaMember, section: str) -> HTMLResponse:
+def render(
+    request: Request,
+    db: Session,
+    member: models.VistaMember,
+    section: str,
+    context: views.Context | None = None,
+) -> HTMLResponse:
     request.state.space = member
-    context = SECTIONS[section](db, member) | {"section": section}
+    context = (context or SECTIONS[section](db, member)) | {"section": section}
     partial = request.headers.get("HX-Request") and not request.headers.get(
         "HX-History-Restore-Request"
     )
@@ -123,9 +135,182 @@ def join(
     return _go(request, f"/vista/{vista.id}")
 
 
+async def split_values(
+    request: Request,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> dict[str, dict[int, float]]:
+    """The percentages and fixed amounts a split form sends, by kind."""
+    form = await request.form()
+    out: dict[str, dict[int, float]] = {"percent": {}, "fixed": {}}
+    for other in core.members(db, member.vista_id):
+        for kind, values in out.items():
+            raw = str(form.get(f"{kind}_{other.id}", "")).replace(",", "").strip()
+            try:
+                values[other.id] = float(raw or 0)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="Enter a number.") from exc
+    return out
+
+
+async def qr_upload(qr: UploadFile | None = File(None)) -> tuple[bytes, str] | None:
+    return await read_image_upload(qr, max_bytes=MAX_QR_BYTES, label="QR code")
+
+
 @router.get("/{vista_id}")
-def overview(member: models.VistaMember = Depends(current_member)) -> Response:
-    return RedirectResponse(url=f"/vista/{member.vista_id}/members", status_code=303)
+def overview(
+    request: Request,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return render(request, db, member, "overview")
+
+
+@router.get("/{vista_id}/bills")
+def bills(
+    request: Request,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return render(request, db, member, "bills")
+
+
+@router.post("/{vista_id}/bills")
+@router.patch("/{vista_id}/bills/{item_id}")
+def save_bill(
+    request: Request,
+    item_id: int | None = None,
+    name: str = Form(""),
+    due_day: int = Form(...),
+    account_id: str = Form(""),
+    amount: MoneyForm = REQUIRED,
+    split: str = Form("default"),
+    values: dict[str, dict[int, float]] = Depends(split_values),
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return act(
+        request,
+        db,
+        member,
+        "bills",
+        lambda: records.save_bill(
+            db,
+            member,
+            item_id,
+            name=name,
+            due_day=due_day,
+            account_id=parse_optional_id(account_id),
+            amount=amount,
+            split=split,
+            values=values.get(split, {}),
+        ),
+    )
+
+
+@router.delete("/{vista_id}/bills/{item_id}")
+def remove_bill(
+    request: Request,
+    item_id: int,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return act(
+        request, db, member, "bills", lambda: records.remove_item(db, member, item_id, "bill")
+    )
+
+
+@router.post("/{vista_id}/bills/{item_id}/paid")
+def mark_paid(
+    request: Request,
+    item_id: int,
+    month: date = Form(...),
+    paid: bool = Form(True),
+    section: str = Form("bills"),
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return act(
+        request,
+        db,
+        member,
+        "overview" if section == "overview" else "bills",
+        lambda: records.set_paid(db, member, item_id, month, paid),
+    )
+
+
+@router.get("/{vista_id}/accounts")
+def accounts(
+    request: Request,
+    account: int | None = None,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return render(request, db, member, "accounts", views.accounts_page(db, member, account))
+
+
+@router.post("/{vista_id}/accounts")
+@router.post("/{vista_id}/accounts/{account_id}")
+def save_account(
+    request: Request,
+    account_id: int | None = None,
+    name: str = Form(""),
+    account_type: str = Form("Bank"),
+    holder_id: str = Form(""),
+    balance: MoneyForm = 0,
+    image: tuple[bytes, str] | None = Depends(qr_upload),
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    try:
+        row = records.save_account(
+            db,
+            member,
+            account_id,
+            name=name,
+            account_type=account_type,
+            holder_id=parse_optional_id(holder_id),
+            start_amount=balance,
+            qr=image,
+        )
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except core.VistaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    selected = row.id if account_id is not None else None
+    return render(request, db, member, "accounts", views.accounts_page(db, member, selected))
+
+
+@router.post("/{vista_id}/accounts/{account_id}/correct")
+def correct_balance(
+    request: Request,
+    account_id: int,
+    balance: MoneyForm = REQUIRED,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    try:
+        records.correct(db, member, account_id, balance)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except core.VistaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return render(request, db, member, "accounts", views.accounts_page(db, member, account_id))
+
+
+@router.get("/{vista_id}/accounts/{account_id}/qr")
+def account_qr(
+    account_id: int,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> Response:
+    try:
+        row = records.account(db, member.vista_id, account_id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if row.qr_data is None:
+        raise HTTPException(status_code=404)
+    return Response(content=row.qr_data, media_type=row.qr_mimetype)
 
 
 @router.get("/{vista_id}/members")
@@ -195,25 +380,16 @@ def make_owner(
 
 
 @router.post("/{vista_id}/split")
-async def propose_split(
+def propose_split(
     request: Request,
+    kind: str = Form(""),
+    values: dict[str, dict[int, float]] = Depends(split_values),
     db: Session = Depends(get_db),
     member: models.VistaMember = Depends(current_member),
 ) -> HTMLResponse:
-    form = await request.form()
-    kind = str(form.get("kind", ""))
-    item_id = parse_optional_id(str(form.get("item_id", "")))
-    values: dict[int, float] = {}
-    for other in core.members(db, member.vista_id):
-        raw = str(form.get(f"{kind}_{other.id}", "")).replace(",", "").strip()
-        try:
-            values[other.id] = float(raw or 0)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="Enter a number.") from exc
-
     def change() -> None:
         core.require_owner(member, "change how things are split")
-        shares.propose(db, member, item_id, kind, values)
+        shares.propose(db, member, None, kind, values.get(kind, {}))
         db.commit()
 
     return act(request, db, member, "members", change)

@@ -1,0 +1,98 @@
+{# The add and edit row of a shared bill; `bill` is none when adding. #}
+{% import "macros.html" as macros with context %}
+{% macro bill_form(bill, members, names, accounts, options) %}
+  {% set id = bill.item.id if bill else "new" %}
+  {% set item = bill.item if bill else none %}
+  {% set split = bill.split.kind if bill else "default" %}
+  <form class="vista-edit vista-item-form hidden"
+        id="bill-edit-{{ id }}"
+        autocomplete="off"
+        {% if bill %}hx-patch="/vista/{{ vista.id }}/bills/{{ id }}"{% else %}hx-post="/vista/{{ vista.id }}/bills"{% endif %}
+        hx-target="#vista-page"
+        hx-swap="outerHTML">
+    <div class="vista-edit-title">{{ "Edit bill" if bill else "Add bill" }}</div>
+    <div class="vista-edit-fields">
+      <label class="vista-f-name">
+        <span>Name</span>
+        <input class="field"
+               type="text"
+               name="name"
+               maxlength="100"
+               placeholder="Bill name"
+               required
+               value="{{ item.name if item else '' }}">
+      </label>
+      <label class="vista-f-day">
+        <span>Day</span>
+        <input class="field"
+               type="number"
+               name="due_day"
+               min="1"
+               max="31"
+               required
+               value="{{ item.due_day if item else '' }}">
+      </label>
+      <label class="vista-f-account">
+        <span>Paid from</span>
+        <select class="field" name="account_id" required>
+          {% for account in accounts %}
+            <option value="{{ account.id }}"
+                    {{ "selected" if item and item.account_id == account.id }}>{{ account.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="vista-f-split">
+        <span>Split</span>
+        <select class="field" name="split">
+          {% for value, label in options %}
+            <option value="{{ value }}" {{ "selected" if split == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="vista-f-amount">
+        <span>Amount</span>
+        {{ macros.money_input(name="amount", value=item.amount if item else none, label="Amount", placeholder="0.00", required=true, width="w-full") }}
+      </label>
+    </div>
+    {{ split_inputs(bill.split.values if bill else {}, split, members, names) }}
+    <div class="vista-edit-actions">
+      {% if bill %}
+        <button type="button"
+                class="btn-secondary vista-btn vista-btn-danger vista-remove"
+                hx-delete="/vista/{{ vista.id }}/bills/{{ id }}"
+                hx-target="#vista-page"
+                hx-swap="outerHTML"
+                hx-confirm="Remove {{ item.name }}? It leaves the bills for everyone in {{ vista.name }}."
+                data-confirm-cancel="Keep">Remove</button>
+      {% endif %}
+      <button type="button"
+              class="btn-secondary vista-btn"
+              data-cancel-edit="bill-edit-{{ id }}">Cancel</button>
+      <button type="submit" class="add-btn vista-btn">Save</button>
+    </div>
+  </form>
+{% endmacro %}
+{# Each member's percentage or fixed amount, shown when the split asks for one. #}
+{% macro split_inputs(values, kind, members, names) %}
+  {% for panel in ("percent", "fixed") %}
+    <div class="vista-item-split{{ '' if kind == panel else ' hidden' }}"
+         data-item-panel="{{ panel }}">
+      {% for member in members %}
+        {% set value = values[member.id] if kind == panel and member.id in values else none %}
+        <label class="vista-line">
+          <span>{{ names[member.id] }}{{ " %" if panel == "percent" }}</span>
+          {% if panel == "percent" %}
+            <input class="field vista-value"
+                   type="text"
+                   inputmode="decimal"
+                   name="percent_{{ member.id }}"
+                   value="{{ '%g' % value if value is not none else '' }}">
+          {% else %}
+            {{ macros.money_input(name="fixed_" ~ member.id, value=value, label=names[member.id] ~ " fixed amount", placeholder="0.00", width="w-28") }}
+          {% endif %}
+        </label>
+      {% endfor %}
+      <p class="vista-sub" data-item-total="{{ panel }}"></p>
+    </div>
+  {% endfor %}
+{% endmacro %}
