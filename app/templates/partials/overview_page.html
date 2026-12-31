@@ -101,8 +101,19 @@
       <div class="section">
         <div class="section-title">
           Upcoming — {{ next_payout_label }}
-          <span class="pill">{{ upcoming_expenses|length }} due</span>
+          <span class="pill">{{ upcoming_count }} due</span>
         </div>
+        {% for share in upcoming_shares %}
+          <div class="ov-up">
+            <span class="ov-up-badge"><span class="badge badge-md cf-vista"
+                                            aria-hidden="true">{{ share.vista.name[:1]|upper }}</span></span>
+            <span class="ov-up-text">
+              <span>{{ share.vista.name }} share <span class="vista-pill">Vista</span></span>
+              <span class="ov-sub">{{ share.channel.name }} · send on {{ share.day }}</span>
+            </span>
+            <span class="num">{{ macros.peso(share.amount) }}</span>
+          </div>
+        {% endfor %}
         {% for expense in upcoming_expenses[:3] %}
           <div class="ov-up">
             <span class="ov-up-badge">{{ macros.channel_badge(expense.channel) }}</span>
@@ -116,11 +127,11 @@
             <span class="num">{{ macros.peso(expense.amount) }}</span>
           </div>
         {% else %}
-          {{ macros.empty_state("expenses due this period") }}
+          {% if not upcoming_shares %}{{ macros.empty_state("expenses due this period") }}{% endif %}
         {% endfor %}
-        {% if upcoming_expenses %}
+        {% if upcoming_count %}
           <div class="ov-total">
-            <span>Total, all {{ upcoming_expenses|length }}</span>
+            <span>Total, all {{ upcoming_count }}</span>
             <span class="num">{{ macros.peso(upcoming_expenses_total) }}</span>
           </div>
         {% endif %}

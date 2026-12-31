@@ -19,7 +19,7 @@
       <div>
         <div class="card-label">Your {{ month_name }} share</div>
         <div class="card-value">{{ macros.peso(mine) }}</div>
-        <div class="text-xs font-semibold {{ 'text-gold' if mine_status != 'Sent' else 'text-ink-soft' }}">{{ mine_status }}</div>
+        <div class="text-xs font-semibold {{ 'text-gold' if mine_status != 'Sent' else 'text-ink-soft' }}">{{ mine_status }}{{ " · on your " ~ my_payout ~ " payout" if my_payout }}</div>
       </div>
       <a class="add-btn vista-btn" href="/cashflow" hx-boost="false">Open Cash Flow</a>
     </div>
@@ -51,7 +51,7 @@
           {{ vm.initial(row.member.name) }}
           <div class="flex-1 min-w-0">
             <div class="vista-name">{{ names[row.member.id] }}</div>
-            <div class="vista-sub">{{ row.role }}</div>
+            <div class="vista-sub">{{ row.role }}{{ " · on your " ~ my_payout ~ " payout" if my_payout and row.member.id == me.id }}</div>
           </div>
           <div class="text-right">
             <div class="num font-semibold">{{ macros.peso(row.owed) }}</div>

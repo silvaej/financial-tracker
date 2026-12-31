@@ -1,0 +1,148 @@
+import subprocess
+import sys
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import crud, models
+from app.vista import core, records
+from tests.conftest import TEST_USER_ID, TestingSessionLocal
+from tests.test_vista_bills import add_account, add_bill, owed, three_members
+
+
+def personal(client: TestClient) -> tuple[int, int]:
+    """A channel and a payout on the 22nd; returns the channel and its board."""
+    client.post("/channels", data={"name": "Payroll", "color": "#2d55e8"})
+    with TestingSessionLocal() as db:
+        channel = crud.list_channels(db, TEST_USER_ID)[0].id
+    client.post(
+        "/payout-templates",
+        data={"payout_day": "22", "income_amount": "32,000", "receiving_channel_id": str(channel)},
+    )
+    client.get("/cashflow")
+    with TestingSessionLocal() as db:
+        return channel, crud.list_payouts(db, TEST_USER_ID)[0].id
+
+
+def shared(client: TestClient) -> tuple[int, int]:
+    vista_id, _ = three_members()
+    account = add_account(client, vista_id)
+    add_bill(client, vista_id, account)
+    return vista_id, account
+
+
+def add_share(client: TestClient, vista_id: int, board: int, channel: int) -> str:
+    response = client.post(
+        f"/cashflow/{board}/shares",
+        data={"vista_id": str(vista_id), "from_channel_id": str(channel)},
+    )
+    assert response.status_code == 200, response.text
+    return response.text
+
+
+def transfer_id(vista_id: int) -> int:
+    with TestingSessionLocal() as db:
+        return db.query(models.VistaTransfer).filter_by(vista_id=vista_id).one().id
+
+
+def net(channel: int, board: int) -> float:
+    with TestingSessionLocal() as db:
+        return {c.id: n for c, n in crud.channel_balances(db, board, TEST_USER_ID)}[channel]
+
+
+def test_a_share_is_added_to_a_payout_and_deducted(client: TestClient) -> None:
+    channel, board = personal(client)
+    vista_id, _ = shared(client)
+
+    assert "Add Family to this payout" in client.get("/cashflow").text
+    page = add_share(client, vista_id, board, channel)
+
+    assert "Add Family to this payout" not in page
+    assert "Your September share · Family bills" in page
+    assert net(channel, board) == 26000
+    assert client.get("/cashflow/pending").text.startswith("1")
+    overview = client.get("/overview").text
+    assert "Family share" in overview
+    assert "send on Sep 22" in overview
+
+
+def test_ticking_a_share_sends_it_to_the_shared_account(client: TestClient) -> None:
+    channel, board = personal(client)
+    vista_id, account = shared(client)
+    add_share(client, vista_id, board, channel)
+    row = transfer_id(vista_id)
+
+    client.patch(f"/cashflow/shares/{row}/sent", data={"sent": "true"})
+
+    with TestingSessionLocal() as db:
+        assert records.balance(db, records.account(db, vista_id, account)) == 600000
+    assert net(channel, board) == 26000
+    assert client.delete(f"/cashflow/shares/{row}").status_code == 409
+
+    client.patch(f"/cashflow/shares/{row}/sent", data={"sent": "false"})
+    assert client.delete(f"/cashflow/shares/{row}").status_code == 200
+    assert net(channel, board) == 32000
+    assert sum(owed(vista_id).values()) == 1800000
+
+
+def test_mark_all_sent_includes_shares(client: TestClient) -> None:
+    channel, board = personal(client)
+    vista_id, _ = shared(client)
+    add_share(client, vista_id, board, channel)
+
+    client.post(f"/cashflow/{board}/steps/{channel}/sent")
+
+    with TestingSessionLocal() as db:
+        assert db.query(models.VistaTransfer).one().sent_on is not None
+
+
+def test_leaving_keeps_what_was_sent_on_the_payout(client: TestClient) -> None:
+    channel, board = personal(client)
+    vista_id, _ = shared(client)
+    add_share(client, vista_id, board, channel)
+    client.patch(f"/cashflow/shares/{transfer_id(vista_id)}/sent", data={"sent": "true"})
+
+    with TestingSessionLocal() as db:
+        core.leave(db, vista_id, TEST_USER_ID)
+
+    assert net(channel, board) == 26000
+    assert "Family" in client.get("/cashflow").text
+    assert client.delete(f"/cashflow/shares/{transfer_id(vista_id)}").status_code == 200
+    assert net(channel, board) == 32000
+
+
+def test_a_channel_with_a_share_cannot_be_deleted(client: TestClient) -> None:
+    client.post("/channels", data={"name": "Spare", "color": "#2d55e8"})
+    channel, board = personal(client)
+    vista_id, _ = shared(client)
+    with TestingSessionLocal() as db:
+        other = [c.id for c in crud.list_channels(db, TEST_USER_ID) if c.id != channel][0]
+    add_share(client, vista_id, board, other)
+
+    client.delete(f"/channels/{other}")
+
+    with TestingSessionLocal() as db:
+        assert db.get(models.Channel, other) is not None
+
+
+def test_someone_elses_share_is_not_found(client: TestClient) -> None:
+    channel, board = personal(client)
+    vista_id, account = shared(client)
+    with TestingSessionLocal() as db:
+        theirs = models.VistaTransfer(
+            vista_id=vista_id,
+            member_id=core.members(db, vista_id)[1].id,
+            account_id=account,
+            month=date(2026, 9, 1),
+        )
+        db.add(theirs)
+        db.commit()
+        row = theirs.id
+
+    assert client.delete(f"/cashflow/shares/{row}").status_code == 404
+
+
+@pytest.mark.parametrize("module", ["core", "shares", "records", "plot", "views"])
+def test_any_vista_module_can_be_imported_first(module: str) -> None:
+    subprocess.run([sys.executable, "-c", f"import app.vista.{module}"], check=True)

@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock, models, schemas
-from app.vista import core
+from app.vista import core, plot
 
 logger = logging.getLogger("app.oauth")
 
@@ -625,6 +625,7 @@ def delete_channel(db: Session, channel_id: int, user_id: int) -> None:
         or db.query(models.GoalContribution)
         .filter_by(channel_id=channel_id, user_id=user_id)
         .first()
+        or db.query(models.VistaTransfer).filter_by(from_channel_id=channel_id).first()
         or db.query(models.Goal).filter_by(channel_id=channel_id, user_id=user_id).first()
         or db.query(models.CreditLine).filter_by(channel_id=channel_id, user_id=user_id).first()
         or db.query(models.Asset).filter_by(channel_id=channel_id, user_id=user_id).first()
@@ -633,7 +634,7 @@ def delete_channel(db: Session, channel_id: int, user_id: int) -> None:
         raise ChannelInUseError(
             "This channel is still used by a recurring payout, expense, "
             "one-time expense, transfer, goal contribution, goal, credit "
-            "line, or asset, and can't be deleted until those are removed "
+            "line, asset, or Vista share, and can't be deleted until those are removed "
             "or reassigned."
         )
 
@@ -751,14 +752,19 @@ def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -
         .where(models.Expense.payout_template_id == payout_template_id)
         .limit(1)
     )
-    for model in (models.OneTimeExpense, models.Transfer, models.GoalContribution):
+    for model in (
+        models.OneTimeExpense,
+        models.Transfer,
+        models.GoalContribution,
+        models.VistaTransfer,
+    ):
         in_use = in_use or db.scalar(
             select(model.id).where(model.payout_id.in_(payout_ids)).limit(1)
         )
     if in_use is not None:
         raise PayoutTemplateInUseError(
             "This recurring payout still has recurring expenses, one-time expenses, transfers, "
-            "or goal funding on it, and can't be deleted until those are removed "
+            "goal funding, or Vista shares on it, and can't be deleted until those are removed "
             "or moved."
         )
 
@@ -1262,6 +1268,7 @@ class BoardLedger(NamedTuple):
     carry_in: dict[int, dict[int, float]]
     balances: dict[int, list[tuple[models.Channel, float]]]
     expenses: dict[int, list[models.Expense | models.OneTimeExpense]]
+    shares: list[plot.Plotted]
 
 
 def _bill_has_started(expense: models.Expense, year: int, month: int) -> bool:
@@ -1321,6 +1328,10 @@ def _board_ledger(db: Session, user_id: int) -> BoardLedger:
         select(models.GoalContribution).where(models.GoalContribution.user_id == user_id)
     ):
         move(contribution.payout_id, contribution.channel_id, -float(contribution.amount))
+    # Shares of a Vista leave the account too, sent or not.
+    shares = plot.plotted(db, user_id)
+    for share in shares:
+        move(share.payout_id, share.channel_id, -share.amount)
 
     carry_in: dict[int, dict[int, float]] = {}
     balances: dict[int, list[tuple[models.Channel, float]]] = {}
@@ -1339,7 +1350,7 @@ def _board_ledger(db: Session, user_id: int) -> BoardLedger:
         balances[payout.id] = board
         carry = {c.id: net for c, net in board}
 
-    return BoardLedger(payouts, carry_in, balances, expenses)
+    return BoardLedger(payouts, carry_in, balances, expenses, shares)
 
 
 def channel_balances(
@@ -1942,6 +1953,33 @@ def overview_warning_rows(entries: list[dict]) -> dict[str, Any]:
     return {"rows": rows, "payouts": len(columns)}
 
 
+def _upcoming_shares(
+    db: Session, user_id: int, template_ids: set[int], on_date: date
+) -> list[dict[str, Any]]:
+    """Unsent Vista shares on the coming payout, one row per Vista and account."""
+    boards = {
+        p.id
+        for p in list_payouts(db, user_id)
+        if p.date == on_date and p.payout_template_id in template_ids
+    }
+    channels = {c.id: c for c in list_channels(db, user_id)}
+    rows: dict[tuple[int, int], dict[str, Any]] = {}
+    for share in plot.plotted(db, user_id):
+        if share.sent or share.payout_id not in boards:
+            continue
+        row = rows.setdefault(
+            (share.vista.id, share.channel_id),
+            {
+                "vista": share.vista,
+                "channel": channels[share.channel_id],
+                "day": _short_date(on_date),
+                "amount": 0.0,
+            },
+        )
+        row["amount"] += share.amount
+    return list(rows.values())
+
+
 def overview_page_data(db: Session, user_id: int) -> dict:
     warnings = overview_warnings(db, user_id)
     credit_lines = list_credit_lines(db, user_id)
@@ -1952,6 +1990,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
     occurrence = next_payout_occurrence(payout_templates, today)
     payout_label = None
     upcoming_expenses: list[UpcomingExpenseEntry] = []
+    upcoming_shares: list[dict[str, Any]] = []
     if occurrence is not None:
         named, on_date = occurrence
         payout_label = " & ".join(ordinal_label(p.payout_day) for p in named)
@@ -1979,6 +2018,7 @@ def overview_page_data(db: Session, user_id: int) -> dict:
             and e.payout.payout_template_id in named_ids
         ]
         upcoming_expenses.sort(key=lambda e: (e.due_day is None, e.due_day))
+        upcoming_shares = _upcoming_shares(db, user_id, named_ids, on_date)
     return {
         "total_assets": total_assets,
         "total_liabilities": total_liabilities,
@@ -1987,7 +2027,10 @@ def overview_page_data(db: Session, user_id: int) -> dict:
         "credit_lines": [{"line": c, **credit_utilization(c)} for c in credit_lines],
         "next_payout_label": payout_label,
         "upcoming_expenses": upcoming_expenses,
-        "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses),
+        "upcoming_shares": upcoming_shares,
+        "upcoming_count": len(upcoming_expenses) + len(upcoming_shares),
+        "upcoming_expenses_total": sum(float(e.amount) for e in upcoming_expenses)
+        + sum(s["amount"] for s in upcoming_shares),
         "warning_rows": overview_warning_rows(warnings),
         "phone_warnings": phone_warnings(warnings, today),
         "expense_breakdown": expense_category_breakdown(db, user_id),
@@ -2325,6 +2368,9 @@ def _unsent_counts(db: Session, user_id: int) -> dict[int, int]:
     for stmt in (transfers, contributions):
         for payout_id in db.scalars(stmt):
             counts[payout_id] = counts.get(payout_id, 0) + 1
+    for share in plot.plotted(db, user_id):
+        if not share.sent:
+            counts[share.payout_id] = counts.get(share.payout_id, 0) + 1
     return counts
 
 
@@ -2384,9 +2430,13 @@ def _send_depth(channel_id: int, incoming: dict[int, set[int]], seen: frozenset[
 
 
 def _board_moves(
-    db: Session, user_id: int, payout: models.Payout, template_count: int
+    db: Session,
+    user_id: int,
+    payout: models.Payout,
+    template_count: int,
+    shares: list[plot.Plotted],
 ) -> list[dict[str, Any]]:
-    """A board's transfers and goal funding as one list."""
+    """A board's transfers, goal funding and Vista shares as one list."""
     moves: list[dict[str, Any]] = [
         {
             "key": f"move-t-{t.id}",
@@ -2413,6 +2463,21 @@ def _board_moves(
             "top_up": False,
         }
         for c in sorted(_goal_contributions_for_payout(db, payout.id, user_id), key=lambda c: c.id)
+    ]
+    moves += [
+        {
+            "key": f"move-v-{s.id}",
+            "url": f"/cashflow/shares/{s.id}",
+            "from_id": s.channel_id,
+            "to_id": None,
+            "goal": None,
+            "share": s,
+            "amount": s.amount,
+            "sent": s.sent,
+            "top_up": False,
+        }
+        for s in shares
+        if s.payout_id == payout.id
     ]
     return moves
 
@@ -2492,7 +2557,7 @@ def _steps(
     rows = {
         source: sorted(
             (m for m in moves if m["from_id"] == source),
-            key=lambda m: (m["goal"] is not None, not m["urgent"]),
+            key=lambda m: ("share" not in m, m["goal"] is not None, not m["urgent"]),
         )
         for source in dict.fromkeys(m["from_id"] for m in moves)
     }
@@ -2653,6 +2718,7 @@ def _board_map(
                 "sends_to": [edge(p) for p in pairs if leaves_root and p[0] == cid],
                 "bills": [b for b in bills if b["channel"].id == cid],
                 "goals": [m for m in moves if m["from_id"] == cid and m["goal"] is not None],
+                "shares": [m for m in moves if m["from_id"] == cid and "share" in m],
             }
         )
     return {
@@ -2708,12 +2774,13 @@ def _board_view(
         due_chip=due_chip,
     )
 
-    moves = _board_moves(db, user_id, payout, len(templates))
+    moves = _board_moves(db, user_id, payout, len(templates), ledger.shares)
     edges: dict[int, set[int]] = {}
     for move in moves:
         if move["to_id"] is not None:
             edges.setdefault(move["from_id"], set()).add(move["to_id"])
     bill_channels = {b["channel"].id for b in bills}
+    bill_channels |= {m["from_id"] for m in moves if "share" in m}
     needs_money = {i for i in by_id if _feeds_bills(i, bill_channels, edges, set())}
     bills_by_channel: dict[int, list[dict[str, Any]]] = {}
     for bill in bills:
@@ -2723,13 +2790,21 @@ def _board_view(
     # Where each account's money goes next, goals included, in row order.
     onward: dict[int, list[str]] = {}
     for move in moves:
-        name = move["goal"].name if move["goal"] is not None else by_id[move["to_id"]].name
+        if "share" in move:
+            name = move["share"].account.name
+        else:
+            name = move["goal"].name if move["goal"] is not None else by_id[move["to_id"]].name
         names = onward.setdefault(move["from_id"], [])
         if name not in names:
             names.append(name)
     for move in moves:
         move["source"] = by_id[move["from_id"]]
         move["target"] = by_id[move["to_id"]] if move["to_id"] is not None else None
+        if "share" in move:
+            move["name"] = move["share"].account.name
+            move["urgent"] = True
+            move["chip"] = ("Sent", "gray") if move["sent"] else due_chip
+            continue
         move["name"] = move["goal"].name if move["goal"] is not None else move["target"].name
         move["urgent"] = move["to_id"] in needs_money
         move["why"], move["why_warn"] = _why(move, by_id, bills_by_channel, onward, symbol)
@@ -2824,6 +2899,7 @@ def _board_view(
     }
     return {
         "payout_id": payout.id,
+        "offers": plot.offers(db, user_id, payout, ledger.payouts, today, symbol),
         "title": ordinal_label(payout.payout_template.payout_day),
         "date": payout.date,
         "date_label": _long_date(payout.date),
@@ -3005,6 +3081,7 @@ def set_step_sent(db: Session, payout_id: int, channel_id: int, user_id: int) ->
     for contribution in _goal_contributions_for_payout(db, payout_id, user_id):
         if contribution.channel_id == channel_id:
             contribution.sent = True
+    plot.send_step(db, user_id, payout_id, channel_id)
     db.commit()
 
 
