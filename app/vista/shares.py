@@ -8,8 +8,8 @@ month, once everyone it lists has accepted. Amounts are in cents throughout.
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import ORMExecuteState, Session, selectinload
 
 from app import crud, models
 from app.vista import core
@@ -146,14 +146,34 @@ def saved(
     return cents(db.scalar(stmt))
 
 
-def table(
+# A page asks for the same month's table once per bill, goal and member, so it
+# is kept on the session until something is written.
+_CACHE = "vista_share_tables"
+
+
+@event.listens_for(Session, "after_flush")
+def _forget_on_flush(session: Session, context: object) -> None:
+    session.info.pop(_CACHE, None)
+
+
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _forget_on_end(session: Session) -> None:
+    session.info.pop(_CACHE, None)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _forget_on_bulk_write(state: ORMExecuteState) -> None:
+    if not state.is_select:
+        state.session.info.pop(_CACHE, None)
+
+
+def _table(
     db: Session,
     vista_id: int,
     month: date,
-    proposed: models.VistaSplit | None = None,
+    proposed: models.VistaSplit | None,
 ) -> ShareTable:
-    """Who owes what in a month, by account and item. `proposed` answers "what
-    if this pending split were in force"."""
     splits = _splits(db, vista_id)
     paying = {m.id for m in core.members(db, vista_id) if m.pays_from <= month}
     everyone = {m.id: m for m in core.all_members(db, vista_id)}
@@ -212,6 +232,22 @@ def table(
                 extra = 1 if index < left else 0
                 put(share.member_id, item, parts[index] + extra)
     return out
+
+
+def table(
+    db: Session,
+    vista_id: int,
+    month: date,
+    proposed: models.VistaSplit | None = None,
+) -> ShareTable:
+    """Who owes what in a month, by account and item. `proposed` answers "what
+    if this pending split were in force". Don't change what it returns."""
+    if proposed is not None or db.new or db.dirty or db.deleted:
+        return _table(db, vista_id, month, proposed)
+    cache = db.info.setdefault(_CACHE, {})
+    if (vista_id, month) not in cache:
+        cache[vista_id, month] = _table(db, vista_id, month, None)
+    return cache[vista_id, month]
 
 
 def total_of(shares: ShareTable, member_id: int) -> int:

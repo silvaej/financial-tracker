@@ -5835,10 +5835,10 @@
   .vista-rejected {
     @apply rounded-lg bg-rust-soft px-3 py-2 text-xs mb-2.5;
   }
-  .vista-pair {
+  .vista-choices {
     @apply grid grid-cols-2 gap-2;
   }
-  .vista-pair > button {
+  .vista-choices > button {
     @apply justify-center text-center;
   }
   .vista-reject {
@@ -5846,5 +5846,42 @@
   }
   .vista-reject-confirm {
     @apply min-h-8 px-3 rounded-md bg-rust text-card text-xs font-semibold cursor-pointer;
+  }
+}
+
+/* A partly sent share's note must not squeeze the phone's member row. */
+@layer components {
+  @media (max-width: 767px) {
+    .vista-status {
+      max-width: 9rem;
+    }
+    .vista-status .vista-sub {
+      text-align: right;
+    }
+    .vista-progress .num {
+      white-space: nowrap;
+    }
+  }
+}
+
+/* Phone Members: the search sits under the month's three figures. */
+@layer components {
+  @media (max-width: 767px) {
+    [data-list="vista-members"] {
+      @apply flex flex-col;
+    }
+    [data-list="vista-members"] > .section-title {
+      display: contents;
+    }
+    [data-list="vista-members"] > .section-title > span {
+      @apply mb-3;
+      order: -2;
+    }
+    [data-list="vista-members"] > .vista-stats {
+      order: -1;
+    }
+    [data-list="vista-members"] .vista-search {
+      @apply mb-2;
+    }
   }
 }
