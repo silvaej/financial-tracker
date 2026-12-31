@@ -1,0 +1,28 @@
+{% from "macros.html" import info_title, page_brand with context %}
+{# A Vista page's header: title with its description behind the info icon, and
+   an optional pill on the right. #}
+{% macro head(title, description, pill=none) %}
+  <div class="page-head">
+    <div>{{ info_title(title, description) }}</div>
+    {% if pill %}<span class="pill vista-head-pill">{{ pill }}</span>{% endif %}
+    {{ page_brand() }}
+  </div>
+{% endmacro %}
+{# A person's or a space's initial in a round badge. #}
+{% macro initial(name, size="md", quiet=false) %}
+  <span class="vista-initial vista-initial-{{ size }}{{ ' vista-initial-quiet' if quiet else '' }}"
+        aria-hidden="true">{{ (name|trim)[:1]|upper or "?" }}</span>
+{% endmacro %}
+{% macro invite_link(vista, request) %}
+  {% set link = request.base_url|string|trim('/') ~ "/vista/join/" ~ vista.invite_token %}
+  <div class="vista-invite">
+    <input class="field"
+           type="text"
+           readonly
+           value="{{ link }}"
+           aria-label="Invite link">
+    <button type="button"
+            class="btn-secondary vista-btn js-copy-invite"
+            data-copy-text="{{ link }}">Copy</button>
+  </div>
+{% endmacro %}

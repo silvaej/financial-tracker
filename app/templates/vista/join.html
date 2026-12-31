@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "vista/macros.html" as vm with context %}
+{% block content %}
+  <div id="vista-page">
+    <div class="section vista-center-card">
+      {% if not vista %}
+        <strong>That invite link no longer works</strong>
+        <p class="vista-sub">Ask the owner of the Vista for a new one.</p>
+        <a class="btn-secondary vista-btn" href="/">Go to Overview</a>
+      {% else %}
+        {{ vm.initial(vista.name, "lg") }}
+        <strong>Join {{ vista.name }}</strong>
+        <p class="vista-sub">
+          {{ owner }}’s Vista · {{ count }} member{{ "" if count == 1 else "s" }}. You see only what is shared, and they never see your personal ledger.
+        </p>
+        {% if wrong_currency %}
+          <p class="vista-sub text-rust">{{ vista.name }} uses {{ vista.currency_code }}. Change your currency in Account to join it.</p>
+          <a class="btn-secondary vista-btn" href="/account">Open Account</a>
+        {% elif full %}
+          <p class="vista-sub text-rust">All 3 of your Vistas are in use. Leave one to join another.</p>
+          <a class="btn-secondary vista-btn" href="/">Go to Overview</a>
+        {% else %}
+          <div class="modal-actions flex gap-2">
+            <a class="btn-secondary vista-btn" href="/">Not now</a>
+            <button type="button"
+                    class="add-btn vista-btn"
+                    hx-post="/vista/join/{{ token }}">Join {{ vista.name }}</button>
+          </div>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock content %}

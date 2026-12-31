@@ -327,8 +327,25 @@
   </svg>
 {%- endmacro %}
 {# The wordmark at the top right of a phone page's header. #}
-{% macro page_brand() %}
+{% macro page_brand(interactive=true) %}
   <div class="page-head-brand">{{ brand_wordmark() }}</div>
+  {% if current_user and interactive %}
+    {% set space = request.state.space if request.state.space is defined else none %}
+    <button type="button"
+            class="space-switch js-space-trigger"
+            aria-haspopup="dialog"
+            aria-label="Switch space">
+      <span>{{ space.vista.name if space else "Personal" }}</span>
+      <svg class="space-chevrons"
+           aria-hidden="true"
+           viewBox="0 0 24 24"
+           fill="none"
+           stroke="currentColor"
+           stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M8 10l4-4 4 4M8 14l4 4 4-4" />
+      </svg>
+    </button>
+  {% endif %}
 {% endmacro %}
 {% macro brand_wordmark(size='md') %}
   {# "beta" reads as a version marker (like a trademark tag), not a promotional

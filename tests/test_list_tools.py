@@ -107,7 +107,7 @@ def test_lists_have_filter_button_dialog_and_pager(
         assert "data-filter-apply" in section
         assert "match these filters" in section
         assert "data-pager" in section
-    assert "js/list-tools.js?v=6" in html
+    assert "js/list-tools.js?v=7" in html
 
 
 def test_payouts_list_is_paged_but_not_filtered(client: TestClient) -> None:

@@ -34,16 +34,17 @@ def _create_payout(client: TestClient, channel_id: str = "") -> str:
     return match.group(1)
 
 
-def test_every_confirm_question_opens_with_delete_remove_or_revoke() -> None:
+def test_every_confirm_question_opens_with_the_verb_on_its_button() -> None:
     questions = re.findall(r'hx-confirm="([^"]*)"', _template_sources())
     assert questions
-    assert {q.split(" ")[0] for q in questions} == {"Delete", "Remove", "Revoke"}
+    # Vista's two extra verbs name their button with data-confirm-ok.
+    assert {q.split(" ")[0] for q in questions} == {"Delete", "Remove", "Revoke", "Leave", "Make"}
 
 
 def test_confirm_button_takes_its_verb_from_the_question(client: TestClient) -> None:
     page = client.get("/").text
     assert 'const verb = evt.detail.question.split(" ")[0];' in page
-    assert '["Remove", "Revoke"].includes(verb) ? verb : "Delete"' in page
+    assert 'trigger.confirmOk || (["Remove", "Revoke"].includes(verb) ? verb : "Delete")' in page
     assert 'confirmOkBtn.textContent = "Delete";' not in page
 
 
