@@ -357,13 +357,72 @@ def accounts_page(db: Session, member: models.VistaMember, selected: int | None 
     }
 
 
+def _sent_line(senders: list[str], month_name: str) -> str:
+    if not senders:
+        return ""
+    verb = "have" if len(senders) > 1 or senders == ["You"] else "has"
+    return f"{_join_names(senders)} {verb} sent {month_name}’s"
+
+
+def _goal_cards(db: Session, ctx: Context) -> list[Context]:
+    vista_id, month, me = ctx["vista"].id, ctx["month"], ctx["me"]
+    out = []
+    for item in shares.items(db, vista_id, month, "goal"):
+        saved = shares.saved(db, item.id)
+        target, monthly = cents(item.target), cents(item.amount)
+        left = max(0, target - saved)
+        split = _split_of(db, ctx, item, month)
+        parts = [r["amount"] for r in split["rows"] if r["amount"]]
+        mine = next((r["amount"] for r in split["rows"] if r["member"].id == me.id), 0)
+        people = []
+        for row in split["rows"]:
+            people.append(
+                {
+                    "member": row["member"],
+                    "status": row["status"],
+                    "put_in": money(shares.saved(db, item.id, member_id=row["member"].id)),
+                }
+            )
+        sent = [ctx["names"][p["member"].id] for p in people if p["status"] == "Sent"]
+        done = add_months(month, -(-left // monthly) - 1) if left and monthly else None
+        out.append(
+            {
+                "item": item,
+                "saved": money(saved),
+                "pct": min(100, round(saved * 100 / target)) if target else 0,
+                # Centavos left over make equal parts differ by one.
+                "each": min(parts)
+                if parts and cents(max(parts)) - cents(min(parts)) <= 1
+                else None,
+                "mine": mine,
+                "eta": done.strftime("%B %Y") if done else None,
+                "people": people,
+                "sent_line": _sent_line(sent, ctx["month_name"]),
+                "split": split,
+            }
+        )
+    return out
+
+
+def goals_page(db: Session, member: models.VistaMember) -> Context:
+    ctx = base(db, member)
+    return ctx | {
+        "goals": _goal_cards(db, ctx),
+        "accounts": records.accounts(db, member.vista_id),
+        "split_options": [
+            (value, "Split equally" if label == "Equal" else label)
+            for value, label in _split_options(db, ctx)
+        ],
+    }
+
+
 def overview_page(db: Session, member: models.VistaMember) -> Context:
     ctx = base(db, member)
     vista_id, month = member.vista_id, ctx["month"]
     standings = shares.standings(db, vista_id, month)
     accounts = records.accounts(db, vista_id)
     bills = _bill_rows(db, ctx)
-    goals = shares.items(db, vista_id, month, "goal")
+    goals = _goal_cards(db, ctx)
     bill_accounts = {r["item"].account_id: r["item"].account for r in bills}
     main = bills[0]["item"].account if bills else (accounts[0] if accounts else None)
     short = next((r for r in bills if r["short"]), None)
@@ -409,5 +468,5 @@ def overview_page(db: Session, member: models.VistaMember) -> Context:
         if len(bill_accounts) == 1
         else "shared accounts",
         "split_name": split_label(default),
-        "goal_count": len(goals),
+        "goals": goals,
     }

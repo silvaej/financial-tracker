@@ -1,0 +1,134 @@
+{% import "macros.html" as macros with context %}
+{% import "vista/macros.html" as vm with context %}
+{% from "vista/bill_form.html" import split_inputs with context %}
+{% set base = "/vista/" ~ vista.id %}
+{% macro goal_dialog(goal) %}
+  {% set id = "goal-" ~ (goal.item.id if goal else "new") %}
+  {% set item = goal.item if goal else none %}
+  {% set split = goal.split.kind if goal else "default" %}
+  {% set title = "Edit goal" if goal else "Add goal" %}
+  <div id="{{ id }}"
+       class="modal-overlay vista-modal fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+    <div class="card vista-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-label="{{ title }}">
+      <form class="vista-item-form"
+            autocomplete="off"
+            {% if goal %}hx-patch="{{ base }}/goals/{{ item.id }}"{% else %}hx-post="{{ base }}/goals"{% endif %}
+            hx-target="#vista-page"
+            hx-swap="outerHTML">
+        <h2 class="vista-dialog-title">{{ title }}</h2>
+        <label class="vista-label" for="{{ id }}-name">Name</label>
+        <input class="field"
+               id="{{ id }}-name"
+               type="text"
+               name="name"
+               maxlength="100"
+               required
+               value="{{ item.name if item else '' }}">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <span class="vista-label">Target</span>
+            {{ macros.money_input(name="target", value=item.target if item else none, label="Target", placeholder="0.00", required=true, width="w-full") }}
+          </div>
+          <div>
+            <span class="vista-label">Each month</span>
+            {{ macros.money_input(name="monthly", value=item.amount if item else none, label="Each month", placeholder="0.00", required=true, width="w-full") }}
+          </div>
+        </div>
+        <label class="vista-label" for="{{ id }}-account">Saved in</label>
+        <select class="field" id="{{ id }}-account" name="account_id" required>
+          {% for account in accounts %}
+            <option value="{{ account.id }}"
+                    {{ "selected" if item and item.account_id == account.id }}>{{ account.name }}</option>
+          {% endfor %}
+        </select>
+        <label class="vista-label" for="{{ id }}-split">Split</label>
+        <select class="field" id="{{ id }}-split" name="split">
+          {% for value, label in split_options %}
+            <option value="{{ value }}" {{ "selected" if split == value }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {{ split_inputs(goal.split.values if goal else {}, split, members, names) }}
+        <div class="vista-dialog-foot justify-end">
+          {% if goal %}
+            <button type="button"
+                    class="btn-secondary vista-btn vista-btn-danger vista-remove"
+                    hx-delete="{{ base }}/goals/{{ item.id }}"
+                    hx-target="#vista-page"
+                    hx-swap="outerHTML"
+                    hx-confirm="Remove {{ item.name }}? Money already sent stays in {{ item.account.name }}."
+                    data-confirm-cancel="Keep">Remove goal</button>
+          {% endif %}
+          <button type="button" class="btn-secondary vista-btn js-close-dialog">Cancel</button>
+          <button type="submit" class="add-btn vista-btn">Save goal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endmacro %}
+<div id="vista-page">
+  <div class="page-head">
+    <div>{{ macros.info_title('Goals', 'Goals everyone in this Vista saves for') }}</div>
+    {% if accounts %}<button type="button"
+                             class="add-btn vista-btn max-md:hidden"
+                             data-dialog="goal-new">+ Add goal</button>{% endif %}
+    {{ macros.page_brand() }}
+  </div>
+  <div data-list="vista-goals">
+    {% for goal in goals %}
+      {% set item = goal.item %}
+      <div class="section vista-goal" data-row data-key="{{ item.id }}">
+        <div class="section-title">
+          <span>{{ item.name }}</span>
+          <button type="button"
+                  class="btn-secondary vista-btn"
+                  data-dialog="goal-{{ item.id }}">Edit</button>
+        </div>
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-lg font-semibold text-accent num">{{ macros.peso(goal.saved) }}</span>
+          <span class="vista-sub num">of {{ macros.peso(item.target) }} · {{ goal.pct }}%</span>
+        </div>
+        <div class="bar-track my-2">
+          <div class="bar-fill" style="width: {{ goal.pct }}%"></div>
+        </div>
+        <p class="text-xs">
+          {{ macros.peso(item.amount) }} a month{% if goal.each %} · {{ macros.peso(goal.each) }} each{% elif goal.mine %} · {{ macros.peso(goal.mine) }} from you{% endif %}
+        </p>
+        <p class="vista-sub">Saved in {{ item.account.name }}</p>
+        <p class="vista-sub">{{ "On track for " ~ goal.eta if goal.eta else "Target reached" }}</p>
+        {% if goal.split.pending %}<p class="vista-sub">New split waiting</p>{% endif %}
+        <p class="vista-label">Put in so far</p>
+        {% for person in goal.people %}
+          <div class="vista-person vista-put-in">
+            {{ vm.initial(person.member.name) }}
+            <div class="flex-1 min-w-0">
+              <div>{{ names[person.member.id] }}</div>
+              <span class="vista-chip vista-chip-{{ person.status|lower|replace(' ', '-') }}">{{ month_name }} {{ person.status|lower }}</span>
+            </div>
+            <span class="num font-semibold">{{ macros.peso(person.put_in) }}</span>
+          </div>
+        {% endfor %}
+      </div>
+      {{ goal_dialog(goal) }}
+    {% else %}
+      <div class="section">
+        {% if accounts %}
+          <p class="vista-empty">No shared goals yet</p>
+        {% else %}
+          <p class="vista-empty">Add a <a class="text-accent font-semibold"
+                                          href="{{ base }}/accounts">shared account</a> first, so goals have somewhere to be saved.</p>
+        {% endif %}
+      </div>
+    {% endfor %}
+    {% if goals|length > 10 %}{{ macros.pager(goals|length) }}{% endif %}
+  </div>
+  {% if accounts %}
+    <button type="button"
+            class="add-btn-dashed w-full mb-3 md:hidden"
+            data-dialog="goal-new">+ Add goal</button>
+    {{ goal_dialog(none) }}
+  {% endif %}
+  <p class="vista-sub">Members see what each person put in, not where it came from</p>
+</div>

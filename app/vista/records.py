@@ -95,13 +95,22 @@ def balance(db: Session, account_row: models.VistaAccount) -> int:
 
 
 def free(db: Session, account_row: models.VistaAccount) -> int:
-    """The balance less what is being saved there towards goals."""
-    goals = db.scalars(
-        select(models.VistaItem.id).where(
-            models.VistaItem.account_id == account_row.id, models.VistaItem.kind == "goal"
-        )
+    """The balance less what was sent there for goals still being saved for."""
+    transfer, part = models.VistaTransfer, models.VistaTransferItem
+    held = _sum(
+        db,
+        select(func.coalesce(func.sum(part.amount), 0))
+        .join(transfer, transfer.id == part.transfer_id)
+        .join(models.VistaItem, models.VistaItem.id == part.item_id)
+        .where(
+            transfer.account_id == account_row.id,
+            transfer.sent_on.is_not(None),
+            transfer.rejected.is_(False),
+            models.VistaItem.kind == "goal",
+            models.VistaItem.ends.is_(None),
+        ),
     )
-    return balance(db, account_row) - sum(shares.saved(db, goal) for goal in goals)
+    return balance(db, account_row) - held
 
 
 def _holder(db: Session, vista_id: int, holder_id: int | None) -> int | None:
@@ -215,6 +224,34 @@ def save_bill(
     else:
         row = item(db, member.vista_id, item_id, "bill")
     row.name, row.due_day, row.amount, row.account_id = name, due_day, amount, paid_from.id
+    db.add(row)
+    db.flush()
+    propose_item_split(db, member, row, split, values)
+    db.commit()
+
+
+def save_goal(
+    db: Session,
+    member: models.VistaMember,
+    item_id: int | None,
+    *,
+    name: str,
+    target: float,
+    monthly: float,
+    account_id: int | None,
+    split: str,
+    values: dict[int, float],
+) -> None:
+    name = _name(name, "goal")
+    target, monthly = _amount(target, "target"), _amount(monthly, "monthly amount")
+    saved_in = account(db, member.vista_id, account_id)
+    if item_id is None:
+        today = crud.today_for(db, member.user_id)
+        month = shares.share_month(db, member.vista_id, today)
+        row = models.VistaItem(vista_id=member.vista_id, kind="goal", starts=month)
+    else:
+        row = item(db, member.vista_id, item_id, "goal")
+    row.name, row.target, row.amount, row.account_id = name, target, monthly, saved_in.id
     db.add(row)
     db.flush()
     propose_item_split(db, member, row, split, values)

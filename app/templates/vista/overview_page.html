@@ -94,4 +94,33 @@
          hx-push-url="true">View all in Bills</a>
     </div>
   </div>
+  <div class="section vista-list">
+    <div class="section-title">
+      <span>Shared goals</span><span class="pill">{{ goals|length }} total</span>
+    </div>
+    {% for goal in goals %}
+      <div class="vista-goal-line">
+        <div class="flex justify-between text-sm">
+          <span>{{ goal.item.name }}</span><span class="vista-sub">{{ goal.pct }}%</span>
+        </div>
+        <div class="bar-track my-1">
+          <div class="bar-fill" style="width: {{ goal.pct }}%"></div>
+        </div>
+        <div class="flex justify-between text-[11px] text-ink-soft">
+          <span>{{ macros.peso(goal.saved) }}</span><span>{{ macros.peso(goal.item.target) }}</span>
+        </div>
+        <p class="vista-sub mt-2">
+          {{ macros.peso(goal.item.amount) }} a month{% if goal.each %}, {{ macros.peso(goal.each) }} each{% endif %}{% if goal.sent_line %} · {{ goal.sent_line }}{% endif %}
+          <span class="block">Saved in {{ goal.item.account.name }}</span>
+        </p>
+      </div>
+    {% else %}
+      <p class="vista-empty">No shared goals yet</p>
+    {% endfor %}
+    <a class="vista-viewall"
+       href="{{ base }}/goals"
+       hx-get="{{ base }}/goals"
+       hx-target="#page-content"
+       hx-push-url="true">View all in Goals</a>
+  </div>
 </div>
