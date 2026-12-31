@@ -1,5 +1,5 @@
 import logging
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from authlib.integrations.base_client import OAuthError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -109,4 +109,6 @@ async def oauth_callback(
 
     assert result.user is not None
     start_session(request, result.user.id, keep_signed_in=pending_keep_signed_in)
-    return RedirectResponse(url="/", status_code=303)
+    token = request.session.pop("pending_join", "")
+    url = f"/vista/join/{quote(token, safe='')}" if token else "/"
+    return RedirectResponse(url=url, status_code=303)

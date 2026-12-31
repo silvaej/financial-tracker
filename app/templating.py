@@ -23,6 +23,8 @@ def _current_user_context(request: Request) -> dict[str, object]:
     return {
         "current_user": user,
         "currency_symbol": crud.currency_symbol_for(user),
+        # For the New Vista dialog, which every page carries.
+        "currency_label": dict(crud.CURRENCY_OPTIONS).get(user.currency_code if user else "PHP"),
         "is_admin": is_admin,
     }
 

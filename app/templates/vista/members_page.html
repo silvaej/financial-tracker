@@ -1,0 +1,260 @@
+{% import "macros.html" as macros with context %}
+{% import "vista/macros.html" as vm with context %}
+{% set base = "/vista/" ~ vista.id %}
+<div id="vista-page">
+  {{ vm.head('Members', 'Who is in this Vista and how it is split') }}
+  <div class="vista-split">
+    <div class="vista-main">
+      <div class="section vista-fill" data-list="vista-members">
+        <div class="section-title">
+          <span>{{ month_name }}’s shares <span class="pill">{{ members|length }} in {{ vista.name }}</span></span>
+          <input class="field vista-search"
+                 type="search"
+                 placeholder="Find a member"
+                 aria-label="Find a member"
+                 data-list-search="name">
+        </div>
+        <div class="vista-stats">
+          <div class="vista-stat">
+            <span>Sent so far</span>
+            <strong class="text-accent">{{ macros.peso(sent) }}</strong>
+          </div>
+          <div class="vista-stat">
+            <span>Still to send</span>
+            <strong class="text-gold">{{ macros.peso(unsent) }}</strong>
+          </div>
+          <div class="vista-stat">
+            <span class="max-md:hidden">Total for {{ month_name }}</span>
+            <span class="md:hidden">For {{ month_name }}</span>
+            <strong>{{ macros.peso(total) }}</strong>
+          </div>
+        </div>
+        <div class="vista-members-head">
+          <span>Member</span>
+          <span>Sent / share</span>
+          <span class="vista-center">Status</span>
+          <span></span>
+        </div>
+        {% for row in rows %}
+          {% set member = row.member %}
+          <div class="vista-member"
+               data-row
+               data-key="{{ member.id }}"
+               data-f-name="{{ member.name }} {{ names[member.id] }}">
+            <div class="vista-who">
+              {{ vm.initial(member.name, "lg") }}
+              <div>
+                <div class="vista-name">{{ names[member.id] }}</div>
+                <div class="vista-sub">
+                  {{ "Owner" if member.is_owner else "Member" }}{% if row.holds %} · holds {{ row.holds|join(", ") }}{% endif %}
+                </div>
+                {% if default_offer and default_offer.new_shares[member.id] != row.owed and default_offer.asked_by_me %}
+                  <div class="vista-sub text-accent">New share {{ macros.peso(default_offer.new_shares[member.id]) }} · waiting</div>
+                {% elif row.from_next is not none %}
+                  <div class="vista-sub text-accent">{{ macros.peso(row.from_next) }} from {{ next_month_name }}</div>
+                {% endif %}
+              </div>
+            </div>
+            <div class="vista-progress">
+              <div class="num">{{ macros.peso(row.sent) }} / {{ macros.peso(row.owed) }}</div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: {{ row.pct }}%"></div>
+              </div>
+            </div>
+            <div class="vista-status">
+              <span class="vista-chip vista-chip-{{ row.status|lower|replace(' ', '-') }}">{{ row.status }}</span>
+              {% for line in row.unsent %}<span class="vista-sub">{{ currency_symbol }}{{ line.rsplit(' ', 1)[1] }} to {{ line.rsplit(' ', 1)[0] }} not sent</span>{% endfor %}
+            </div>
+            <div class="vista-more">
+              {% if me.is_owner and member.id != me.id %}
+                <details class="vista-menu">
+                  <summary class="btn-secondary" aria-label="More for {{ member.name }}">⋯</summary>
+                  <div class="vista-menu-list">
+                    <button type="button"
+                            hx-post="{{ base }}/members/{{ member.id }}/owner"
+                            hx-target="#vista-page"
+                            hx-swap="outerHTML"
+                            hx-confirm="Make {{ member.name }} the owner? You stay a member of {{ vista.name }}."
+                            data-confirm-ok="Make owner">Make owner</button>
+                    <button type="button"
+                            class="text-rust"
+                            hx-delete="{{ base }}/members/{{ member.id }}"
+                            hx-target="#vista-page"
+                            hx-swap="outerHTML"
+                            hx-confirm="Remove {{ member.name }} from {{ vista.name }}? What they put in stays. New shares need acceptance from those who remain."
+                            data-confirm-ok="Remove">Remove from {{ vista.name }}</button>
+                  </div>
+                </details>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+        <div class="list-nomatch hidden vista-sub">No member matches</div>
+        <div class="vista-fill-end">{{ macros.pager(rows|length) }}</div>
+      </div>
+      <div class="vista-leave">
+        <button type="button"
+                class="btn-secondary vista-btn vista-btn-danger"
+                hx-post="{{ base }}/leave"
+                hx-target="#vista-page"
+                hx-swap="outerHTML"
+                hx-confirm="Leave {{ vista.name }}? {% if me.is_owner and members|length > 1 %}{{ members|rejectattr('id', 'equalto', me.id) |map(attribute='name')|join(' or ') }} becomes the owner, picked at random. {% endif %}{% if members|length == 1 %}You are the only member, so the Vista and everything shared in it is deleted.{% else %}What you put in stays.{% endif %}"
+                data-confirm-ok="Leave"
+                data-confirm-cancel="Stay">Leave Vista</button>
+        {% if me.is_owner %}
+          <button type="button"
+                  class="btn-secondary vista-btn vista-btn-danger"
+                  hx-post="{{ base }}/delete"
+                  hx-confirm="Delete {{ vista.name }}? Its bills, goals, accounts and history are removed for everyone. Personal ledgers are unchanged.">Delete Vista</button>
+        {% endif %}
+      </div>
+    </div>
+    <div class="vista-aside">
+      {% for offer in offers %}
+        {% set action = base ~ "/split/" ~ offer.split.id %}
+        {% if offer.mine.accepted %}
+          <div class="section vista-answered">
+            <strong>You accepted {{ macros.peso(offer.then) }} a month</strong>
+            <span class="vista-sub">It starts with {{ offer.starts_name }}’s shares</span>
+          </div>
+        {% elif offer.mine.declined %}
+          <div class="section vista-answered">
+            <strong>You kept {{ macros.peso(offer.now) }} a month</strong>
+            <span class="vista-sub">{{ offer.proposer }} can see that you did not accept</span>
+          </div>
+        {% else %}
+          <div class="vista-offer">
+            <div class="vista-offer-head">
+              {{ offer.proposer }} wants to change your share{% if offer.item %} of {{ offer.item.name }}{% endif %}
+            </div>
+            <div class="vista-offer-body">
+              <div class="vista-offer-amounts">
+                <div class="vista-stat">
+                  <span>Now, each month</span>
+                  <strong class="text-ink-soft">{{ macros.peso(offer.now) }}</strong>
+                </div>
+                <div class="vista-stat vista-stat-on">
+                  <span class="text-accent">From {{ offer.starts_name }}</span>
+                  <strong>{{ macros.peso(offer.then) }}</strong>
+                </div>
+              </div>
+              <p class="vista-sub">Split: {{ offer.line or offer.label }}. Nothing changes unless you accept.</p>
+              <div class="vista-offer-amounts">
+                <button type="button"
+                        class="btn-secondary vista-btn"
+                        hx-post="{{ action }}/keep"
+                        hx-target="#vista-page"
+                        hx-swap="outerHTML">Keep {{ macros.peso(offer.now) }}</button>
+                <button type="button"
+                        class="add-btn vista-btn"
+                        hx-post="{{ action }}/accept"
+                        hx-target="#vista-page"
+                        hx-swap="outerHTML">Accept new share</button>
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if me.is_owner %}
+        <div class="section">
+          <div class="section-title">Invite members</div>
+          {{ vm.invite_link(vista, request) }}
+          <p class="vista-sub">They need a Vantage account</p>
+        </div>
+      {% endif %}
+      <div class="section vista-fill">
+        <div class="section-title">
+          <span class="vista-title-info">Default split
+            <span class="info-wrap">
+              <button type="button" class="info" aria-label="About the default split">{{ macros.icon_info() }}</button>
+              <span class="info-tip" role="tooltip">
+                {%- if not me.is_owner %}Only the owner can propose a change
+                {%- elif default_kind == "percent" %}Members agree on percentages
+                {%- elif default_kind == "fixed" %}Each member puts in a set sum every month
+                {%- elif default_kind == "per_bill" %}Set the split on each bill and goal
+                {%- else %}Everyone pays the same{% endif -%}
+              </span>
+            </span>
+          </span>
+          {% if not me.is_owner %}<span class="pill">{{ kinds[default_kind] }}</span>{% endif %}
+        </div>
+        {% set waiting = default_offer and default_offer.asked_by_me %}
+        {% set picked = default_offer.split.kind if waiting else default_kind %}
+        {% if me.is_owner %}
+          <form class="vista-split-form"
+                autocomplete="off"
+                data-monthly="{{ monthly }}"
+                data-current="{{ default_kind }}"
+                hx-post="{{ base }}/split"
+                hx-target="#vista-page"
+                hx-swap="outerHTML">
+            <input type="hidden" name="kind" value="{{ picked }}">
+            <div class="vista-kinds" role="group" aria-label="Default split">
+              {% for value, label in kinds.items() %}
+                <button type="button"
+                        class="vista-kind"
+                        data-kind="{{ value }}"
+                        aria-pressed="{{ 'true' if value == picked else 'false' }}"
+                        {% if waiting %}disabled{% endif %}>{{ label }}</button>
+              {% endfor %}
+            </div>
+            <div class="vista-kind-panel{{ '' if picked in ('equal', 'per_bill') else ' hidden' }}"
+                 data-panel="equal per_bill">
+              {% for row in rows %}
+                <div class="vista-line">
+                  <span>{{ names[row.member.id] }}</span>
+                  <span class="num">{{ macros.peso(row.owed) }}</span>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="vista-kind-panel{{ '' if picked == 'percent' else ' hidden' }}"
+                 data-panel="percent">
+              {% for row in rows %}
+                <label class="vista-line">
+                  <span>{{ names[row.member.id] }} %</span>
+                  <input class="field vista-value"
+                         type="text"
+                         inputmode="decimal"
+                         name="percent_{{ row.member.id }}"
+                         value="{{ '%g' % default_values[row.member.id] if default_kind == 'percent' and row.member.id in default_values else '' }}"
+                         {% if waiting %}disabled{% endif %}>
+                </label>
+              {% endfor %}
+              <p class="vista-sub vista-total" data-total="percent"></p>
+            </div>
+            <div class="vista-kind-panel{{ '' if picked == 'fixed' else ' hidden' }}"
+                 data-panel="fixed">
+              {% for row in rows %}
+                <label class="vista-line">
+                  <span>{{ names[row.member.id] }}</span>
+                  {{ macros.money_input(name="fixed_" ~ row.member.id, value=default_values[row.member.id] if default_kind == "fixed" and row.member.id in default_values else none, label=names[row.member.id] ~ " fixed amount", placeholder="0.00", width="w-28") }}
+                </label>
+              {% endfor %}
+              <p class="vista-sub vista-total" data-total="fixed"></p>
+            </div>
+            {% if waiting %}
+              <p class="vista-sub">
+                <strong class="block text-ink">Waiting for {{ default_offer.waiting_on }} to accept</strong>
+                Shares stay as they are until then
+              </p>
+              <button type="button"
+                      class="btn-secondary vista-btn"
+                      hx-post="{{ base }}/split/{{ default_offer.split.id }}/cancel"
+                      hx-target="#vista-page"
+                      hx-swap="outerHTML">Cancel request</button>
+            {% else %}
+              <button type="submit" class="add-btn vista-btn vista-send hidden">Send to members</button>
+            {% endif %}
+          </form>
+        {% else %}
+          {% for row in rows %}
+            <div class="vista-line">
+              <span>{{ names[row.member.id] }}</span>
+              <span class="num">{{ macros.peso(row.owed) }}</span>
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>

@@ -19,6 +19,7 @@ from app.database import get_db
 from app.image_uploads import read_image_upload
 from app.rate_limit import limiter
 from app.templating import templates
+from app.vista import core
 
 router = APIRouter(tags=["auth"])
 logger = logging.getLogger("app.auth")
@@ -118,6 +119,14 @@ def update_profile(
         return _account_response(
             request,
             _account_context(profile_error="Please choose a valid timezone."),
+            status_code=400,
+        )
+    if any(m.vista.currency_code != currency_code for m in core.memberships(db, current_user.id)):
+        return _account_response(
+            request,
+            _account_context(
+                profile_error="Your Vistas use your current currency. Leave them to change it."
+            ),
             status_code=400,
         )
     crud.update_profile(

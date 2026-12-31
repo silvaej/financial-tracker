@@ -42,6 +42,7 @@ from app.routers import (
     overview,
     payout_templates,
     transfers,
+    vista,
 )
 from app.templating import templates
 
@@ -114,6 +115,9 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 @app.exception_handler(NotAuthenticated)
 def not_authenticated_handler(request: Request, exc: NotAuthenticated) -> Response:
+    # An invite link opened while signed out is picked up again after login.
+    if request.url.path.startswith("/vista/join/"):
+        request.session["pending_join"] = request.url.path.rsplit("/", 1)[-1][:64]
     if request.headers.get("HX-Request") == "true":
         return Response(status_code=200, headers={"HX-Redirect": "/login"})
     return RedirectResponse(url="/login", status_code=303)
@@ -191,6 +195,7 @@ def name_taken_handler(request: Request, exc: crud.NameTakenError) -> Response:
 
 
 app.include_router(auth.router)
+app.include_router(vista.router)
 app.include_router(oauth.router)
 app.include_router(channels.router)
 app.include_router(payout_templates.router)

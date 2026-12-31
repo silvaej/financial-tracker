@@ -18,7 +18,7 @@
 {% macro head(page, segments=[]) %}
   <div class="page-head">
     <div>{{ macros.page_title(page, interactive=false) }}</div>
-    {{ macros.page_brand() }}
+    {{ macros.page_brand(false) }}
     {% if segments %}
       <div class="segments">
         {% for text in segments %}<span class="segment{{ ' segment-on' if loop.first }}">{{ text }}</span>{% endfor %}
@@ -376,7 +376,7 @@
 <div class="skel-route" data-skel-route="/cashflow">
   <div class="page-head cf-head">
     <div>{{ macros.page_title("cashflow", interactive=false) }}</div>
-    {{ macros.page_brand() }}
+    {{ macros.page_brand(false) }}
     <div class="phone-only cf-head-month">{{ bar("h-5 w-32") }}</div>
     <div class="max-md:hidden">
       <div class="segments">
@@ -609,7 +609,7 @@
 <div class="skel-route" data-skel-route="_fallback">
   <div class="page-head">
     <div>{{ bar("h-6 w-32") }}</div>
-    {{ macros.page_brand() }}
+    {{ macros.page_brand(false) }}
   </div>
   <div class="section">
     <div class="section-title">{{ bar("h-4 w-24") }}</div>

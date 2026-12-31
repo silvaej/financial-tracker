@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock, models, schemas
+from app.vista import core
 
 logger = logging.getLogger("app.oauth")
 
@@ -358,6 +359,7 @@ def update_profile(
     user.currency_code = currency_code
     user.timezone = timezone
     user.notify_cash_flow_warnings = notify_cash_flow_warnings
+    core.rename_everywhere(db, user)
     db.commit()
 
 
@@ -3461,6 +3463,8 @@ def delete_user_and_data(db: Session, user_id: int) -> None:
     before parents -- there's no ON DELETE CASCADE at the DB level, FKs
     default to RESTRICT, so deleting parents first would fail). There was
     previously no way to do this at all, CLI or otherwise -- see issue #65."""
+    # What they put into shared records stays, under their name.
+    core.leave_all(db, user_id)
     for model in (
         # The first five reference Payout; it and Expense reference
         # PayoutTemplate.
@@ -3495,6 +3499,7 @@ def reset_user_data(db: Session, user_id: int) -> None:
     (OAuthIdentity, User) -- so the account itself and its linked login
     identities survive and the user stays signed in. Self-service
     equivalent of delete_user_and_data(), see issue #239."""
+    core.unplot_all(db, user_id)
     for model in (
         models.GoalContribution,
         models.ChannelPlacement,
