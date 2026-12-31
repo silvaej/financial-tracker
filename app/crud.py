@@ -2464,6 +2464,9 @@ def _board_moves(
         }
         for c in sorted(_goal_contributions_for_payout(db, payout.id, user_id), key=lambda c: c.id)
     ]
+    mine = [s for s in shares if s.payout_id == payout.id]
+    # Removing a Vista that has something sent asks first.
+    sent_to = {s.vista.id for s in mine if s.sent and s.member}
     moves += [
         {
             "key": f"move-v-{s.id}",
@@ -2475,9 +2478,9 @@ def _board_moves(
             "amount": s.amount,
             "sent": s.sent,
             "top_up": False,
+            "confirm": s.vista.id in sent_to,
         }
-        for s in shares
-        if s.payout_id == payout.id
+        for s in mine
     ]
     return moves
 
@@ -2803,7 +2806,10 @@ def _board_view(
         if "share" in move:
             move["name"] = move["share"].account.name
             move["urgent"] = True
-            move["chip"] = ("Sent", "gray") if move["sent"] else due_chip
+            if move["share"].rejected:
+                move["chip"] = ("Rejected", "red")
+            else:
+                move["chip"] = ("Sent", "gray") if move["sent"] else due_chip
             continue
         move["name"] = move["goal"].name if move["goal"] is not None else move["target"].name
         move["urgent"] = move["to_id"] in needs_money

@@ -78,7 +78,11 @@
         <span class="badge badge-md cf-vista" aria-hidden="true">{{ share.vista.name[:1]|upper }}</span>
         <span class="cf-to-text">
           <span class="cf-to-name">{{ move.name }} <span class="vista-pill">Vista</span></span>
-          <span class="cf-why">{{ share.note }}</span>
+          {% if share.rejected %}
+            <span class="cf-why cf-why-rejected">{{ share.rejected }}</span>
+          {% else %}
+            <span class="cf-why">{{ share.note }}</span>
+          {% endif %}
         </span>
       </div>
     </td>
@@ -109,17 +113,52 @@
                   data-qr-name="{{ share.account.name }}"
                   data-qr-amount="{{ macros.peso(move.amount) }}">{{ macros.icon_qr() }}</button>
         {% endif %}
-        {% if not move.sent or not share.member %}
-          <button type="button"
-                  class="icon-btn"
-                  title="Remove from this payout"
-                  aria-label="Remove from this payout"
-                  hx-delete="{{ move.url }}"
-                  {{ swaps() }}>{{ macros.icon_cancel() }}</button>
-        {% endif %}
+        <button type="button"
+                class="icon-btn"
+                title="Remove from this payout"
+                aria-label="Remove from this payout"
+                hx-delete="{{ move.url }}"
+                {% if move.confirm %}hx-confirm="Remove {{ share.vista.name }} from this payout? What you marked sent goes back to not sent."{% endif %}
+                {{ swaps() }}>{{ macros.icon_cancel() }}</button>
       </div>
     </td>
   </tr>
+  {% if share.member %}
+    <tr class="cf-receipts-row">
+      <td></td>
+      <td colspan="4">
+        <div class="cf-receipts">
+          {% for id, name in share.receipts %}
+            <span class="cf-file">
+              <a href="{{ move.url }}/receipts/{{ id }}"
+                 target="_blank"
+                 rel="noopener">{{ macros.icon_paperclip() }} <span>{{ name }}</span></a>
+              <button type="button"
+                      aria-label="Remove {{ name }}"
+                      title="Remove {{ name }}"
+                      hx-delete="{{ move.url }}/receipts/{{ id }}"
+                      {{ swaps() }}>×</button>
+            </span>
+          {% endfor %}
+          <form hx-post="{{ move.url }}/receipts"
+                hx-encoding="multipart/form-data"
+                hx-trigger="change"
+                {{ swaps() }}>
+            <label class="cf-attach">
+              {{ macros.icon_paperclip() }} Attach receipt
+              <input class="sr-only"
+                     type="file"
+                     name="receipt"
+                     multiple
+                     accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
+                     aria-label="Attach receipt to {{ move.name }}">
+            </label>
+          </form>
+          <span class="cf-sub">Optional · only you and the owner can see it</span>
+        </div>
+      </td>
+    </tr>
+  {% endif %}
 {% endmacro %}
 {% macro offer_panel(data) %}
   {% for offer in data.offers %}

@@ -26,6 +26,9 @@ class Plotted:
     note: str
     # False once they've left the Vista: the row is history they can remove.
     member: bool
+    # Why the owner turned it down, while it has not been sent again.
+    rejected: str | None
+    receipts: list[tuple[int, str]]
 
 
 class _Months:
@@ -58,6 +61,7 @@ def _transfers(db: Session, user_id: int | None) -> list[models.VistaTransfer]:
                 selectinload(models.VistaTransfer.account),
                 selectinload(models.VistaTransfer.member),
                 selectinload(models.VistaTransfer.items),
+                selectinload(models.VistaTransfer.receipts),
             )
             .order_by(models.VistaTransfer.id)
         )
@@ -66,6 +70,15 @@ def _transfers(db: Session, user_id: int | None) -> list[models.VistaTransfer]:
 
 def _is_sent(row: models.VistaTransfer) -> bool:
     return row.sent_on is not None and not row.rejected
+
+
+def _rejection(db: Session, row: models.VistaTransfer) -> str | None:
+    if not row.rejected:
+        return None
+    owner = next(m for m in core.members(db, row.vista_id) if m.is_owner)
+    reason = (row.reject_reason or "").rstrip(".")
+    why = f": {reason}" if reason else ""
+    return f"Rejected by {owner.name}, the owner{why}. Send again with a new receipt."
 
 
 def _note(vista: models.Vista, month: date, items: list[models.VistaItem]) -> str:
@@ -115,6 +128,8 @@ def plotted(db: Session, user_id: int) -> list[Plotted]:
                 account=row.account,
                 note=_note(vista, row.month, covered),
                 member=row.member.left_on is None,
+                rejected=_rejection(db, row),
+                receipts=[(r.id, r.filename) for r in row.receipts],
             )
         )
     return out
@@ -231,7 +246,7 @@ def plot(db: Session, vista_id: int, user_id: int, payout_id: int, channel_id: i
     db.commit()
 
 
-def _own(db: Session, user_id: int, transfer_id: int) -> tuple[models.VistaTransfer, int]:
+def own(db: Session, user_id: int, transfer_id: int) -> tuple[models.VistaTransfer, int]:
     """The user's own plotted share, and the payout it's on."""
     row = db.get(models.VistaTransfer, transfer_id)
     if row is None or row.member.user_id != user_id or row.payout_id is None:
@@ -246,6 +261,7 @@ def _send(db: Session, row: models.VistaTransfer, today: date) -> None:
     amount = standing.left(row.account_id) if standing is not None else 0
     if not amount:
         raise VistaError("There's nothing left to send for this share.")
+    row.items.clear()
     row.amount = money(amount)
     row.sent_on = today
     row.rejected = False
@@ -275,11 +291,10 @@ def _send(db: Session, row: models.VistaTransfer, today: date) -> None:
 
 def set_sent(db: Session, user_id: int, transfer_id: int, sent: bool) -> int:
     """Tick a share off, or back. Returns its board."""
-    row, payout_id = _own(db, user_id, transfer_id)
+    row, payout_id = own(db, user_id, transfer_id)
     if row.member.left_on is not None:
         raise VistaError("You've left this Vista.")
     if sent and not _is_sent(row):
-        row.items.clear()
         _send(db, row, crud.today_for(db, user_id))
     elif not sent and _is_sent(row):
         # One unsent transfer per account and month, or the share counts twice.
@@ -294,15 +309,19 @@ def set_sent(db: Session, user_id: int, transfer_id: int, sent: bool) -> int:
 
 
 def unplot(db: Session, user_id: int, transfer_id: int) -> int:
-    """Take a share off its payout. Returns the board it was on."""
-    row, payout_id = _own(db, user_id, transfer_id)
-    if not _is_sent(row):
-        db.delete(row)
-    elif row.member.left_on is not None:
-        row.payout_id = None
-        row.from_channel_id = None
-    else:
-        raise VistaError("Untick it first: it's marked sent.")
+    """Take a Vista off a payout: every share of it on that board, so one that
+    was marked sent is no longer. Returns the board."""
+    row, payout_id = own(db, user_id, transfer_id)
+    left = row.member.left_on is not None
+    for other in _transfers(db, user_id):
+        if (other.member_id, other.payout_id) != (row.member_id, payout_id):
+            continue
+        if left and _is_sent(other):
+            # What they sent stays in the Vista's records.
+            other.payout_id = None
+            other.from_channel_id = None
+        else:
+            db.delete(other)
     db.commit()
     return payout_id
 

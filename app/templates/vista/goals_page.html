@@ -107,6 +107,12 @@
               <div>{{ names[person.member.id] }}</div>
               <span class="vista-chip vista-chip-{{ person.status|lower|replace(' ', '-') }}">{{ month_name }} {{ person.status|lower }}</span>
             </div>
+            {% for check in person.checks %}
+              <button type="button"
+                      class="vista-link"
+                      data-dialog="receipt-{{ check.id }}"
+                      aria-label="Check {{ 'your' if check.name == 'You' else check.name ~ '’s' }} receipt">Check receipt</button>
+            {% endfor %}
             <span class="num font-semibold">{{ macros.peso(person.put_in) }}</span>
           </div>
         {% endfor %}
@@ -131,4 +137,5 @@
     {{ goal_dialog(none) }}
   {% endif %}
   <p class="vista-sub">Members see what each person put in, not where it came from</p>
+  {% for check in checks %}{{ vm.receipt_dialog(check, base, open_check) }}{% endfor %}
 </div>

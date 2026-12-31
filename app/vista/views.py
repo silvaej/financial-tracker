@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import crud, models
-from app.vista import core, plot, records, shares
+from app.vista import core, plot, receipts, records, shares
 from app.vista.core import add_months, cents, money
 
 Context = dict[str, Any]
@@ -18,7 +18,7 @@ def base(db: Session, member: models.VistaMember) -> Context:
     today = crud.today_for(db, member.user_id)
     month = shares.share_month(db, member.vista_id, today)
     here = core.members(db, member.vista_id)
-    return {
+    ctx = {
         "vista": member.vista,
         "me": member,
         "members": here,
@@ -31,6 +31,8 @@ def base(db: Session, member: models.VistaMember) -> Context:
         "month": month,
         "month_name": month.strftime("%B"),
     }
+    ctx["checks"] = _checks(db, ctx)
+    return ctx
 
 
 def _join_names(names: list[str]) -> str:
@@ -185,6 +187,28 @@ def _item_status(db: Session, member_id: int, item_id: int, month: date) -> str:
     return "Rejected" if transfers else "Not sent"
 
 
+def _checks(db: Session, ctx: Context) -> list[Context]:
+    """The receipts the owner can open, newest share last."""
+    if not ctx["me"].is_owner:
+        return []
+    return [
+        {
+            "id": t.id,
+            "member_id": t.member_id,
+            "account_id": t.account_id,
+            "month": t.month,
+            "name": ctx["names"][t.member_id],
+            "account": t.account.name,
+            "amount": money(cents(t.amount)),
+            "marked": f"{t.sent_on:%a, %b} {t.sent_on.day}" if t.sent_on else "",
+            "files": [(r.id, r.filename, r.mimetype == "application/pdf") for r in t.receipts],
+            "rejected": t.rejected,
+            "reason": t.reject_reason,
+        }
+        for t in receipts.checks(db, ctx["vista"].id)
+    ]
+
+
 def _split_of(db: Session, ctx: Context, item: models.VistaItem, month: date) -> Context:
     """How one bill or goal is divided in a month, member by member."""
     vista_id = item.vista_id
@@ -200,6 +224,12 @@ def _split_of(db: Session, ctx: Context, item: models.VistaItem, month: date) ->
                 "amount": money(value),
                 "pct": round(value * 1000 / cents(item.amount)) / 10 if item.amount else 0,
                 "status": _item_status(db, other.id, item.id, month),
+                "checks": [
+                    c
+                    for c in ctx["checks"]
+                    if (c["member_id"], c["account_id"], c["month"])
+                    == (other.id, item.account_id, month)
+                ],
             }
         )
     kind = rule.kind if rule else "equal"
@@ -382,6 +412,7 @@ def _goal_cards(db: Session, ctx: Context) -> list[Context]:
                     "member": row["member"],
                     "status": row["status"],
                     "put_in": money(shares.saved(db, item.id, member_id=row["member"].id)),
+                    "checks": row["checks"],
                 }
             )
         sent = [ctx["names"][p["member"].id] for p in people if p["status"] == "Sent"]

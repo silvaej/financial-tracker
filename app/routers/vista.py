@@ -12,7 +12,7 @@ from app.forms import REQUIRED, MoneyForm, parse_optional_id
 from app.image_uploads import read_image_upload
 from app.routers.channels import MAX_QR_BYTES
 from app.templating import templates
-from app.vista import core, records, shares, views
+from app.vista import core, receipts, records, shares, views
 
 router = APIRouter(prefix="/vista", tags=["vista"])
 
@@ -448,6 +448,76 @@ def propose_split(
         db.commit()
 
     return act(request, db, member, "members", change)
+
+
+@router.get("/{vista_id}/receipts/{receipt_id}")
+def view_receipt(
+    receipt_id: int,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> Response:
+    """For the sender and the owner only."""
+    try:
+        receipt = receipts.view(db, member.vista_id, member.user_id or 0, receipt_id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return Response(content=receipt.data, media_type=receipt.mimetype)
+
+
+def _decide(
+    request: Request,
+    db: Session,
+    member: models.VistaMember,
+    transfer_id: int,
+    action: Callable[[], object],
+) -> HTMLResponse:
+    """Reject or restore a share, then draw the Bills or Goals page it was
+    asked from with the receipt still open."""
+    try:
+        action()
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except core.VistaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    on_goals = "/goals" in request.headers.get("HX-Current-URL", "")
+    section = "goals" if on_goals else "bills"
+    context = SECTIONS[section](db, member) | {"open_check": transfer_id}
+    return render(request, db, member, section, context)
+
+
+@router.post("/{vista_id}/transfers/{transfer_id}/reject")
+def reject_share(
+    request: Request,
+    transfer_id: int,
+    reason: str = Form(""),
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    vista_id, user_id = member.vista_id, member.user_id or 0
+    return _decide(
+        request,
+        db,
+        member,
+        transfer_id,
+        lambda: receipts.reject(db, vista_id, user_id, transfer_id, reason),
+    )
+
+
+@router.delete("/{vista_id}/transfers/{transfer_id}/reject")
+def undo_rejection(
+    request: Request,
+    transfer_id: int,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    vista_id, user_id = member.vista_id, member.user_id or 0
+    return _decide(
+        request,
+        db,
+        member,
+        transfer_id,
+        lambda: receipts.unreject(db, vista_id, user_id, transfer_id),
+    )
 
 
 @router.post("/{vista_id}/split/{split_id}/{reply}")

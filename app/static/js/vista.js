@@ -149,6 +149,15 @@
       toggle.setAttribute("aria-expanded", String(!open));
     }
 
+    // Two views of one dialog's foot: show the one asked for, hide the other.
+    const swap = target.closest("[data-show]");
+    if (swap) {
+      byId(swap.dataset.hide).classList.add("hidden");
+      const show = byId(swap.dataset.show);
+      show.classList.remove("hidden");
+      show.querySelector("input")?.focus();
+    }
+
     const opener = target.closest("[data-dialog]");
     if (opener) {
       openModal(byId(opener.dataset.dialog));
@@ -191,7 +200,14 @@
     } else trapModalTab(evt, open);
   });
 
-  const syncAll = () => document.querySelectorAll(".vista-split-form").forEach(syncSplit);
+  const syncAll = () => {
+    document.querySelectorAll(".vista-split-form").forEach(syncSplit);
+    // A rejection draws the page with its receipt still showing.
+    document.querySelectorAll(".vista-modal[data-open]").forEach((dialog) => {
+      dialog.removeAttribute("data-open");
+      openModal(dialog);
+    });
+  };
   document.body.addEventListener("htmx:afterSettle", syncAll);
   syncAll();
 })();
