@@ -5711,3 +5711,16 @@
     min-height: 32px;
   }
 }
+
+/* Shared goals (#403). */
+.vista-goal.list-row-hidden {
+  display: none;
+}
+.vista-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.vista-put-in:last-of-type {
+  border-bottom: 0;
+}

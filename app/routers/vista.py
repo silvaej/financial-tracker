@@ -19,6 +19,7 @@ router = APIRouter(prefix="/vista", tags=["vista"])
 SECTIONS: dict[str, Callable[[Session, models.VistaMember], views.Context]] = {
     "overview": views.overview_page,
     "bills": views.bills_page,
+    "goals": views.goals_page,
     "accounts": views.accounts_page,
     "members": views.members_page,
 }
@@ -236,6 +237,60 @@ def mark_paid(
         member,
         "overview" if section == "overview" else "bills",
         lambda: records.set_paid(db, member, item_id, month, paid),
+    )
+
+
+@router.get("/{vista_id}/goals")
+def goals(
+    request: Request,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return render(request, db, member, "goals")
+
+
+@router.post("/{vista_id}/goals")
+@router.patch("/{vista_id}/goals/{item_id}")
+def save_goal(
+    request: Request,
+    item_id: int | None = None,
+    name: str = Form(""),
+    target: MoneyForm = REQUIRED,
+    monthly: MoneyForm = REQUIRED,
+    account_id: str = Form(""),
+    split: str = Form("default"),
+    values: dict[str, dict[int, float]] = Depends(split_values),
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return act(
+        request,
+        db,
+        member,
+        "goals",
+        lambda: records.save_goal(
+            db,
+            member,
+            item_id,
+            name=name,
+            target=target,
+            monthly=monthly,
+            account_id=parse_optional_id(account_id),
+            split=split,
+            values=values.get(split, {}),
+        ),
+    )
+
+
+@router.delete("/{vista_id}/goals/{item_id}")
+def remove_goal(
+    request: Request,
+    item_id: int,
+    db: Session = Depends(get_db),
+    member: models.VistaMember = Depends(current_member),
+) -> HTMLResponse:
+    return act(
+        request, db, member, "goals", lambda: records.remove_item(db, member, item_id, "goal")
     )
 
 
