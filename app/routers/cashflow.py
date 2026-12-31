@@ -6,6 +6,8 @@ from app import crud, models
 from app.auth import get_current_user
 from app.database import get_db
 from app.templating import templates
+from app.vista import plot
+from app.vista.core import VistaError
 
 router = APIRouter(prefix="/cashflow", tags=["cashflow"])
 
@@ -74,6 +76,56 @@ def _render_board(request: Request, db: Session, user_id: int, payout_id: int) -
     response = _render_page(request, db, user_id, *crud.payout_year_month(db, payout_id, user_id))
     response.headers["HX-Trigger"] = "pendingChanged"
     return response
+
+
+@router.post("/{payout_id}/shares")
+def add_shares(
+    request: Request,
+    payout_id: int,
+    vista_id: int = Form(...),
+    from_channel_id: int = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    """ "Add {Vista} to this payout"."""
+    try:
+        plot.plot(db, vista_id, current_user.id, payout_id, from_channel_id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.patch("/shares/{transfer_id}/sent")
+def mark_share_sent(
+    request: Request,
+    transfer_id: int,
+    sent: bool = Form(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        payout_id = plot.set_sent(db, current_user.id, transfer_id, sent)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except VistaError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
+
+
+@router.delete("/shares/{transfer_id}")
+def remove_share(
+    request: Request,
+    transfer_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+) -> HTMLResponse:
+    try:
+        payout_id = plot.unplot(db, current_user.id, transfer_id)
+    except crud.OwnershipError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except VistaError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _render_board(request, db, current_user.id, payout_id)
 
 
 @router.post("/{payout_id}/steps/{channel_id}/sent")

@@ -5724,3 +5724,42 @@
 .vista-put-in:last-of-type {
   border-bottom: 0;
 }
+
+/* A Vista on the personal Cash Flow and Overview */
+@layer components {
+  .vista-pill {
+    @apply inline-block align-[1px] ml-1.5 px-2 rounded-full bg-accent/10 text-accent text-[10.5px] leading-4 font-semibold;
+  }
+  .cf-vista {
+    @apply bg-accent/10 text-accent;
+  }
+  .cf-offer {
+    border-color: var(--color-accent);
+  }
+  .cf-offer h3 {
+    @apply font-bold;
+    font-size: 0.9375rem;
+  }
+  .cf-offer form {
+    @apply mt-2 mb-1.5;
+  }
+  .cf-offer-label {
+    @apply block mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .cf-offer-line {
+    @apply flex gap-2 max-md:flex-col;
+  }
+  .cf-offer-line > .field,
+  .cf-offer-line > .badge-select {
+    @apply flex-1 min-w-0;
+  }
+  .cf-offer-line .badge-select > .field {
+    @apply w-full;
+  }
+  .cf-offer-line .badge-select.has-badge > .field {
+    padding-left: 1.875rem;
+  }
+  .cf-offer-line .add-btn {
+    @apply shrink-0 justify-center max-md:h-11;
+  }
+}

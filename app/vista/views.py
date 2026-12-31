@@ -1,5 +1,6 @@
 """The template context of each Vista page."""
 
+import calendar
 from datetime import date
 from typing import Any
 
@@ -7,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import crud, models
-from app.vista import core, records, shares
+from app.vista import core, plot, records, shares
 from app.vista.core import add_months, cents, money
 
 Context = dict[str, Any]
@@ -447,7 +448,9 @@ def overview_page(db: Session, member: models.VistaMember) -> Context:
         waiting = sum(
             1 for s in shares.standings(db, vista_id, short["month"]).values() if s.left(account_id)
         )
+    on = plot.payout_date(db, member, month)
     return ctx | {
+        "my_payout": f"{calendar.month_abbr[on.month]} {on.day}" if on else None,
         "rows": rows,
         "bills": bills[:5],
         "short": short,

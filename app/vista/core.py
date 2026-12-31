@@ -211,9 +211,12 @@ def _depart(db: Session, member: models.VistaMember) -> None:
     member.is_owner = False
     # Their personal payout and account stay their own business.
     db.execute(
-        update(models.VistaTransfer)
-        .where(models.VistaTransfer.member_id == member.id)
-        .values(payout_id=None, from_channel_id=None)
+        delete(models.VistaTransfer)
+        .where(
+            models.VistaTransfer.member_id == member.id,
+            models.VistaTransfer.sent_on.is_(None),
+        )
+        .execution_options(synchronize_session="fetch")
     )
     db.execute(
         update(models.VistaAccount)
@@ -240,6 +243,8 @@ def leave_all(db: Session, user_id: int) -> None:
     """For an account being deleted. Doesn't commit."""
     for member in memberships(db, user_id):
         _depart(db, member)
+    # Their payouts and accounts are about to go.
+    unplot_all(db, user_id)
     db.execute(
         update(models.VistaMember).where(models.VistaMember.user_id == user_id).values(user_id=None)
     )
