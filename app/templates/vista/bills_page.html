@@ -76,6 +76,12 @@
               </span>
               <span class="vista-share-amount num">{{ macros.peso(row.amount) }}</span>
               <span class="vista-share-status">
+                {% for check in row.checks %}
+                  <button type="button"
+                          class="vista-link"
+                          data-dialog="receipt-{{ check.id }}"
+                          aria-label="Check {{ 'your' if check.name == 'You' else check.name ~ '’s' }} receipt">Check receipt</button>
+                {% endfor %}
                 <span class="vista-chip vista-chip-{{ row.status|lower|replace(' ', '-') }}">{{ row.status }}</span>
               </span>
             </div>
@@ -98,4 +104,5 @@
     </div>
     <div class="vista-fill-end">{{ macros.pager(bills|length) }}</div>
   </div>
+  {% for check in checks %}{{ vm.receipt_dialog(check, base, open_check) }}{% endfor %}
 </div>

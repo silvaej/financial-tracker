@@ -5763,3 +5763,88 @@
     @apply shrink-0 justify-center max-md:h-11;
   }
 }
+
+/* Receipts on a share, and the owner's look at them */
+@layer components {
+  .cf-why-rejected {
+    @apply text-rust;
+  }
+  .led.cf-table tbody tr:has(+ .cf-receipts-row) td {
+    border-bottom: 0;
+  }
+  .cf-receipts {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .cf-file {
+    @apply inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-md border border-line text-xs;
+  }
+  .cf-file a {
+    @apply inline-flex items-center gap-1.5 min-w-0;
+  }
+  .cf-file a span {
+    @apply max-w-40 truncate;
+  }
+  .cf-file button {
+    @apply w-6 h-6 text-ink-soft cursor-pointer;
+  }
+  .cf-attach {
+    @apply inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-dashed border-line text-xs font-semibold text-accent cursor-pointer;
+  }
+  .cf-attach:focus-within {
+    @apply outline-2 outline-accent;
+  }
+  @media (max-width: 767px) {
+    .led tbody tr.cf-receipts-row {
+      display: block;
+      margin: 0 0 0.25rem;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .led tbody tr.cf-receipts-row td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+    .led tbody tr.cf-receipts-row td:first-child {
+      display: none;
+    }
+    .cf-receipts {
+      @apply p-2 rounded-lg bg-paper-dim;
+    }
+  }
+  .vista-link {
+    @apply text-xs font-semibold text-accent cursor-pointer;
+  }
+  .vista-receipt {
+    @apply flex items-center justify-center min-h-24 rounded-md border border-dashed border-line text-xs font-semibold text-accent overflow-hidden;
+  }
+  .vista-receipt img {
+    @apply w-full max-h-52 object-contain;
+  }
+  .vista-facts {
+    @apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 my-2.5 text-xs;
+  }
+  .vista-facts dt {
+    @apply text-ink-soft;
+  }
+  .vista-facts dd {
+    @apply font-semibold text-right min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .vista-rejected {
+    @apply rounded-lg bg-rust-soft px-3 py-2 text-xs mb-2.5;
+  }
+  .vista-pair {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .vista-pair > button {
+    @apply justify-center text-center;
+  }
+  .vista-reject {
+    @apply text-rust border-rust;
+  }
+  .vista-reject-confirm {
+    @apply min-h-8 px-3 rounded-md bg-rust text-card text-xs font-semibold cursor-pointer;
+  }
+}
