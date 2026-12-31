@@ -170,21 +170,23 @@ def members_page(db: Session, member: models.VistaMember) -> Context:
     }
 
 
-def _item_status(db: Session, member_id: int, item_id: int, month: date) -> str:
-    """Whether a member's part of one bill or goal has been sent."""
-    transfers = db.scalars(
-        select(models.VistaTransfer)
+def _item_statuses(db: Session, item_id: int, month: date) -> dict[int, str]:
+    """Whether each member's part of one bill or goal has been sent. Members
+    who aren't listed haven't."""
+    rows = db.execute(
+        select(models.VistaTransfer.member_id, models.VistaTransfer.rejected)
         .join(models.VistaTransferItem)
         .where(
-            models.VistaTransfer.member_id == member_id,
             models.VistaTransfer.month == month,
             models.VistaTransferItem.item_id == item_id,
             models.VistaTransfer.sent_on.is_not(None),
         )
-    ).all()
-    if any(not t.rejected for t in transfers):
-        return "Sent"
-    return "Rejected" if transfers else "Not sent"
+    )
+    out: dict[int, str] = {}
+    for member_id, rejected in rows:
+        if out.get(member_id) != "Sent":
+            out[member_id] = "Rejected" if rejected else "Sent"
+    return out
 
 
 def _checks(db: Session, ctx: Context) -> list[Context]:
@@ -215,6 +217,7 @@ def _split_of(db: Session, ctx: Context, item: models.VistaItem, month: date) ->
     own = shares.item_split(db, vista_id, item.id, month)
     rule = own or shares.default_split(db, vista_id, month)
     table = shares.table(db, vista_id, month)
+    statuses = _item_statuses(db, item.id, month)
     rows = []
     for other in ctx["members"]:
         value = table.get(other.id, {}).get(item.account_id, {}).get(item.id, 0)
@@ -223,7 +226,7 @@ def _split_of(db: Session, ctx: Context, item: models.VistaItem, month: date) ->
                 "member": other,
                 "amount": money(value),
                 "pct": round(value * 1000 / cents(item.amount)) / 10 if item.amount else 0,
-                "status": _item_status(db, other.id, item.id, month),
+                "status": statuses.get(other.id, "Not sent"),
                 "checks": [
                     c
                     for c in ctx["checks"]

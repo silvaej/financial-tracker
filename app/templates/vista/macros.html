@@ -80,7 +80,7 @@
           <strong>You rejected this share</strong>
           <div>{{ "Reason: " ~ check.reason if check.reason else "No reason given" }}</div>
         </div>
-        <div class="vista-pair">
+        <div class="vista-choices">
           <button type="button"
                   class="btn-secondary"
                   hx-delete="{{ base }}/transfers/{{ check.id }}/reject"
@@ -89,7 +89,7 @@
           <button type="button" class="btn-secondary js-close-dialog">Close</button>
         </div>
       {% else %}
-        <div class="vista-pair" id="receipt-idle-{{ check.id }}">
+        <div class="vista-choices" id="receipt-idle-{{ check.id }}">
           <button type="button" class="btn-secondary js-close-dialog">Close</button>
           <button type="button"
                   class="btn-secondary vista-reject"
@@ -111,7 +111,7 @@
           <p class="vista-sub">
             {{ whose }} {{ check.account }} transfer goes back to not sent, and {{ macros.peso(check.amount) }} comes off the balance
           </p>
-          <div class="vista-pair">
+          <div class="vista-choices">
             <button type="button"
                     class="btn-secondary"
                     data-show="receipt-idle-{{ check.id }}"
