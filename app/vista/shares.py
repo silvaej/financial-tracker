@@ -42,9 +42,12 @@ def share_month(db: Session, vista_id: int, today: date) -> date:
     """The month whose shares are being collected: this one while a bill is
     still due in it, then the next."""
     month = month_start(today)
-    days = [i.due_day for i in items(db, vista_id, month, "bill") if i.due_day]
-    if days and max(days) < today.day:
-        return add_months(month, 1)
+    this_month = items(db, vista_id, month, "bill")
+    if any((i.due_day or 0) >= today.day for i in this_month):
+        return month
+    following = add_months(month, 1)
+    if this_month or items(db, vista_id, following, "bill"):
+        return following
     return month
 
 

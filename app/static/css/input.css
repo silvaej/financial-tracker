@@ -5427,3 +5427,287 @@
     white-space: nowrap;
   }
 }
+
+/* Shared bills, accounts and the Vista Overview (#402). */
+@layer components {
+  .vista-empty {
+    @apply text-sm text-ink-soft py-4;
+  }
+  .vista-short {
+    @apply block text-rust font-semibold;
+  }
+  .add-btn-dashed {
+    @apply inline-flex items-center justify-center min-h-9 px-4 rounded-md border border-dashed border-line bg-transparent text-accent text-xs font-semibold cursor-pointer hover:bg-accent/10;
+  }
+  .vista-list {
+    @apply flex flex-col;
+  }
+  .vista-list-foot {
+    @apply flex items-center justify-between gap-3 py-3;
+  }
+
+  .vista-bill {
+    @apply grid items-center gap-x-3 gap-y-1 py-3 border-t border-line text-sm;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name amount actions"
+      "due amount actions"
+      "from amount actions"
+      "split split split";
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    @apply hidden;
+  }
+  .vista-bill-name {
+    @apply text-left bg-transparent border-0 p-0 cursor-pointer text-ink truncate;
+    grid-area: name;
+  }
+  .vista-bill-due {
+    @apply text-ink-soft;
+    grid-area: due;
+  }
+  .vista-bill-from {
+    @apply text-ink-soft;
+    grid-area: from;
+  }
+  .vista-bill-split {
+    grid-area: split;
+  }
+  .vista-bill-amount {
+    @apply font-semibold text-right;
+    grid-area: amount;
+  }
+  .vista-bill-actions {
+    @apply flex gap-2 justify-end;
+    grid-area: actions;
+  }
+  .vista-bill-wrap.list-row-hidden {
+    @apply hidden;
+  }
+  .vista-split-chip {
+    @apply inline-flex items-center gap-1.5 min-h-7 px-3 rounded-full border-0 bg-accent/10 text-accent text-[11px] font-semibold cursor-pointer;
+  }
+  .vista-caret {
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .vista-split-chip[aria-expanded="true"] .vista-caret {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .vista-shares {
+    @apply bg-paper-dim rounded-md px-3 py-2 mb-2;
+  }
+  .vista-share {
+    @apply grid items-center gap-x-3 gap-y-1 py-1.5 text-sm;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "i name amount" "i bar bar" "i status status";
+  }
+  .vista-share .vista-initial {
+    grid-area: i;
+  }
+  .vista-share-name {
+    grid-area: name;
+  }
+  .vista-share-bar {
+    @apply flex items-center gap-3;
+    grid-area: bar;
+  }
+  .vista-share-bar .bar-track {
+    @apply flex-1 block;
+  }
+  .vista-share-amount {
+    @apply font-semibold text-right;
+    grid-area: amount;
+  }
+  .vista-share-status {
+    grid-area: status;
+  }
+
+  .vista-edit {
+    @apply bg-card border border-line rounded-lg p-3 my-2;
+  }
+  .vista-edit-title {
+    @apply font-semibold text-sm mb-2 md:hidden;
+  }
+  .vista-edit-fields {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .vista-edit-fields label > span:first-child {
+    @apply block text-[11px] uppercase tracking-wide font-semibold text-ink-soft mb-1;
+  }
+  .vista-f-name,
+  .vista-f-amount {
+    @apply col-span-2;
+  }
+  .vista-item-split {
+    @apply mt-2 max-w-sm;
+  }
+  .vista-edit-actions {
+    @apply flex justify-end gap-2 mt-3;
+  }
+  .vista-remove {
+    @apply mr-auto;
+  }
+
+  .vista-halves {
+    @apply flex flex-col;
+  }
+  .vista-total-head {
+    @apply flex items-center justify-between gap-3 pb-3 mb-3 border-b border-line;
+  }
+  .vista-total-amount {
+    @apply text-xl font-semibold text-accent;
+  }
+  .vista-account {
+    @apply flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 mb-3 text-sm text-ink no-underline hover:bg-paper-dim;
+  }
+  .vista-account-on {
+    @apply border-accent bg-accent/10;
+  }
+  .vista-account.list-row-hidden {
+    @apply hidden;
+  }
+  .vista-none {
+    @apply flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-soft border border-dashed border-line rounded-lg p-8 mb-5;
+  }
+  .vista-none strong {
+    @apply text-ink text-sm;
+  }
+  .vista-detail-head {
+    @apply flex items-start justify-between gap-3;
+  }
+  .vista-balance {
+    @apply text-2xl font-semibold my-3;
+  }
+  .vista-detail-actions {
+    @apply flex flex-wrap gap-2 mt-3;
+  }
+
+  .vista-warn {
+    @apply flex items-center gap-3 rounded-lg bg-rust-soft px-4 py-2.5 mb-4 text-xs;
+  }
+  .vista-warn strong {
+    @apply text-[13px];
+  }
+  .vista-warn-dot {
+    @apply w-2 h-2 shrink-0 rounded-full bg-rust;
+  }
+  .vista-mine {
+    @apply flex items-center justify-between gap-3 bg-card border border-accent rounded-lg px-5 py-3 mb-4;
+  }
+  .vista-stat-cards {
+    @apply grid grid-cols-1 md:grid-cols-3 gap-4 mb-4;
+  }
+  .vista-pair {
+    @apply grid grid-cols-1 lg:grid-cols-2 lg:gap-x-4;
+  }
+  .vista-person {
+    @apply flex items-center gap-3 py-2.5 border-b border-line text-sm;
+  }
+  .vista-viewall {
+    @apply mt-auto pt-4 text-sm font-semibold text-accent no-underline max-md:text-center;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vista-halves {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+    min-height: calc(100% - 96px);
+  }
+  .vista-main,
+  .vista-aside {
+    height: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .vista-bill {
+    grid-template-columns: minmax(0, 2fr) 5rem minmax(0, 1fr) minmax(0, 1fr) 7rem 11rem;
+    grid-template-areas: "name due from split amount actions";
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    display: grid;
+  }
+  .vista-bill-head {
+    @apply border-t-0 text-[11px] uppercase tracking-wide font-semibold text-ink-soft py-2;
+  }
+  .vista-bill-head > * {
+    grid-area: auto;
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    grid-template-areas: none;
+  }
+  .vista-bill-total {
+    @apply font-semibold;
+  }
+  .vista-bill.vista-editing {
+    display: none;
+  }
+  .vista-share {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) 7rem 6rem;
+    grid-template-areas: "i name bar amount status";
+  }
+  .vista-share-status {
+    justify-self: end;
+  }
+  .vista-edit-fields {
+    grid-template-columns: minmax(0, 2fr) 5rem minmax(0, 1.2fr) minmax(0, 1.2fr) 8rem;
+  }
+  .vista-f-name,
+  .vista-f-amount {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .add-btn-dashed {
+    min-height: 44px;
+  }
+  /* Add and edit open as a bottom sheet, like the personal pages'. */
+  .vista-edit:not(.hidden) {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 45;
+    margin: 0;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  }
+  .vista-edit .field,
+  .vista-edit .money {
+    min-height: 44px;
+  }
+  .vista-detail {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    max-height: 88dvh;
+    overflow-y: auto;
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  }
+}
+
+.vista-shares .vista-chip-sent {
+  background: var(--color-card);
+}
+@media (max-width: 767px) {
+  .vista-split-chip {
+    background: transparent;
+    padding-inline: 0;
+    font-size: 12px;
+    min-height: 32px;
+  }
+}

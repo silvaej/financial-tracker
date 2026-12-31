@@ -1,0 +1,97 @@
+{% import "macros.html" as macros with context %}
+{% import "vista/macros.html" as vm with context %}
+{% set base = "/vista/" ~ vista.id %}
+<div id="vista-page">
+  {{ vm.head("Overview", "Shared bills and goals", members|length ~ " member" ~ ("" if members|length == 1 else "s")) }}
+  {% if short %}
+    <div class="vista-warn">
+      <span class="vista-warn-dot" aria-hidden="true"></span>
+      <div>
+        <strong>{{ short.item.account.name }} is short {{ macros.peso(short.short) }} for {{ short.item.name }}</strong>
+        <span class="block">
+          Due {{ short.due.strftime("%b") }} {{ short.due.day }}{% if waiting %} · {{ waiting }} share{{ "" if waiting == 1 else "s" }} not sent yet{% endif %}
+        </span>
+      </div>
+    </div>
+  {% endif %}
+  {% if mine %}
+    <div class="vista-mine">
+      <div>
+        <div class="card-label">Your {{ month_name }} share</div>
+        <div class="card-value">{{ macros.peso(mine) }}</div>
+        <div class="text-xs font-semibold {{ 'text-gold' if mine_status != 'Sent' else 'text-ink-soft' }}">{{ mine_status }}</div>
+      </div>
+      <a class="add-btn vista-btn" href="/cashflow" hx-boost="false">Open Cash Flow</a>
+    </div>
+  {% endif %}
+  <div class="vista-stat-cards">
+    <div class="card max-md:hidden">
+      <div class="card-label">{{ month_name }}’s shares</div>
+      <div class="card-value">{{ macros.peso(total) }}</div>
+      <div class="vista-sub">{{ covers or "Nothing shared yet" }}</div>
+    </div>
+    <div class="card max-md:hidden">
+      <div class="card-label">Sent so far</div>
+      <div class="card-value">{{ macros.peso(sent) }}</div>
+      <div class="vista-sub">{{ sent_count }} of {{ members|length }} members</div>
+    </div>
+    <div class="card">
+      <div class="card-label">{{ "In " ~ main_account.name if main_account else "In shared accounts" }}</div>
+      <div class="card-value max-md:text-accent">{{ macros.peso(main_balance) }}</div>
+      <div class="vista-sub">For shared bills</div>
+    </div>
+  </div>
+  <div class="vista-pair">
+    <div class="section vista-list">
+      <div class="section-title">
+        <span>{{ month_name }}’s shares</span><span class="pill">{{ split_name }} split</span>
+      </div>
+      {% for row in rows %}
+        <div class="vista-person">
+          {{ vm.initial(row.member.name) }}
+          <div class="flex-1 min-w-0">
+            <div class="vista-name">{{ names[row.member.id] }}</div>
+            <div class="vista-sub">{{ row.role }}</div>
+          </div>
+          <div class="text-right">
+            <div class="num font-semibold">{{ macros.peso(row.owed) }}</div>
+            <span class="vista-chip vista-chip-{{ row.status|lower|replace(' ', '-') }}">{{ row.status }}</span>
+          </div>
+        </div>
+      {% endfor %}
+      <a class="vista-viewall"
+         href="{{ base }}/members"
+         hx-get="{{ base }}/members"
+         hx-target="#page-content"
+         hx-push-url="true">View all in Members</a>
+    </div>
+    <div class="section vista-list">
+      <div class="section-title">
+        <span>Upcoming bills</span>
+        {% if bills %}<span class="pill">from {{ bills_from }}</span>{% endif %}
+      </div>
+      {% for bill in bills %}
+        <div class="vista-person">
+          <div class="flex-1 min-w-0">
+            <div>{{ bill.item.name }}</div>
+            <div class="vista-sub">
+              Due {{ bill.due.strftime("%b") }} {{ bill.due.day }}{% if bill.short %} · <span class="vista-short inline">Short {{ macros.peso(bill.short) }}</span>{% endif %}
+            </div>
+          </div>
+          <span class="num font-semibold">{{ macros.peso(bill.item.amount) }}</span>
+          <button type="button"
+                  class="btn-secondary vista-btn"
+                  {% if me.is_owner and not bill.short %} hx-post="{{ base }}/bills/{{ bill.item.id }}/paid" hx-vals='{"month": "{{ bill.month }}", "section": "overview", "paid": {{ "false" if bill.paid else "true" }}}' hx-target="#vista-page" hx-swap="outerHTML" {% else %}disabled{% endif %}>{{ "Paid ✓" if bill.paid else "Mark paid" }}</button>
+        </div>
+      {% else %}
+        <p class="vista-empty">No shared bills yet</p>
+      {% endfor %}
+      {% if bills %}<p class="vista-sub mt-2">{{ "Only you, the owner, can mark a bill paid" if me.is_owner else "Only the owner can mark a bill paid" }}</p>{% endif %}
+      <a class="vista-viewall"
+         href="{{ base }}/bills"
+         hx-get="{{ base }}/bills"
+         hx-target="#page-content"
+         hx-push-url="true">View all in Bills</a>
+    </div>
+  </div>
+</div>

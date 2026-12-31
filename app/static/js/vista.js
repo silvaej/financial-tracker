@@ -57,6 +57,44 @@
     if (send) send.classList.toggle("hidden", !ready);
   }
 
+  // A bill's or goal's own percentages or fixed amounts, checked as typed.
+  function syncItem(form) {
+    const select = form.elements.split;
+    if (!select) return;
+    form.querySelectorAll("[data-item-panel]").forEach((panel) => {
+      panel.classList.toggle("hidden", panel.dataset.itemPanel !== select.value);
+    });
+    let ok = true;
+    if (select.value === "percent" || select.value === "fixed") {
+      const total = Array.from(form.querySelectorAll(`input[name^="${select.value}_"]`)).reduce((sum, input) => sum + amount(input), 0);
+      const out = form.querySelector(`[data-item-total="${select.value}"]`);
+      if (select.value === "percent") {
+        ok = Math.round(total * 100) === 10000;
+        out.textContent = ok ? "Total 100%" : `Total ${Math.round(total * 100) / 100}%. It has to be 100%.`;
+      } else {
+        const short = Math.round((amount(form.elements.amount || form.elements.monthly) - total) * 100) / 100;
+        ok = short === 0;
+        const what = form.elements.amount ? "bill" : "goal";
+        out.textContent = ok ? `Covers the ${what}` : `${money(Math.abs(short))} ${short > 0 ? "short of" : "over"} the ${what}`;
+      }
+      out.classList.toggle("text-rust", !ok);
+    }
+    form.querySelector('[type="submit"]').disabled = !ok;
+  }
+
+  function showEdit(id, on) {
+    const form = byId(id);
+    if (!form) return;
+    // One row open at a time.
+    if (on) {
+      document.querySelectorAll(".vista-edit:not(.hidden)").forEach((other) => showEdit(other.id, false));
+    } else form.reset();
+    form.classList.toggle("hidden", !on);
+    document.querySelector(`[data-view="${id}"]`)?.classList.toggle("vista-editing", on);
+    syncItem(form);
+    if (on) form.querySelector("input, select")?.focus({ preventScroll: true });
+  }
+
   function copy(button) {
     const done = () => {
       button.textContent = "Copied";
@@ -100,6 +138,25 @@
       syncSplit(form);
     }
 
+    const edit = target.closest("[data-edit]");
+    if (edit) showEdit(edit.dataset.edit, true);
+    const cancel = target.closest("[data-cancel-edit]");
+    if (cancel) showEdit(cancel.dataset.cancelEdit, false);
+
+    const toggle = target.closest("[data-toggle]");
+    if (toggle) {
+      const open = byId(toggle.dataset.toggle).classList.toggle("hidden");
+      toggle.setAttribute("aria-expanded", String(!open));
+    }
+
+    const opener = target.closest("[data-dialog]");
+    if (opener) {
+      openModal(byId(opener.dataset.dialog));
+      return;
+    }
+    const dialog = target.closest(".vista-modal");
+    if (dialog && (target === dialog || target.closest(".js-close-dialog"))) closeModal(dialog);
+
     const copyButton = target.closest(".js-copy-invite");
     if (copyButton) copy(copyButton);
 
@@ -114,12 +171,21 @@
     }
     const form = evt.target.closest(".vista-split-form");
     if (form) syncSplit(form);
+    const item = evt.target.closest(".vista-item-form");
+    if (item) syncItem(item);
+  });
+  document.addEventListener("change", (evt) => {
+    const item = evt.target.closest(".vista-item-form");
+    if (item) syncItem(item);
   });
 
   document.addEventListener("keydown", (evt) => {
-    const open = [byId("space-menu"), byId("new-vista-modal")].find((el) => el && isModalOpen(el));
+    const open = [byId("space-menu"), byId("new-vista-modal"), ...document.querySelectorAll(".vista-modal")].find(
+      (el) => el && isModalOpen(el),
+    );
     if (!open) return;
     if (evt.key === "Escape") {
+      if (open.classList.contains("vista-modal")) closeModal(open);
       closeSpaces();
       closeNewVista();
     } else trapModalTab(evt, open);
