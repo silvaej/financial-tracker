@@ -5248,6 +5248,79 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .andy-reply {
+    padding: 12px 14px;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 12px 12px 12px 2px;
+    overflow-wrap: anywhere;
+  }
+  .andy-question {
+    overflow-wrap: anywhere;
+  }
+  .andy-compose {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: var(--color-card);
+    border-top: 1px solid var(--color-line);
+  }
+  .andy-compose-check,
+  .andy-send {
+    flex: none;
+    width: 44px;
+    padding: 0;
+  }
+  .andy-compose-check {
+    color: var(--color-accent);
+  }
+  .andy-compose .andy-send {
+    border-radius: 999px;
+  }
+  .andy-consent p {
+    margin: 0 0 8px;
+  }
+  .andy-compose-input {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .andy-compose .andy-message {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    border-radius: 999px;
+    padding: 0 14px;
+  }
+  .andy-off {
+    color: var(--color-ink-soft);
+    line-height: 17px;
+  }
+  .andy-writing {
+    display: none;
+    width: 100%;
+    color: var(--color-ink-soft);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+  }
+  .andy-compose.htmx-request .andy-writing {
+    display: block;
+  }
+  .andy-compose.htmx-request .andy-send {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .andy-wish {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 12px;
+  }
   .andy-who {
     margin-bottom: -4px;
     color: var(--color-ink-soft);
@@ -5555,6 +5628,13 @@
     [data-andy-dialog="persona"] .andy-dialog-box {
       width: 100%;
     }
+    .andy-compose {
+      padding: 10px 12px;
+    }
+    .andy-consent .andy-side-title {
+      font-size: 1rem;
+    }
+    .andy-dialog .andy-dialog-box[aria-labelledby="andy-consent-title"]::before,
     [data-andy-dialog="persona"] .andy-dialog-box::before {
       content: "";
       display: block;

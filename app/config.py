@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     # column/migration; a handful of operator emails doesn't need a
     # redeploy-free way to manage, revisit if that ever becomes false.
     admin_emails: str = ""
+    # Andy's chat (#352). Without it the message box is hidden.
+    anthropic_api_key: str = ""
 
     @property
     def admin_email_set(self) -> frozenset[str]:

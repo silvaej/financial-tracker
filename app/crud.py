@@ -3499,6 +3499,7 @@ def _delete_andy_rows(db: Session, user_id: int) -> None:
         synchronize_session=False
     )
     db.query(models.AndySettings).filter_by(user_id=user_id).delete()
+    db.query(models.AndyUsage).filter_by(user_id=user_id).delete()
 
 
 def delete_user_and_data(db: Session, user_id: int) -> None:
@@ -3642,17 +3643,74 @@ def spending_prefs(db: Session, user_id: int) -> dict[int, bool]:
     return {p.channel_id: p.counts_as_spending for p in db.scalars(stmt)}
 
 
-def andy_persona(db: Session, user_id: int) -> str:
-    settings = db.get(models.AndySettings, user_id)
-    return settings.persona if settings else "straight"
+def andy_settings(db: Session, user_id: int) -> models.AndySettings | None:
+    return db.get(models.AndySettings, user_id)
 
 
-def set_andy_persona(db: Session, user_id: int, persona: str) -> None:
-    settings = db.get(models.AndySettings, user_id)
+def _own_andy_settings(db: Session, user_id: int) -> models.AndySettings:
+    settings = andy_settings(db, user_id)
     if settings is None:
         settings = models.AndySettings(user_id=user_id)
         db.add(settings)
+    return settings
+
+
+def andy_persona(db: Session, user_id: int) -> str:
+    settings = andy_settings(db, user_id)
+    return settings.persona if settings else "straight"
+
+
+def set_andy_persona(db: Session, user_id: int, persona: str, note: str | None = None) -> None:
+    """`note` None leaves the saved free text alone."""
+    settings = _own_andy_settings(db, user_id)
     settings.persona = persona
+    if note is not None:
+        settings.note = note
+    db.commit()
+
+
+def agree_to_andy_chat(db: Session, user_id: int) -> None:
+    settings = _own_andy_settings(db, user_id)
+    if settings.consented_at is None:
+        settings.consented_at = clock.utcnow()
+    db.commit()
+
+
+def andy_messages_used(db: Session, user_id: int, day: date) -> int:
+    usage = db.get(models.AndyUsage, (user_id, day))
+    return usage.requests if usage else 0
+
+
+def claim_andy_message(db: Session, user_id: int, day: date, limit: int) -> bool:
+    """Counts one message against the day before it is sent. False at the limit.
+    The count goes up in one statement, so two at once can't both get the last."""
+    usage = models.AndyUsage
+    if db.get(usage, (user_id, day)) is None:
+        db.add(usage(user_id=user_id, day=day))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    claimed = (
+        db.query(usage)
+        .filter(usage.user_id == user_id, usage.day == day, usage.requests < limit)
+        .update({usage.requests: usage.requests + 1}, synchronize_session=False)
+    )
+    db.commit()
+    return claimed == 1
+
+
+def add_andy_tokens(
+    db: Session, user_id: int, day: date, input_tokens: int, output_tokens: int
+) -> None:
+    usage = models.AndyUsage
+    db.query(usage).filter(usage.user_id == user_id, usage.day == day).update(
+        {
+            usage.input_tokens: usage.input_tokens + input_tokens,
+            usage.output_tokens: usage.output_tokens + output_tokens,
+        },
+        synchronize_session=False,
+    )
     db.commit()
 
 

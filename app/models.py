@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from datetime import date as PyDate
 
 from sqlalchemy import (
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -478,6 +479,20 @@ class AndySettings(Base):
     note: Mapped[str] = mapped_column(String(120), default="")
     # When the user agreed to chat sending their figures to the AI provider.
     consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AndyUsage(Base):
+    """One user's chat on one day of theirs, for the daily limit and the cost."""
+
+    __tablename__ = "andy_usage"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    day: Mapped[PyDate] = mapped_column(Date, primary_key=True)
+    requests: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
 
 
 class AndyChannelPref(Base):
