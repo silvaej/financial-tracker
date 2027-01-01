@@ -188,6 +188,7 @@ def test_day_with_three_entries_shows_them_all_without_a_popover(client: TestCli
     assert "cal-more" not in cell
 
 
+@pytest.mark.usefixtures("start_of_september")
 def test_day_with_more_than_three_entries_shows_three_and_the_full_list(
     client: TestClient,
 ) -> None:

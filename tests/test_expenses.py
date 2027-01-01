@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from datetime import date
 
 from fastapi.testclient import TestClient
@@ -387,3 +388,54 @@ def test_paused_expense_excluded_from_channel_balance() -> None:
         assert balances[channel.id] == 1000 - 549
     finally:
         db.close()
+
+
+def _template_on(day: int) -> str:
+    with TestingSessionLocal() as db:
+        data = schemas.PayoutTemplateCreate(payout_day=day)
+        return str(crud.create_payout_template(db, data, TEST_USER_ID).id)
+
+
+def _counts_from(expense_id: str) -> date | None:
+    with TestingSessionLocal() as db:
+        expense = db.get(models.Expense, int(expense_id))
+        assert expense is not None
+        return expense.counts_from
+
+
+def test_a_new_bill_does_not_come_out_of_a_payout_already_past(
+    client: TestClient, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _create_channel(client, "Maya Black")
+    freeze_today(date(2026, 12, 20))
+    client.patch("/payout-templates/count", data={"payouts_per_month": "2"})
+    thirtieth = _template_on(30)
+    fifteenth = _template_on(15)
+
+    freeze_today(date(2027, 1, 1))
+    response = client.post(
+        "/expenses",
+        data={
+            "payout_template_id": thirtieth,
+            "name": "Insurance",
+            "amount": "10000",
+            "channel_id": channel_id,
+        },
+    )
+    match = re.search(r"/expenses/(\d+)", response.text)
+    assert match is not None
+    expense_id = match.group(1)
+    assert _counts_from(expense_id) == date(2027, 1, 30)
+    assert "10,000.00" not in client.get("/cashflow?year=2026&month=12").text
+
+    # Still ahead, so moving the bill takes the new payout's next pay day.
+    client.patch(
+        f"/expenses/{expense_id}",
+        data={
+            "payout_template_id": fifteenth,
+            "name": "Insurance",
+            "amount": "10000",
+            "channel_id": channel_id,
+        },
+    )
+    assert _counts_from(expense_id) == date(2027, 1, 15)
