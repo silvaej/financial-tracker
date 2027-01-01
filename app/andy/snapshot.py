@@ -226,21 +226,47 @@ def _goal_need(db: Session, user_id: int, payouts_per_month: int) -> Decimal:
     return cents(total)
 
 
+def month_income(
+    db: Session, user_id: int, templates: list[models.PayoutTemplate], today: date
+) -> Decimal:
+    """This month's payouts. A board keeps its own figure once it exists."""
+    boards = {
+        p.payout_template_id: p
+        for p in crud.list_payouts(db, user_id)
+        if (p.date.year, p.date.month) == (today.year, today.month)
+    }
+    return sum((cents((boards.get(t.id) or t).income_amount) for t in templates), ZERO)
+
+
+def month_expenses(
+    db: Session, user_id: int, today: date
+) -> list[models.Expense | models.OneTimeExpense]:
+    """The bills running this month and the one-time expenses dated in it."""
+    month = (today.year, today.month)
+    bills: list[models.Expense | models.OneTimeExpense] = [
+        e
+        for e in crud.list_expenses(db, user_id)
+        if e.active
+        and (e.counts_from is None or (e.counts_from.year, e.counts_from.month) <= month)
+    ]
+    return bills + [
+        e for e in crud.list_one_time_expenses(db, user_id) if (e.date.year, e.date.month) == month
+    ]
+
+
+def goals_asked(db: Session, user_id: int, payouts_per_month: int) -> tuple[Decimal, int]:
+    """What the goals ask of a month, as the Goals page rounds it, and how many
+    are still asking."""
+    asks = []
+    for goal in crud.list_goals(db, user_id):
+        monthly = crud.goal_payout_amount(goal, payouts_per_month) * max(payouts_per_month, 1)
+        asks.append(min(monthly, crud.goal_progress(goal)["remaining"]))
+    return cents(sum(asks)), sum(1 for ask in asks if ask > 0)
+
+
 def _goals_short(
     db: Session, user_id: int, templates: list[models.PayoutTemplate], today: date
 ) -> bool:
-    asked = 0.0
-    for goal in crud.list_goals(db, user_id):
-        progress = crud.goal_progress(goal)
-        asked += min(progress["monthly_needed"], progress["remaining"])
-    left = sum((cents(t.income_amount) for t in templates), ZERO)
-    left -= sum((cents(e.amount) for e in crud.list_expenses(db, user_id) if e.active), ZERO)
-    left -= sum(
-        (
-            cents(e.amount)
-            for e in crud.list_one_time_expenses(db, user_id)
-            if (e.date.year, e.date.month) == (today.year, today.month)
-        ),
-        ZERO,
-    )
-    return cents(asked) > left
+    left = month_income(db, user_id, templates, today)
+    left -= sum((cents(e.amount) for e in month_expenses(db, user_id, today)), ZERO)
+    return goals_asked(db, user_id, len(templates))[0] > left

@@ -1,0 +1,41 @@
+{% import "macros.html" as macros with context %}
+<div class="andy-question" data-andy-turn>{{ month.question }}</div>
+<div class="andy-who">Andy{{ macros.ai_badge() }}</div>
+<section class="andy-month" aria-label="This month">
+  <p>{{ month.line }}</p>
+  <dl class="andy-figures">
+    <div>
+      <dt class="card-label">Income</dt>
+      <dd>
+        {{ month.income }}
+      </dd>
+    </div>
+    <div>
+      <dt class="card-label">Expenses</dt>
+      <dd>
+        {{ month.expenses }}
+      </dd>
+    </div>
+    <div>
+      <dt class="card-label">Left</dt>
+      <dd class="{{ 'text-rust' if month.overspent else 'text-accent' }}">
+        {{ month.left }}
+      </dd>
+    </div>
+  </dl>
+  {% for warning in month.warnings %}
+    <div class="andy-warning andy-{{ warning.tone }}">
+      <span class="andy-dot" aria-hidden="true"></span>
+      <div class="min-w-0">
+        <div class="andy-warning-title">{{ warning.title }}</div>
+        <div class="andy-warning-detail">{{ warning.detail }}</div>
+        <a class="andy-link" href="{{ warning.url }}">{{ warning.link }}</a>
+      </div>
+    </div>
+  {% endfor %}
+  {# Sent along with a saved setting, to answer this again. #}
+  <input class="andy-state"
+         type="hidden"
+         name="topic"
+         value="{{ month.topic }}">
+</section>

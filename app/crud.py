@@ -3642,6 +3642,20 @@ def spending_prefs(db: Session, user_id: int) -> dict[int, bool]:
     return {p.channel_id: p.counts_as_spending for p in db.scalars(stmt)}
 
 
+def andy_persona(db: Session, user_id: int) -> str:
+    settings = db.get(models.AndySettings, user_id)
+    return settings.persona if settings else "straight"
+
+
+def set_andy_persona(db: Session, user_id: int, persona: str) -> None:
+    settings = db.get(models.AndySettings, user_id)
+    if settings is None:
+        settings = models.AndySettings(user_id=user_id)
+        db.add(settings)
+    settings.persona = persona
+    db.commit()
+
+
 def set_spending_channels(db: Session, user_id: int, channel_ids: set[int]) -> None:
     """Saves which of the user's accounts count as spending money. An id that
     isn't theirs raises OwnershipError; cards never count and get no row."""

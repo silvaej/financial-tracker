@@ -5122,6 +5122,15 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .andy-suggestion:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .andy-suggestions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
   .andy-suggestion span + span {
     color: var(--color-ink-soft);
     font-weight: 400;
@@ -5155,6 +5164,89 @@
   .andy-ask-sub {
     color: var(--color-ink-soft);
     line-height: 1rem;
+  }
+  .andy-question {
+    align-self: flex-end;
+    max-width: 82%;
+    padding: 9px 13px;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    border-radius: 12px 12px 2px 12px;
+  }
+  .andy-month {
+    padding: 12px 14px;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 12px 12px 12px 2px;
+  }
+  .andy-figures {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+  }
+  .andy-figures > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .andy-figures dd {
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .andy-warning {
+    display: flex;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--color-line);
+    --tone: var(--color-accent);
+  }
+  .andy-warning.andy-rust {
+    --tone: var(--color-rust);
+  }
+  .andy-warning.andy-gold {
+    --tone: var(--color-gold);
+  }
+  .andy-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: var(--tone);
+  }
+  .andy-warning-title {
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .andy-warning-detail {
+    color: var(--color-ink-soft);
+    line-height: 17px;
+    overflow-wrap: anywhere;
+  }
+  .andy-warning .andy-link {
+    display: inline-block;
+    padding-top: 3px;
+  }
+  .andy-head {
+    display: flex;
+    flex: 1;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .andy-persona-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    padding: 0 10px;
+    background: var(--color-card);
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink-soft);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
   }
   .andy-who {
     margin-bottom: -4px;
@@ -5348,7 +5440,73 @@
   .andy-dialog-foot {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 12px;
+  }
+  [data-andy-dialog="persona"] .andy-dialog-box {
+    width: 520px;
+  }
+  .andy-persona-form {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+  .andy-personas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .andy-persona {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .andy-persona:has(input:checked) {
+    border-color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+  .andy-persona input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--color-accent);
+  }
+  .andy-persona > span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .andy-persona > span > span:first-child {
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .andy-persona > span > span + span {
+    color: var(--color-ink-soft);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .andy-sample {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--color-paper-dim);
+    font-size: 0.75rem;
+    line-height: 19px;
+  }
+  /* The example reply of whichever personality is picked. */
+  .andy-sample p {
+    display: none;
+  }
+  .andy-persona-form:has([value="straight"]:checked) [data-persona="straight"],
+  .andy-persona-form:has([value="encouraging"]:checked) [data-persona="encouraging"],
+  .andy-persona-form:has([value="coach"]:checked) [data-persona="coach"],
+  .andy-persona-form:has([value="playful"]:checked) [data-persona="playful"] {
+    display: block;
   }
 
   @media (max-width: 767px) {
@@ -5383,6 +5541,34 @@
     }
     .andy-bar > * {
       flex: 1;
+    }
+    .andy-suggestions,
+    .andy-personas {
+      grid-template-columns: 1fr;
+    }
+    .andy-head {
+      flex-direction: column;
+      flex: none;
+      align-items: flex-start;
+      gap: 2px;
+    }
+    [data-andy-dialog="persona"] .andy-dialog-box {
+      width: 100%;
+    }
+    [data-andy-dialog="persona"] .andy-dialog-box::before {
+      content: "";
+      display: block;
+      width: 36px;
+      height: 4px;
+      margin: -8px auto 10px;
+      border-radius: 999px;
+      background: var(--color-line);
+    }
+    .andy-persona-form .andy-btn {
+      flex: 1;
+    }
+    .andy-persona-form .andy-btn-primary {
+      flex: 1.6;
     }
     .andy-missing {
       display: block;

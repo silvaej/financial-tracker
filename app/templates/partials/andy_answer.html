@@ -1,5 +1,5 @@
 {% import "macros.html" as macros with context %}
-<div class="andy-ask">
+<div class="andy-ask" data-andy-turn>
   <span class="andy-ask-icon">{{ macros.icon_tag() }}</span>
   <div class="min-w-0">
     <div class="andy-ask-title">{{ answer.name }} · {{ answer.price }}</div>
@@ -33,17 +33,17 @@
       <button type="button" class="andy-btn" data-andy-open="check">Check another</button>
     </div>
   </div>
-  {# Saved along with the spending accounts, to answer this again. #}
-  <input type="hidden"
-         form="andy-accounts-form"
+  {# Sent along with a saved setting, to answer this again. #}
+  <input class="andy-state"
+         type="hidden"
          name="name"
          value="{{ answer.name }}">
-  <input type="hidden"
-         form="andy-accounts-form"
+  <input class="andy-state"
+         type="hidden"
          name="price"
          value="{{ answer.price_value }}">
-  <input type="hidden"
-         form="andy-accounts-form"
+  <input class="andy-state"
+         type="hidden"
          name="channel_id"
          value="{{ answer.channel_id }}">
 </section>

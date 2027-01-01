@@ -137,3 +137,74 @@ def test_without_a_payout_there_is_no_answer(client: TestClient, db: Session) ->
         "/andy/check", data={"name": "A", "price": "10", "channel_id": str(channel.id)}
     )
     assert response.status_code == 409
+
+
+def _bill(db: Session, channel_id: int, name: str, amount: float) -> None:
+    template = crud.list_payout_templates(db, TEST_USER_ID)[0]
+    data = schemas.ExpenseCreate(
+        name=name, amount=amount, channel_id=channel_id, payout_template_id=template.id, due_day=28
+    )
+    crud.create_expense(db, data, TEST_USER_ID)
+
+
+def test_monthly_questions_answer_with_the_insights(
+    client: TestClient, db: Session, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _setup(db, freeze_today)
+    _bill(db, channel_id, "Rent", 3000)
+    _bill(db, channel_id, "Phone", 1000)
+    for topic, question in [
+        ("month", "How am I doing this month?"),
+        ("spending", "Where is my money going?"),
+        ("goals", "Am I on track for my goals?"),
+    ]:
+        html = client.post(f"/andy/ask/{topic}").text
+        assert question in html
+    assert "₱5,000.00" in html and "₱4,000.00" in html and "₱1,000.00" in html
+    assert "your goals fit" in html
+    assert "Rent is your biggest cost" in html and "75% of monthly expenses" in html
+    assert "Goals are" not in html
+    assert client.post("/andy/ask/weather").status_code == 404
+
+
+def test_insights_warn_about_goals_cards_and_short_accounts(
+    client: TestClient, db: Session, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _setup(db, freeze_today)
+    _bill(db, channel_id, "Rent", 20000)
+    goal = schemas.GoalCreate(name="Trip", target=12000, months=2, channel_id=channel_id)
+    crud.create_goal(db, goal, TEST_USER_ID)
+    line = schemas.CreditLineCreate(name="Visa", limit=1000, used=900)
+    crud.create_credit_line(db, line, TEST_USER_ID)
+    html = client.post("/andy/ask/month").text
+    assert "expenses are more than your income" in html
+    assert "Your goal asks for ₱6,000.00 a month." in html
+    assert "Visa is at 90%" in html and "Only ₱100.00 of room is left." in html
+    assert "1 account will still be short on the 28th" in html
+    assert "Wallet ₱5,000.00." in html
+
+
+def test_personality_changes_the_words_and_no_figure(
+    client: TestClient, db: Session, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _setup(db, freeze_today)
+    straight = _check(client, channel_id, "20,000")
+    assert "It costs more than you can safely spend" in straight
+
+    html = client.post(
+        "/andy/persona",
+        data={"persona": "coach", "name": "Shoes", "price": "20000", "channel_id": str(channel_id)},
+    ).text
+    assert "Skip it for now." in html and "₱5,000.00" in html
+    assert "Skip it for now." in _check(client, channel_id, "20,000")
+    page = client.get("/andy").text
+    assert "Let’s look at the numbers." in page and 'value="coach"\n' in page.replace("\r", "")
+    assert client.post("/andy/persona", data={"persona": "pirate"}).status_code == 422
+
+
+def test_saving_a_setting_keeps_the_insights(
+    client: TestClient, db: Session, freeze_today: Callable[[date], None]
+) -> None:
+    channel_id = _setup(db, freeze_today)
+    html = client.post("/andy/settings", data={"spend": [str(channel_id)], "topic": "goals"}).text
+    assert "Am I on track for my goals?" in html and "andy-month" in html

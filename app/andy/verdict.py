@@ -144,11 +144,15 @@ def free_in(snapshot: Snapshot, account: Account) -> Decimal:
     )
 
 
+def verdict_for(left: Decimal, cushion: Decimal) -> Kind:
+    return "no" if left < 0 else "tight" if left < cushion else "yes"
+
+
 def check(snapshot: Snapshot, price: Decimal, pay_with: Account) -> Verdict:
     """Only call with `missing_setup(snapshot)` None."""
     safe = safe_to_spend(snapshot)
     left = safe.total - price
-    kind: Kind = "no" if left < 0 else "tight" if left < safe.cushion else "yes"
+    kind = verdict_for(left, safe.cushion)
     return Verdict(kind, price, left, safe, pay_with, _advice(snapshot, kind, price, pay_with))
 
 
