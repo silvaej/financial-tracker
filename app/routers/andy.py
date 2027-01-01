@@ -1,12 +1,12 @@
 import json
 from typing import Any
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
-from app.andy import chat, llm, personas, snapshot, verdict, view
+from app.andy import chat, llm, personas, photo, snapshot, verdict, view
 from app.auth import get_current_user
 from app.database import get_db
 from app.forms import REQUIRED, MoneyForm, parse_optional_id
@@ -159,6 +159,16 @@ def consent(
     return HTMLResponse("")
 
 
+def _agreed(db: Session, user_id: int, model: llm.Model | None) -> llm.Model:
+    """The model, for a user who agreed to their data going to the provider."""
+    if model is None:
+        raise HTTPException(status_code=404, detail="Chat isn't set up.")
+    settings = crud.andy_settings(db, user_id)
+    if settings is None or settings.consented_at is None:
+        raise HTTPException(status_code=403, detail="Agree to chat first.")
+    return model
+
+
 def _history(raw: str) -> list[llm.Turn]:
     """The last turns as the browser kept them; nothing is stored here."""
     try:
@@ -181,11 +191,7 @@ def send(
     model: llm.Model | None = Depends(llm.get_model),
 ) -> HTMLResponse:
     """A message and Andy's reply, appended to the conversation."""
-    if model is None:
-        raise HTTPException(status_code=404, detail="Chat isn't set up.")
-    settings = crud.andy_settings(db, current_user.id)
-    if settings is None or settings.consented_at is None:
-        raise HTTPException(status_code=403, detail="Agree to chat first.")
+    model = _agreed(db, current_user.id, model)
     message = message.strip()
     if not message or len(message) > chat.MESSAGE_LIMIT:
         raise HTTPException(status_code=422, detail="Write a message of up to 500 characters.")
@@ -205,3 +211,28 @@ def send(
             if crud.andy_messages_used(db, current_user.id, today) >= chat.DAILY_LIMIT:
                 context["off"] = "used_up"
     return templates.TemplateResponse(request, "partials/andy_chat.html", context)
+
+
+@router.post("/photo")
+def read_photo(
+    request: Request,
+    upload: UploadFile = File(..., alias="photo"),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+    model: llm.Model | None = Depends(llm.get_model),
+) -> HTMLResponse:
+    """Reads the item and price off a photo, which counts as one message."""
+    model = _agreed(db, current_user.id, model)
+    context: dict[str, Any] = {"found": None, "off": False}
+    jpeg = photo.prepare(upload.file.read(photo.MAX_BYTES + 1))
+    if jpeg is not None:
+        today = crud.today_for(db, current_user.id)
+        if not crud.claim_andy_message(db, current_user.id, today, chat.DAILY_LIMIT):
+            context["off"] = True
+        else:
+            symbol = crud.currency_symbol_for(current_user)
+            try:
+                context["found"] = photo.read(db, current_user.id, symbol, model, jpeg)
+            except llm.ChatUnavailable:
+                context["off"] = True
+    return templates.TemplateResponse(request, "partials/andy_photo.html", context)

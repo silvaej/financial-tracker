@@ -1,0 +1,16 @@
+{# What reading a photo came to. The script copies item and price into the form. #}
+{% if found %}
+  <div class="andy-attach-note"
+       role="status"
+       data-sub="Used to fill Item and Price"
+       data-item="{{ found.item }}"
+       data-price="{{ found.price }}">Filled from your photo. Check both before you go on.</div>
+{% elif off %}
+  <div class="andy-attach-note" role="status" data-sub="Not read">
+    Andy can’t read photos right now. Type the item and price.
+  </div>
+{% else %}
+  <div class="andy-attach-note" role="status" data-sub="Nothing filled">
+    I couldn’t read an item and price from that photo. Type them in.
+  </div>
+{% endif %}

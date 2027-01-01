@@ -3,16 +3,18 @@
 import json
 from collections.abc import Callable, Generator, Sequence
 from datetime import date
+from io import BytesIO
 from typing import Any
 
 import anthropic
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app import crud, models, schemas
-from app.andy import chat, llm
+from app.andy import chat, llm, photo
 from app.main import app
 from tests.conftest import TEST_USER_ID, TestingSessionLocal
 
@@ -23,6 +25,14 @@ class FakeModel:
         self.intent: llm.Intent = "chat"
         self.fails = False
         self.calls: list[tuple[str, list[llm.Turn]]] = []
+        self.reading = ("", "")
+        self.photos: list[tuple[str, bytes]] = []
+
+    def read_photo(self, system: str, jpeg: bytes) -> llm.Reading:
+        self.photos.append((system, jpeg))
+        if self.fails:
+            raise llm.ChatUnavailable
+        return llm.Reading(*self.reading, 900, 30)
 
     def reply(self, system: str, turns: Sequence[llm.Turn]) -> llm.Reply:
         self.calls.append((system, list(turns)))
@@ -299,3 +309,95 @@ def test_a_timeout_becomes_unavailable() -> None:
 
     with pytest.raises(llm.ChatUnavailable):
         _claude(respond).reply("rules", [llm.Turn("user", "x")])
+
+
+def _photo(fmt: str = "PNG", size: tuple[int, int] = (2000, 1000)) -> bytes:
+    out = BytesIO()
+    exif = Image.Exif()
+    exif[0x010E] = "taken at home"
+    Image.new("RGB", size, "white").save(out, fmt, exif=exif)
+    return out.getvalue()
+
+
+def _send_photo(client: TestClient, data: bytes) -> str:
+    response = client.post("/andy/photo", files={"photo": ("x.png", data, "image/png")})
+    assert response.status_code == 200
+    return response.text
+
+
+def test_a_photo_fills_item_and_price(client: TestClient, db: Session, model: FakeModel) -> None:
+    _agree(client)
+    model.reading = ("Running shoes\u200b", "5495")
+    html = _send_photo(client, _photo())
+    assert 'data-item="Running shoes"' in html and 'data-price="5,495.00"' in html
+
+    # Only the photo goes, shrunk and without its metadata.
+    system, jpeg = model.photos[0]
+    assert "₱" in system and model.calls == []
+    with Image.open(BytesIO(jpeg)) as sent:
+        assert sent.format == "JPEG" and sent.size == (1600, 800) and not sent.getexif()
+    usage = _usage(db)
+    assert (usage.requests, usage.input_tokens, usage.output_tokens) == (1, 900, 30)
+
+
+@pytest.mark.parametrize(
+    ("price", "shown"),
+    [
+        ("1,299.5", "1,299.50"),
+        ("-5", ""),
+        ("0.001", ""),
+        ("NaN", ""),
+        ("1e30", ""),
+        ("abc", ""),
+    ],
+)
+def test_only_a_usable_price_is_filled(
+    client: TestClient, model: FakeModel, price: str, shown: str
+) -> None:
+    _agree(client)
+    model.reading = ("Bag", price)
+    assert f'data-price="{shown}"' in _send_photo(client, _photo())
+
+
+def test_a_photo_that_cannot_be_used(client: TestClient, db: Session, model: FakeModel) -> None:
+    _agree(client)
+    # Not an image, the wrong kind, too big: never sent and never counted.
+    for bad in [b"not an image", _photo("GIF"), b"\x89PNG" + b"0" * photo.MAX_BYTES]:
+        assert "couldn’t read" in _send_photo(client, bad)
+    assert model.photos == [] and db.query(models.AndyUsage).count() == 0
+
+    model.reading = ("", "")
+    assert "couldn’t read" in _send_photo(client, _photo())
+    model.fails = True
+    assert "can’t read photos right now" in _send_photo(client, _photo())
+
+
+def test_a_photo_counts_toward_the_daily_limit(client: TestClient, model: FakeModel) -> None:
+    _agree(client)
+    for _ in range(chat.DAILY_LIMIT):
+        _say(client, "hi")
+    assert "can’t read photos right now" in _send_photo(client, _photo())
+    assert model.photos == []
+
+
+def test_a_photo_needs_agreement_and_a_key(client: TestClient, model: FakeModel) -> None:
+    upload = {"photo": ("x.png", _photo(), "image/png")}
+    assert client.post("/andy/photo", files=upload).status_code == 403
+    assert model.photos == []
+    app.dependency_overrides[llm.get_model] = lambda: None
+    assert client.post("/andy/photo", files=upload).status_code == 404
+    page = client.get("/andy").text
+    assert "Paste a product link" in page and "Choose a photo" not in page
+
+
+def test_the_photo_request_to_the_provider() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(request.content))
+        return httpx2.Response(200, json=_message('{"item": "Fan", "price": "999"}'))
+
+    assert _claude(respond).read_photo("rules", b"jpeg") == llm.Reading("Fan", "999", 12, 7)
+    block = sent[0]["messages"][0]["content"][0]
+    assert block["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "anBlZw=="}
+    assert sent[0]["max_tokens"] == 200 and "tools" not in sent[0]
