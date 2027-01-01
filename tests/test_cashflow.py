@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from datetime import date
 
 import pytest
@@ -114,6 +115,32 @@ def test_unfunded_channel_shows_warning(client: TestClient) -> None:
     response = client.get("/cashflow")
     assert response.status_code == 200
     assert "1 bank will still be short" in response.text
+
+
+def test_channel_netting_to_zero_is_not_short(client: TestClient) -> None:
+    a = _create_channel(client, "Channel A")
+    client.patch(
+        f"/channels/{a}",
+        data={"name": "Channel A", "color": "#8a8a8a", "current_amount": "0.30"},
+    )
+    _create_payout_template(client, 15, "0", a)
+    # 0.30 - 0.10 - 0.20 is just below zero in floating point.
+    for amount in ("0.10", "0.20"):
+        client.post(
+            "/expenses",
+            data={
+                "payout_template_id": payout_id(),
+                "name": f"Bill {amount}",
+                "amount": amount,
+                "channel_id": a,
+            },
+        )
+
+    response = client.get("/cashflow")
+
+    assert "still be short" not in response.text
+    assert "Ends short" not in response.text
+    assert "-₱0.00" not in response.text
 
 
 def test_underfunded_goal_shows_warning(client: TestClient) -> None:
@@ -366,7 +393,9 @@ def test_the_very_first_board_of_a_template_has_no_saved_order() -> None:
 # --- Recurring expense deducted every month, not just once (#265) -----------
 
 
-def test_recurring_expense_deducted_from_every_month_not_just_once() -> None:
+def test_recurring_expense_deducted_from_every_month_not_just_once(
+    freeze_today: Callable[[date], None],
+) -> None:
     """Regression test for #265: crud._board_ledger used to subtract
     an active recurring Expense's amount from a channel's baseline carry
     exactly once, up front, before the per-month loop -- meaning it
@@ -378,6 +407,7 @@ def test_recurring_expense_deducted_from_every_month_not_just_once() -> None:
     recurring expense should net 1600 by month 2's ending balance, not 1800
     (which is what the old once-only deduction produced: 1000 - 200 = 800
     carried into month 2, +1000 income, with no second 200 deducted)."""
+    freeze_today(date(2026, 1, 1))  # the bill is added before its first board
     db = TestingSessionLocal()
     try:
         channel = crud.create_channel(db, schemas.ChannelCreate(name="BPI"), TEST_USER_ID)

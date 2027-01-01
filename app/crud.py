@@ -732,9 +732,28 @@ def update_payout_template(
         payout_template.income_amount = data.income_amount
         payout_template.receiving_channel_id = data.receiving_channel_id
         payout_template.payout_day = data.payout_day
+        _update_current_boards(db, payout_template)
         db.commit()
         db.refresh(payout_template)
     return payout_template
+
+
+def _update_current_boards(db: Session, payout_template: models.PayoutTemplate) -> None:
+    """Carries an edit onto this month's board and any later one already made.
+    Past months keep what they were created with."""
+    month_start = today_for(db, payout_template.user_id).replace(day=1)
+    boards = db.scalars(
+        select(models.Payout).where(
+            models.Payout.payout_template_id == payout_template.id,
+            models.Payout.date >= month_start,
+        )
+    )
+    for board in boards:
+        board.income_amount = payout_template.income_amount
+        board.receiving_channel_id = payout_template.receiving_channel_id
+        board.date = _clamp_day_to_month(
+            payout_template.payout_day, board.date.year, board.date.month
+        )
 
 
 def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -> None:
@@ -870,7 +889,7 @@ def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
     _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = models.Expense(**data.model_dump(), user_id=user_id)
-    expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
+    expense.counts_from = _bill_starts(db, data.payout_template_id, user_id)
     db.add(expense)
     # This expense is necessarily the user's first once onboarding_completed_at
     # is still unset (steps 1/2 already require a channel + payout template
@@ -899,7 +918,7 @@ def update_expense(
             and expense.counts_from is not None
             and expense.counts_from > today_for(db, user_id)
         ):
-            expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
+            expense.counts_from = _bill_starts(db, data.payout_template_id, user_id)
         expense.payout_template_id = data.payout_template_id
         expense.name = data.name
         expense.amount = data.amount
@@ -1346,7 +1365,11 @@ def _board_ledger(db: Session, user_id: int) -> BoardLedger:
             ) + float(payout.income_amount)
         for expense in expenses.get(payout.id, []):
             change[expense.channel_id] = change.get(expense.channel_id, 0.0) - float(expense.amount)
-        board = [(c, carry.get(c.id, 0.0) + change.get(c.id, 0.0)) for c in channels]
+        # Rounded to centavos, or a channel that nets to zero can read as short
+        # by a float remainder ("-0.00"). Adding 0.0 turns -0.0 into 0.0.
+        board = [
+            (c, round(carry.get(c.id, 0.0) + change.get(c.id, 0.0), 2) + 0.0) for c in channels
+        ]
         balances[payout.id] = board
         carry = {c.id: net for c, net in board}
 
@@ -2145,6 +2168,18 @@ def _next_monthly_occurrence(day: int, today: date) -> date:
     if this_month >= today:
         return this_month
     return _clamp_day_to_month(day, *_shift_month(today.year, today.month, 1))
+
+
+def _bill_starts(db: Session, template_id: int | None, user_id: int | None) -> date | None:
+    """A new bill's `counts_from`: its payout's next pay day on or after today,
+    however long ago the payout's first board was. Earlier pay is already in
+    the channels' `current_amount`."""
+    if template_id is None:
+        return None
+    template = _owned(db, models.PayoutTemplate, template_id, user_id)
+    if template is None:
+        return None
+    return _next_monthly_occurrence(template.payout_day, today_for(db, user_id))
 
 
 def _template_starts(db: Session, user_id: int | None) -> dict[int, date]:
