@@ -729,9 +729,28 @@ def update_payout_template(
         payout_template.income_amount = data.income_amount
         payout_template.receiving_channel_id = data.receiving_channel_id
         payout_template.payout_day = data.payout_day
+        _update_current_boards(db, payout_template)
         db.commit()
         db.refresh(payout_template)
     return payout_template
+
+
+def _update_current_boards(db: Session, payout_template: models.PayoutTemplate) -> None:
+    """Carries an edit onto this month's board and any later one already made.
+    Past months keep what they were created with."""
+    month_start = today_for(db, payout_template.user_id).replace(day=1)
+    boards = db.scalars(
+        select(models.Payout).where(
+            models.Payout.payout_template_id == payout_template.id,
+            models.Payout.date >= month_start,
+        )
+    )
+    for board in boards:
+        board.income_amount = payout_template.income_amount
+        board.receiving_channel_id = payout_template.receiving_channel_id
+        board.date = _clamp_day_to_month(
+            payout_template.payout_day, board.date.year, board.date.month
+        )
 
 
 def delete_payout_template(db: Session, payout_template_id: int, user_id: int) -> None:
@@ -1333,7 +1352,11 @@ def _board_ledger(db: Session, user_id: int) -> BoardLedger:
             ) + float(payout.income_amount)
         for expense in expenses.get(payout.id, []):
             change[expense.channel_id] = change.get(expense.channel_id, 0.0) - float(expense.amount)
-        board = [(c, carry.get(c.id, 0.0) + change.get(c.id, 0.0)) for c in channels]
+        # Rounded to centavos, or a channel that nets to zero can read as short
+        # by a float remainder ("-0.00"). Adding 0.0 turns -0.0 into 0.0.
+        board = [
+            (c, round(carry.get(c.id, 0.0) + change.get(c.id, 0.0), 2) + 0.0) for c in channels
+        ]
         balances[payout.id] = board
         carry = {c.id: net for c, net in board}
 
