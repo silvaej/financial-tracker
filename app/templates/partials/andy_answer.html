@@ -1,0 +1,49 @@
+{% import "macros.html" as macros with context %}
+<div class="andy-ask">
+  <span class="andy-ask-icon">{{ macros.icon_tag() }}</span>
+  <div class="min-w-0">
+    <div class="andy-ask-title">{{ answer.name }} · {{ answer.price }}</div>
+    <div class="andy-ask-sub">Can I afford this? Paying with {{ answer.pay_with }}</div>
+  </div>
+</div>
+<div class="andy-who">Andy{{ macros.ai_badge() }}</div>
+<section class="andy-answer andy-{{ answer.kind }}"
+         aria-label="Affordability answer">
+  <div class="andy-verdict">
+    <div class="andy-verdict-title">{{ answer.title }}</div>
+    <div>{{ answer.line }}</div>
+  </div>
+  <div class="andy-answer-body">
+    <div class="card-label">{{ answer.until }}</div>
+    {% for label, value in answer.rows %}
+      <div class="andy-row">
+        <span>{{ label }}</span><span>{{ value }}</span>
+      </div>
+    {% endfor %}
+    <div class="andy-total">
+      <span>{{ answer.left_label }}</span><span class="andy-left">{{ answer.left }}</span>
+    </div>
+    <div class="andy-small">
+      Only your spending accounts are counted.
+      <button type="button" class="andy-link" data-andy-open="accounts">Change</button>
+    </div>
+    <div class="andy-note">{{ answer.note }}</div>
+    <div class="andy-actions">
+      <a class="andy-btn andy-btn-primary" href="{{ answer.action_url }}">{{ answer.action_label }}</a>
+      <button type="button" class="andy-btn" data-andy-open="check">Check another</button>
+    </div>
+  </div>
+  {# Saved along with the spending accounts, to answer this again. #}
+  <input type="hidden"
+         form="andy-accounts-form"
+         name="name"
+         value="{{ answer.name }}">
+  <input type="hidden"
+         form="andy-accounts-form"
+         name="price"
+         value="{{ answer.price_value }}">
+  <input type="hidden"
+         form="andy-accounts-form"
+         name="channel_id"
+         value="{{ answer.channel_id }}">
+</section>

@@ -79,6 +79,8 @@ class Snapshot:
     moves: list[Move] = field(default_factory=list)
     # What the goals ask of one payout, none past what a goal still lacks.
     goal_need: Decimal = ZERO
+    # The goals ask more in a month than its income leaves after its expenses.
+    goals_short: bool = False
 
     def account(self, channel_id: int) -> Account | None:
         return next((a for a in self.accounts if a.id == channel_id), None)
@@ -114,6 +116,7 @@ def load(db: Session, user_id: int) -> Snapshot:
         dues=_dues(db, user_id, templates, today, pay_date, following_date),
         moves=_moves(db, user_id, {p.id for p in boards}),
         goal_need=_goal_need(db, user_id, len(templates)),
+        goals_short=_goals_short(db, user_id, templates, today),
     )
 
 
@@ -221,3 +224,23 @@ def _goal_need(db: Session, user_id: int, payouts_per_month: int) -> Decimal:
         asks = crud.goal_payout_amount(goal, payouts_per_month)
         total += min(asks, crud.goal_progress(goal)["remaining"])
     return cents(total)
+
+
+def _goals_short(
+    db: Session, user_id: int, templates: list[models.PayoutTemplate], today: date
+) -> bool:
+    asked = 0.0
+    for goal in crud.list_goals(db, user_id):
+        progress = crud.goal_progress(goal)
+        asked += min(progress["monthly_needed"], progress["remaining"])
+    left = sum((cents(t.income_amount) for t in templates), ZERO)
+    left -= sum((cents(e.amount) for e in crud.list_expenses(db, user_id) if e.active), ZERO)
+    left -= sum(
+        (
+            cents(e.amount)
+            for e in crud.list_one_time_expenses(db, user_id)
+            if (e.date.year, e.date.month) == (today.year, today.month)
+        ),
+        ZERO,
+    )
+    return cents(asked) > left

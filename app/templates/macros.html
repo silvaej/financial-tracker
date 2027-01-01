@@ -682,3 +682,19 @@
     {% endfor %}
   </div>
 {% endmacro %}
+{# Andy is always marked as an AI (#352). #}
+{% macro ai_badge() %}
+  <span class="ai-badge" role="img" aria-label="AI">AI</span>
+{%- endmacro %}
+{% macro icon_tag() %}
+  <svg class="w-5 h-5 shrink-0"
+       viewBox="0 0 24 24"
+       fill="none"
+       stroke="currentColor"
+       stroke-width="1.7"
+       stroke-linecap="round"
+       stroke-linejoin="round"
+       aria-hidden="true">
+    <path d="M3 12.5v-8A1.5 1.5 0 014.5 3h8l8.5 8.5-9.5 9.5zM7.5 7.5h.01" />
+  </svg>
+{% endmacro %}

@@ -431,6 +431,13 @@
   </div>
   {{ add_bar("+ Add goal") }}
 </div>
+<div class="skel-route" data-skel-route="/andy">
+  <div class="page-head">
+    <span class="page-title">Andy{{ macros.ai_badge() }}</span>
+    {{ macros.page_brand() }}
+  </div>
+  {{ bar("block h-64 w-full rounded-lg") }}
+</div>
 <div class="skel-route card-lists" data-skel-route="/credit">
   {{ head("credit") }}
   {{ stat_card("Used across " ~ bar("inline-block h-3 w-4") ~ " lines", "summary-card phone-only", note=true) }}
