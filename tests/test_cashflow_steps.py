@@ -82,7 +82,8 @@ def test_steps_are_ordered_so_money_arrives_first(client: TestClient) -> None:
     assert "After step 1" in page
     assert "Covers Rent (₱500.00)" in page
     # The bill makes the first transfer due by payday; the other can wait.
-    assert "By Sep 25" in page and "Before Oct 25" in page
+    assert 'cf-chip-gold">By Sep 25<' in page and 'cf-chip-gray">By Sep 25<' in page
+    assert "Before " not in page
     assert "Next payout · in 5 days" in page
     assert "0 of 2 transfers sent · 1 bill to pay" in page
 
