@@ -2026,13 +2026,13 @@ def channel_presets_by_group() -> dict[str, list[dict[str, str]]]:
 def clamp_day_to_month(day: int, year: int, month: int) -> date:
     """`day` as a real date within (year, month), clamped to that month's
     last day if it's shorter (e.g. day=31 in April -> April 30). The shared
-    month-arithmetic core behind `_most_recent_monthly_occurrence` (clamps
+    month-arithmetic core behind `most_recent_monthly_occurrence` (clamps
     against *today*) and `ensure_payouts_for_month` (clamps into whatever
     target month navigation/lazy-generation asks for)."""
     return date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
-def _most_recent_monthly_occurrence(day: int, today: date) -> date:
+def most_recent_monthly_occurrence(day: int, today: date) -> date:
     """The most recent calendar date <= today whose day-of-month is `day`,
     clamped to the last day of a shorter month (e.g. day=31 in April -> 30).
     Dates a new template's first board (relative to today) and picks the
@@ -2119,7 +2119,7 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
 
 def _next_monthly_occurrence(day: int, today: date) -> date:
     """The earliest calendar date >= today whose day-of-month is `day`, clamped
-    like `_most_recent_monthly_occurrence`. Dates a new template's first board."""
+    like `most_recent_monthly_occurrence`. Dates a new template's first board."""
     this_month = clamp_day_to_month(day, today.year, today.month)
     if this_month >= today:
         return this_month
@@ -2173,7 +2173,7 @@ def _board_for_date(
     it gets every template's board, never just this one. An occurrence before
     the user's history starts doesn't create that old month (its income and
     bills would shift every later balance) but uses the earliest board."""
-    occurrence = _most_recent_monthly_occurrence(payout_template.payout_day, on_date)
+    occurrence = most_recent_monthly_occurrence(payout_template.payout_day, on_date)
     year, month = occurrence.year, occurrence.month
     existing = _board_in_month(db, payout_template.id, year, month)
     if existing is not None:

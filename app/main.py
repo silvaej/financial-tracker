@@ -25,6 +25,7 @@ from app.oauth import OAUTH_REDIRECT_ORIGINS
 from app.rate_limit import limiter
 from app.routers import (
     admin,
+    andy,
     assets,
     auth,
     calendar,
@@ -201,6 +202,7 @@ app.include_router(transfers.router)
 app.include_router(goal_contributions.router)
 app.include_router(assets.router)
 app.include_router(goals.router)
+app.include_router(andy.router)
 app.include_router(credit.router)
 app.include_router(overview.router)
 app.include_router(cashflow.router)
