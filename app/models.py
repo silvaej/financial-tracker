@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from datetime import date as PyDate
 
 from sqlalchemy import (
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -464,3 +465,44 @@ class OnboardingNudge(Base):
     dismissed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
+
+
+class AndySettings(Base):
+    """A user's choices for Andy (#352). No row means Straight talker, no note."""
+
+    __tablename__ = "andy_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    persona: Mapped[str] = mapped_column(String(20), default="straight")
+    note: Mapped[str] = mapped_column(String(120), default="")
+    # When the user agreed to chat sending their figures to the AI provider.
+    consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AndyUsage(Base):
+    """One user's chat on one day of theirs, for the daily limit and the cost."""
+
+    __tablename__ = "andy_usage"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    day: Mapped[PyDate] = mapped_column(Date, primary_key=True)
+    requests: Mapped[int] = mapped_column(default=0)
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+
+
+class AndyChannelPref(Base):
+    """Whether an account counts as spending money. Without a row, Andy goes by
+    the account's type (app/andy/snapshot.py). A table of its own so that code
+    deployed before it exists keeps working."""
+
+    __tablename__ = "andy_channel_prefs"
+
+    channel_id: Mapped[int] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True, autoincrement=False
+    )
+    counts_as_spending: Mapped[bool] = mapped_column(nullable=False)

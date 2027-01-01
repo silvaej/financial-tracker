@@ -636,6 +636,7 @@ def delete_channel(db: Session, channel_id: int, user_id: int) -> None:
         )
 
     db.query(models.ChannelPlacement).filter_by(channel_id=channel_id, user_id=user_id).delete()
+    db.query(models.AndyChannelPref).filter_by(channel_id=channel_id).delete()
     db.delete(channel)
     db.commit()
 
@@ -748,7 +749,7 @@ def _update_current_boards(db: Session, payout_template: models.PayoutTemplate) 
     for board in boards:
         board.income_amount = payout_template.income_amount
         board.receiving_channel_id = payout_template.receiving_channel_id
-        board.date = _clamp_day_to_month(
+        board.date = clamp_day_to_month(
             payout_template.payout_day, board.date.year, board.date.month
         )
 
@@ -811,7 +812,7 @@ def _keep_months_in_chain(db: Session, user_id: int, months: set[tuple[int, int]
             ensure_payouts_for_month(db, user_id, year, month)
         # None exists for a past month, or one before every template's first pay day.
         if not any((p.date.year, p.date.month) == (year, month) for p in list_payouts(db, user_id)):
-            on_date = _clamp_day_to_month(templates[0].payout_day, year, month)
+            on_date = clamp_day_to_month(templates[0].payout_day, year, month)
             _create_payout(db, templates[0], on_date).income_amount = 0
 
 
@@ -1790,9 +1791,9 @@ def next_payout_occurrence(
     )
     occurrences = []
     for template in payout_templates:
-        on_date = _clamp_day_to_month(template.payout_day, today.year, today.month)
+        on_date = clamp_day_to_month(template.payout_day, today.year, today.month)
         if on_date < today:
-            on_date = _clamp_day_to_month(template.payout_day, next_year, next_month)
+            on_date = clamp_day_to_month(template.payout_day, next_year, next_month)
         occurrences.append((template, on_date))
     soonest = min(on_date for _, on_date in occurrences)
     return [template for template, on_date in occurrences if on_date == soonest], soonest
@@ -2022,27 +2023,27 @@ def channel_presets_by_group() -> dict[str, list[dict[str, str]]]:
     return groups
 
 
-def _clamp_day_to_month(day: int, year: int, month: int) -> date:
+def clamp_day_to_month(day: int, year: int, month: int) -> date:
     """`day` as a real date within (year, month), clamped to that month's
     last day if it's shorter (e.g. day=31 in April -> April 30). The shared
-    month-arithmetic core behind `_most_recent_monthly_occurrence` (clamps
+    month-arithmetic core behind `most_recent_monthly_occurrence` (clamps
     against *today*) and `ensure_payouts_for_month` (clamps into whatever
     target month navigation/lazy-generation asks for)."""
     return date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
-def _most_recent_monthly_occurrence(day: int, today: date) -> date:
+def most_recent_monthly_occurrence(day: int, today: date) -> date:
     """The most recent calendar date <= today whose day-of-month is `day`,
     clamped to the last day of a shorter month (e.g. day=31 in April -> 30).
     Dates a new template's first board (relative to today) and picks the
     board for a one-time expense (relative to its date)."""
-    candidate = _clamp_day_to_month(day, today.year, today.month)
+    candidate = clamp_day_to_month(day, today.year, today.month)
     if candidate <= today:
         return candidate
     month, year = today.month - 1, today.year
     if month == 0:
         month, year = 12, year - 1
-    return _clamp_day_to_month(day, year, month)
+    return clamp_day_to_month(day, year, month)
 
 
 def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
@@ -2053,7 +2054,7 @@ def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
 
 
 def _month_bounds(year: int, month: int) -> tuple[date, date]:
-    return date(year, month, 1), _clamp_day_to_month(31, year, month)
+    return date(year, month, 1), clamp_day_to_month(31, year, month)
 
 
 def _board_in_month(
@@ -2118,11 +2119,11 @@ def _copy_placements_forward(db: Session, payout: models.Payout) -> None:
 
 def _next_monthly_occurrence(day: int, today: date) -> date:
     """The earliest calendar date >= today whose day-of-month is `day`, clamped
-    like `_most_recent_monthly_occurrence`. Dates a new template's first board."""
-    this_month = _clamp_day_to_month(day, today.year, today.month)
+    like `most_recent_monthly_occurrence`. Dates a new template's first board."""
+    this_month = clamp_day_to_month(day, today.year, today.month)
     if this_month >= today:
         return this_month
-    return _clamp_day_to_month(day, *_shift_month(today.year, today.month, 1))
+    return clamp_day_to_month(day, *_shift_month(today.year, today.month, 1))
 
 
 def _bill_starts(db: Session, template_id: int | None, user_id: int | None) -> date | None:
@@ -2137,7 +2138,7 @@ def _bill_starts(db: Session, template_id: int | None, user_id: int | None) -> d
     return _next_monthly_occurrence(template.payout_day, today_for(db, user_id))
 
 
-def _template_starts(db: Session, user_id: int | None) -> dict[int, date]:
+def template_starts(db: Session, user_id: int | None) -> dict[int, date]:
     """Each template's first board date; no board is made for an earlier one."""
     stmt = (
         select(models.Payout.payout_template_id, func.min(models.Payout.date))
@@ -2172,7 +2173,7 @@ def _board_for_date(
     it gets every template's board, never just this one. An occurrence before
     the user's history starts doesn't create that old month (its income and
     bills would shift every later balance) but uses the earliest board."""
-    occurrence = _most_recent_monthly_occurrence(payout_template.payout_day, on_date)
+    occurrence = most_recent_monthly_occurrence(payout_template.payout_day, on_date)
     year, month = occurrence.year, occurrence.month
     existing = _board_in_month(db, payout_template.id, year, month)
     if existing is not None:
@@ -2193,9 +2194,9 @@ def _board_for_date(
 def ensure_payouts_for_month(db: Session, user_id: int | None, year: int, month: int) -> None:
     """One board per PayoutTemplate in (year, month), filling in whatever's
     missing from its first pay day on. Flushes (not commits)."""
-    starts = _template_starts(db, user_id)
+    starts = template_starts(db, user_id)
     for template in list_payout_templates(db, user_id):
-        on_date = _clamp_day_to_month(template.payout_day, year, month)
+        on_date = clamp_day_to_month(template.payout_day, year, month)
         if on_date < starts.get(template.id, on_date):
             continue
         if _board_in_month(db, template.id, year, month) is None:
@@ -3265,10 +3266,10 @@ def _calendar_month_payouts(
     if (year, month) in board_months or (year, month) >= latest:
         ensure_payouts_for_month(db, user_id, year, month)
         return []
-    starts = _template_starts(db, user_id)
+    starts = template_starts(db, user_id)
     expected = (
         UnsavedPayout(
-            _clamp_day_to_month(t.payout_day, year, month),
+            clamp_day_to_month(t.payout_day, year, month),
             float(t.income_amount),
             t.receiving_channel,
             t,
@@ -3491,11 +3492,22 @@ def list_users_for_admin(db: Session) -> list[dict[str, Any]]:
     return rows
 
 
+def _delete_andy_rows(db: Session, user_id: int) -> None:
+    """Runs before the channels go: a preference is only tied to its channel."""
+    channels = select(models.Channel.id).where(models.Channel.user_id == user_id)
+    db.query(models.AndyChannelPref).filter(models.AndyChannelPref.channel_id.in_(channels)).delete(
+        synchronize_session=False
+    )
+    db.query(models.AndySettings).filter_by(user_id=user_id).delete()
+    db.query(models.AndyUsage).filter_by(user_id=user_id).delete()
+
+
 def delete_user_and_data(db: Session, user_id: int) -> None:
     """Delete a user and every row they own, in FK-dependency order (children
     before parents -- there's no ON DELETE CASCADE at the DB level, FKs
     default to RESTRICT, so deleting parents first would fail). There was
     previously no way to do this at all, CLI or otherwise -- see issue #65."""
+    _delete_andy_rows(db, user_id)
     for model in (
         # The first five reference Payout; it and Expense reference
         # PayoutTemplate.
@@ -3530,6 +3542,7 @@ def reset_user_data(db: Session, user_id: int) -> None:
     (OAuthIdentity, User) -- so the account itself and its linked login
     identities survive and the user stays signed in. Self-service
     equivalent of delete_user_and_data(), see issue #239."""
+    _delete_andy_rows(db, user_id)
     for model in (
         models.GoalContribution,
         models.ChannelPlacement,
@@ -3615,3 +3628,103 @@ def admin_page_data(db: Session) -> dict[str, Any]:
             "orphan_total": sum(count for _, count in counts),
         },
     }
+
+
+# --- Andy ---------------------------------------------------------------
+
+
+def spending_prefs(db: Session, user_id: int) -> dict[int, bool]:
+    """The user's own "counts as spending money" choices, by channel id."""
+    stmt = (
+        select(models.AndyChannelPref)
+        .join(models.Channel, models.Channel.id == models.AndyChannelPref.channel_id)
+        .where(models.Channel.user_id == user_id)
+    )
+    return {p.channel_id: p.counts_as_spending for p in db.scalars(stmt)}
+
+
+def andy_settings(db: Session, user_id: int) -> models.AndySettings | None:
+    return db.get(models.AndySettings, user_id)
+
+
+def _own_andy_settings(db: Session, user_id: int) -> models.AndySettings:
+    settings = andy_settings(db, user_id)
+    if settings is None:
+        settings = models.AndySettings(user_id=user_id)
+        db.add(settings)
+    return settings
+
+
+def andy_persona(db: Session, user_id: int) -> str:
+    settings = andy_settings(db, user_id)
+    return settings.persona if settings else "straight"
+
+
+def set_andy_persona(db: Session, user_id: int, persona: str, note: str | None = None) -> None:
+    """`note` None leaves the saved free text alone."""
+    settings = _own_andy_settings(db, user_id)
+    settings.persona = persona
+    if note is not None:
+        settings.note = note
+    db.commit()
+
+
+def agree_to_andy_chat(db: Session, user_id: int) -> None:
+    settings = _own_andy_settings(db, user_id)
+    if settings.consented_at is None:
+        settings.consented_at = clock.utcnow()
+    db.commit()
+
+
+def andy_messages_used(db: Session, user_id: int, day: date) -> int:
+    usage = db.get(models.AndyUsage, (user_id, day))
+    return usage.requests if usage else 0
+
+
+def claim_andy_message(db: Session, user_id: int, day: date, limit: int) -> bool:
+    """Counts one message against the day before it is sent. False at the limit.
+    The count goes up in one statement, so two at once can't both get the last."""
+    usage = models.AndyUsage
+    if db.get(usage, (user_id, day)) is None:
+        db.add(usage(user_id=user_id, day=day))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    claimed = (
+        db.query(usage)
+        .filter(usage.user_id == user_id, usage.day == day, usage.requests < limit)
+        .update({usage.requests: usage.requests + 1}, synchronize_session=False)
+    )
+    db.commit()
+    return claimed == 1
+
+
+def add_andy_tokens(
+    db: Session, user_id: int, day: date, input_tokens: int, output_tokens: int
+) -> None:
+    usage = models.AndyUsage
+    db.query(usage).filter(usage.user_id == user_id, usage.day == day).update(
+        {
+            usage.input_tokens: usage.input_tokens + input_tokens,
+            usage.output_tokens: usage.output_tokens + output_tokens,
+        },
+        synchronize_session=False,
+    )
+    db.commit()
+
+
+def set_spending_channels(db: Session, user_id: int, channel_ids: set[int]) -> None:
+    """Saves which of the user's accounts count as spending money. An id that
+    isn't theirs raises OwnershipError; cards never count and get no row."""
+    for channel_id in channel_ids:
+        _require_owned(db, models.Channel, channel_id, user_id, "channel")
+    for channel in list_channels(db, user_id):
+        if channel.channel_type == "Credit Card":
+            continue
+        pref = db.get(models.AndyChannelPref, channel.id)
+        if pref is None:
+            pref = models.AndyChannelPref(channel_id=channel.id)
+            db.add(pref)
+        pref.counts_as_spending = channel.id in channel_ids
+    db.commit()

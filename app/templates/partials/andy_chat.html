@@ -1,0 +1,16 @@
+{% import "macros.html" as macros with context %}
+{% if message %}
+  <div class="andy-question" data-andy-turn data-andy-said="user" hx-disable>{{ message }}</div>
+{% endif %}
+{% if answer %}
+  <div class="andy-who">Andy{{ macros.ai_badge() }}</div>
+  <div class="andy-reply"
+       data-andy-said="assistant"
+       {% if answer.intent == "purchase_check" %}data-andy-wants-check{% endif %}
+       hx-disable>{{ answer.text }}</div>
+{% endif %}
+{% if off %}
+  <div id="andy-compose-input" class="andy-compose-input" hx-swap-oob="true">
+    {% include "partials/andy_chat_off.html" %}
+  </div>
+{% endif %}

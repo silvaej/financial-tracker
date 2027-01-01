@@ -131,6 +131,14 @@ class AssetUpdate(BaseModel):
     channel_id: int | None = None
 
 
+class PurchaseCheck(BaseModel):
+    """Something the user is thinking of buying (Andy, #352)."""
+
+    name: Annotated[NonEmptyStr, Field(max_length=100)]
+    amount: float = Field(gt=0, le=MAX_MONEY)
+    channel_id: int
+
+
 class GoalCreate(BaseModel):
     name: NonEmptyStr
     target: float = Field(gt=0, le=MAX_MONEY)

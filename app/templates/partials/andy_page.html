@@ -1,0 +1,380 @@
+{% import "macros.html" as macros with context %}
+<div id="andy-page" class="andy">
+  <div class="andy-banner" role="note">
+    {{ macros.icon_info() }}
+    <span><strong>Andy is an AI.</strong> It isn't a licensed financial advisor and can be wrong. Check the numbers before you spend.</span>
+  </div>
+  <div class="andy-body">
+    <div class="page-head">
+      <div class="andy-head">
+        <h1 class="page-title andy-title">Andy{{ macros.ai_badge() }}</h1>
+        <button type="button"
+                class="andy-persona-btn"
+                aria-label="Change Andy's personality"
+                aria-haspopup="dialog"
+                data-andy-open="persona">
+          <span class="max-md:hidden">Personality:</span>
+          {{ persona.name }}
+          <svg class="w-3.5 h-3.5 shrink-0"
+               viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="2"
+               aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </div>
+      {{ macros.page_brand() }}
+    </div>
+    <div class="andy-cols">
+      <section class="andy-convo" aria-label="Conversation">
+        <div class="andy-thread" id="andy-thread" aria-live="polite">
+          {% if answer %}
+            {% include "partials/andy_answer.html" %}
+          {% elif month %}
+            {% include "partials/andy_insights.html" %}
+          {% else %}
+            <div class="andy-start">
+              <div>
+                <h2 class="andy-hello">{{ persona.hello }}</h2>
+                <p>I read your channels, payouts, expenses, goals and credit.</p>
+              </div>
+              <div class="andy-suggestions">
+                <button type="button" class="andy-suggestion" data-andy-open="check">
+                  <span>Can I afford something?</span>
+                  <span>Send an item and its price</span>
+                </button>
+                {% for topic, title, sub in [
+                  ("month", "How am I doing this month?", "Income, expenses and what’s left"),
+                  ("spending", "Where is my money going?", "Your biggest categories"),
+                  ("goals", "Am I on track for my goals?", "Pace for each goal")] %}
+                  <button type="button"
+                          class="andy-suggestion"
+                          hx-post="/andy/ask/{{ topic }}"
+                          hx-target="#andy-thread"
+                          hx-swap="beforeend"
+                          {{ "disabled" if missing == "payout" }}>
+                    <span>{{ title }}</span>
+                    <span>{{ sub }}</span>
+                  </button>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+        {% if chat == "hidden" %}
+          <div class="andy-bar">
+            <button type="button"
+                    class="andy-btn andy-btn-primary"
+                    data-andy-open="check">{{ macros.icon_tag() }} Check a purchase</button>
+          </div>
+        {% else %}
+          <form id="andy-chat-form"
+                class="andy-compose"
+                autocomplete="off"
+                data-consented="{{ 'true' if consented else 'false' }}"
+                hx-post="/andy/chat"
+                hx-target="#andy-thread"
+                hx-swap="beforeend">
+            <button type="button"
+                    class="andy-btn andy-compose-check"
+                    aria-label="Check a purchase"
+                    title="Check a purchase"
+                    data-andy-open="check">{{ macros.icon_tag() }}</button>
+            <div id="andy-compose-input" class="andy-compose-input">
+              {% if chat == "used_up" %}
+                {% set off = "used_up" %}
+                {% include "partials/andy_chat_off.html" %}
+              {% else %}
+                <input class="field andy-message"
+                       type="text"
+                       name="message"
+                       aria-label="Message"
+                       maxlength="500"
+                       placeholder="Ask Andy about your money"
+                       required>
+                <button type="submit"
+                        class="andy-btn andy-btn-primary andy-send"
+                        aria-label="Send">
+                  <svg class="w-5 h-5"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="2"
+                       stroke-linecap="round"
+                       stroke-linejoin="round"
+                       aria-hidden="true">
+                    <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+                  </svg>
+                </button>
+              {% endif %}
+            </div>
+            <span class="andy-writing" role="status">Andy is writing…</span>
+          </form>
+        {% endif %}
+      </section>
+      <aside class="andy-side">
+        <div class="andy-backdrop" data-andy-close></div>
+        <section class="card andy-check" aria-labelledby="andy-check-title">
+          <div class="andy-check-head">
+            <h2 class="andy-side-title" id="andy-check-title">Check a purchase</h2>
+            <button type="button"
+                    class="icon-btn andy-close"
+                    aria-label="Cancel"
+                    data-andy-close>{{ macros.icon_cancel() }}</button>
+          </div>
+          <form id="andy-check-form"
+                class="andy-form"
+                autocomplete="off"
+                hx-post="/andy/check"
+                hx-target="#andy-thread"
+                hx-swap="beforeend">
+            <label>
+              <span class="card-label">Item</span>
+              <input class="field"
+                     type="text"
+                     name="name"
+                     maxlength="100"
+                     placeholder="What are you buying?"
+                     required>
+            </label>
+            <label>
+              <span class="card-label">Price</span>
+              {{ macros.money_input(name="price", placeholder="0.00", required=true, width="w-full") }}
+            </label>
+            <label>
+              <span class="card-label">Pay with</span>
+              <select class="field" name="channel_id" required>
+                {% for channel in pay_channels %}{{ macros.channel_option(channel, channel.id == default_channel_id) }}{% endfor %}
+              </select>
+            </label>
+            <div class="andy-attach">
+              <button type="button"
+                      class="andy-btn andy-attach-add"
+                      data-andy-attach="open">
+                <svg class="w-4 h-4 shrink-0"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+                  <path d="M20 11.5l-8 8a5 5 0 01-7-7l8.5-8.5a3.5 3.5 0 015 5L10 17.5a2 2 0 01-3-3l7.5-7.5" />
+                </svg>
+                Add a photo or product link
+              </button>
+              <div class="andy-chooser" hidden>
+                {% if chat != "hidden" %}
+                  <button type="button" class="andy-btn" data-andy-attach="pick">Choose a photo</button>
+                  <input class="andy-photo-input"
+                         type="file"
+                         accept="image/jpeg,image/png,image/webp"
+                         aria-label="Photo"
+                         hidden>
+                {% endif %}
+                <div class="andy-link-row">
+                  <input class="field andy-link-input"
+                         type="text"
+                         inputmode="url"
+                         maxlength="500"
+                         aria-label="Product link"
+                         placeholder="Paste a product link">
+                  <button type="button" class="andy-btn" data-andy-attach="link">Add</button>
+                </div>
+              </div>
+              <div class="andy-chip" hidden>
+                <span class="andy-chip-icon" aria-hidden="true">
+                  <svg class="w-4 h-4 andy-chip-photo"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="1.7"
+                       stroke-linecap="round"
+                       stroke-linejoin="round">
+                    <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01" />
+                  </svg>
+                  <svg class="w-4 h-4 andy-chip-link"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="1.7"
+                       stroke-linecap="round"
+                       stroke-linejoin="round">
+                    <path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1" />
+                  </svg>
+                </span>
+                <span class="andy-chip-text">
+                  <span class="andy-chip-name"></span>
+                  <span class="andy-chip-sub"></span>
+                </span>
+                <button type="button"
+                        class="icon-btn andy-chip-remove"
+                        aria-label="Remove"
+                        data-andy-attach="remove">{{ macros.icon_cancel() }}</button>
+              </div>
+              <div class="andy-attach-result"></div>
+            </div>
+            <button type="submit"
+                    class="andy-btn andy-btn-primary"
+                    {% if missing %}data-andy-blocked{% endif %}
+                    disabled>Check if I can afford it</button>
+          </form>
+        </section>
+        <section class="card andy-looking">
+          <h2 class="andy-side-title">What I'm looking at</h2>
+          {% if missing == "payout" %}
+            <p>
+              I need a payout to work this out. <a class="andy-link" href="/expenses">Add one on Expenses</a>
+            </p>
+          {% elif missing == "account" %}
+            <p>
+              No account counts as spending money.
+              <a class="andy-link" href="/expenses">Add an account on Expenses</a>
+              or choose one below.
+            </p>
+          {% else %}
+            {% for label, value in looking %}
+              <div class="andy-row">
+                <span>{{ label }}</span><span>{{ value }}</span>
+              </div>
+            {% endfor %}
+            <div class="andy-total">
+              <span>Safe to spend</span>
+              <span class="{{ 'text-rust' if safe_total < 0 else 'text-accent' }}">{{ safe_label }}</span>
+            </div>
+            <p class="andy-small">Anything ticked paid or sent is already in your balances.</p>
+          {% endif %}
+          <button type="button" class="andy-link" data-andy-open="accounts">Choose spending accounts</button>
+        </section>
+      </aside>
+    </div>
+  </div>
+  {% if missing %}
+    {# The phone hides the side panel, so say it in the conversation too. #}
+    <p class="andy-missing">
+      {% if missing == "payout" %}
+        Add a payout on <a class="andy-link" href="/expenses">Expenses</a> before checking a purchase.
+      {% else %}
+        <button type="button" class="andy-link" data-andy-open="accounts">Choose a spending account</button>
+        before checking a purchase.
+      {% endif %}
+    </p>
+  {% endif %}
+  <div class="andy-dialog" data-andy-dialog="accounts">
+    <div class="andy-backdrop" data-andy-close></div>
+    <div class="andy-dialog-box"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="andy-accounts-title">
+      <h2 class="andy-side-title" id="andy-accounts-title">Spending accounts</h2>
+      <p class="text-ink-soft">Andy counts these as money you can spend. Credit cards are never counted.</p>
+      <form id="andy-accounts-form"
+            hx-post="/andy/settings"
+            hx-include=".andy-state"
+            hx-target="#andy-page"
+            hx-swap="outerHTML">
+        {% for row in account_rows %}
+          <label class="andy-account">
+            <input type="checkbox"
+                   name="spend"
+                   value="{{ row.channel.id }}"
+                   {{ "checked" if row.spends }}>
+            <span class="flex-1 min-w-0">{{ row.channel.name }}</span>
+            <span class="text-ink-soft">{{ macros.peso(row.channel.current_amount) }}</span>
+          </label>
+        {% else %}
+          <p class="text-ink-soft">
+            No accounts yet. <a class="andy-link" href="/expenses">Add one on Expenses</a>
+          </p>
+        {% endfor %}
+        <div class="andy-dialog-foot">
+          <button type="submit" class="andy-btn andy-btn-primary">Done</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="andy-dialog" data-andy-dialog="persona">
+    <div class="andy-backdrop" data-andy-close></div>
+    <div class="andy-dialog-box"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="andy-persona-title">
+      <h2 class="andy-side-title" id="andy-persona-title">Andy's personality</h2>
+      <p class="text-ink-soft">This changes how Andy talks. The figures and the verdict stay the same.</p>
+      <form id="andy-persona-form"
+            class="andy-persona-form"
+            hx-post="/andy/persona"
+            hx-include=".andy-state"
+            hx-target="#andy-page"
+            hx-swap="outerHTML">
+        <div class="andy-personas" role="radiogroup" aria-label="Personality">
+          {% for option in personas %}
+            <label class="andy-persona">
+              <input type="radio"
+                     name="persona"
+                     value="{{ option.key }}"
+                     {{ "checked" if option.key == persona.key }}>
+              <span>
+                <span>{{ option.name }}</span>
+                <span>{{ option.sub }}</span>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+        {% if samples %}
+          <div class="andy-sample">
+            <div class="card-label">If you ask about a {{ sample_price }} phone</div>
+            {% for key, sample in samples.items() %}<p data-persona="{{ key }}">{{ sample }}</p>{% endfor %}
+          </div>
+        {% endif %}
+        {% if chat != "hidden" %}
+          <label class="andy-wish">
+            <span class="card-label">Anything else? (optional)</span>
+            <input class="field"
+                   type="text"
+                   name="note"
+                   value="{{ note }}"
+                   maxlength="120"
+                   placeholder="For example: reply in Taglish">
+          </label>
+        {% endif %}
+        <div class="andy-dialog-foot">
+          <button type="button" class="andy-btn" data-andy-close>Cancel</button>
+          <button type="submit" class="andy-btn andy-btn-primary">
+            <span>Save<span class="md:hidden"> personality</span></span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% if chat != "hidden" and not consented %}
+    <div class="andy-dialog" data-andy-dialog="consent">
+      <div class="andy-backdrop" data-andy-close></div>
+      <div class="andy-dialog-box andy-consent"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="andy-consent-title">
+        <h2 class="andy-side-title" id="andy-consent-title">Before you chat</h2>
+        <p>
+          To write replies, chat sends your messages, any photo you add, and a summary of your accounts, balances, pay days, expenses, goals and credit to Anthropic, a company outside the Philippines.
+        </p>
+        <p class="text-ink-soft">
+          Your name, email, logos, QR codes and receipts are not sent. Purchase checks and insights work without chat.
+        </p>
+        <a class="andy-link"
+           href="/terms"
+           target="_blank"
+           rel="noopener"
+           hx-boost="false">Read the Terms</a>
+        <form id="andy-consent-form" hx-post="/andy/consent" hx-swap="none">
+          <div class="andy-dialog-foot">
+            <button type="button" class="andy-btn" data-andy-close>Not now</button>
+            <button type="submit" class="andy-btn andy-btn-primary">Agree and chat</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
+</div>

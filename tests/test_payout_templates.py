@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import crud, models, schemas
-from app.crud import _most_recent_monthly_occurrence, _next_monthly_occurrence
+from app.crud import _next_monthly_occurrence, most_recent_monthly_occurrence
 from tests.conftest import TEST_USER_ID, TestingSessionLocal, payout_id
 
 
@@ -243,35 +243,35 @@ def test_delete_payout_template_with_expense_in_use_is_rejected(client: TestClie
     assert f"/payout-templates/{payout_template_id}" in client.get("/expenses").text
 
 
-# --- _most_recent_monthly_occurrence (pure function) -------------------------
+# --- most_recent_monthly_occurrence (pure function) -------------------------
 # Still exercised directly -- create_payout_template uses it to date a
 # template's paired Payout, which now feeds CashFlowMonth grouping (#240
 # phase 5a) instead of the removed #134 overdue-hint/ClosedCycle subsystem
 # that used to be the main consumer of this helper.
 
 
-def test_most_recent_monthly_occurrence_same_day() -> None:
-    assert _most_recent_monthly_occurrence(15, date(2026, 6, 15)) == date(2026, 6, 15)
+def testmost_recent_monthly_occurrence_same_day() -> None:
+    assert most_recent_monthly_occurrence(15, date(2026, 6, 15)) == date(2026, 6, 15)
 
 
-def test_most_recent_monthly_occurrence_earlier_this_month() -> None:
-    assert _most_recent_monthly_occurrence(5, date(2026, 6, 20)) == date(2026, 6, 5)
+def testmost_recent_monthly_occurrence_earlier_this_month() -> None:
+    assert most_recent_monthly_occurrence(5, date(2026, 6, 20)) == date(2026, 6, 5)
 
 
-def test_most_recent_monthly_occurrence_not_yet_this_month_falls_back_to_last_month() -> None:
-    assert _most_recent_monthly_occurrence(25, date(2026, 6, 5)) == date(2026, 5, 25)
+def testmost_recent_monthly_occurrence_not_yet_this_month_falls_back_to_last_month() -> None:
+    assert most_recent_monthly_occurrence(25, date(2026, 6, 5)) == date(2026, 5, 25)
 
 
-def test_most_recent_monthly_occurrence_clamps_to_shorter_month() -> None:
+def testmost_recent_monthly_occurrence_clamps_to_shorter_month() -> None:
     # February 2026 (not a leap year) has 28 days -- day 31 clamps to the 28th.
-    assert _most_recent_monthly_occurrence(31, date(2026, 2, 28)) == date(2026, 2, 28)
+    assert most_recent_monthly_occurrence(31, date(2026, 2, 28)) == date(2026, 2, 28)
     # Asking on March 5th, before March's own 31st has occurred, falls back
     # to February's clamped occurrence, not March 31st.
-    assert _most_recent_monthly_occurrence(31, date(2026, 3, 5)) == date(2026, 2, 28)
+    assert most_recent_monthly_occurrence(31, date(2026, 3, 5)) == date(2026, 2, 28)
 
 
-def test_most_recent_monthly_occurrence_wraps_year_boundary() -> None:
-    assert _most_recent_monthly_occurrence(31, date(2026, 1, 5)) == date(2025, 12, 31)
+def testmost_recent_monthly_occurrence_wraps_year_boundary() -> None:
+    assert most_recent_monthly_occurrence(31, date(2026, 1, 5)) == date(2025, 12, 31)
 
 
 # --- Payout-template-count enforcement (#191) --------------------------------
