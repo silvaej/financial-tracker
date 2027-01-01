@@ -1,6 +1,6 @@
 import re
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -445,3 +445,35 @@ def test_calendar_leaves_a_bill_out_before_it_starts(
 
     assert "Rent" not in december
     assert "Rent" in january
+
+
+def test_update_payout_template_reaches_this_month_but_not_past_ones(
+    client: TestClient, freeze_instant: Callable[[datetime], None]
+) -> None:
+    freeze_instant(datetime(2027, 1, 10, 12, tzinfo=UTC))
+    channel_id = _create_channel(client, "Channel A")
+    client.post(
+        "/payout-templates",
+        data={"income_amount": "0", "receiving_channel_id": "", "payout_day": "28"},
+    )
+    with TestingSessionLocal() as db:
+        template = crud.list_payout_templates(db, TEST_USER_ID)[0]
+        template_id = template.id
+        crud._create_payout(db, template, date(2026, 12, 28))
+        crud.ensure_payouts_for_month(db, TEST_USER_ID, 2027, 2)
+        db.commit()
+
+    client.patch(
+        f"/payout-templates/{template_id}",
+        data={"income_amount": "35000", "receiving_channel_id": channel_id, "payout_day": "27"},
+    )
+
+    with TestingSessionLocal() as db:
+        boards = crud.list_payouts(db, TEST_USER_ID)
+        past, *rest = [(b.date, float(b.income_amount), b.receiving_channel_id) for b in boards]
+    assert past == (date(2026, 12, 28), 0.0, None)
+    assert rest == [
+        (date(2027, 1, 27), 35000.0, int(channel_id)),
+        (date(2027, 2, 27), 35000.0, int(channel_id)),
+    ]
+    assert "35,000.00" in client.get("/cashflow").text
