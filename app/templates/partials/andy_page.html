@@ -149,6 +149,73 @@
                 {% for channel in pay_channels %}{{ macros.channel_option(channel, channel.id == default_channel_id) }}{% endfor %}
               </select>
             </label>
+            <div class="andy-attach">
+              <button type="button"
+                      class="andy-btn andy-attach-add"
+                      data-andy-attach="open">
+                <svg class="w-4 h-4 shrink-0"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     stroke-linejoin="round"
+                     aria-hidden="true">
+                  <path d="M20 11.5l-8 8a5 5 0 01-7-7l8.5-8.5a3.5 3.5 0 015 5L10 17.5a2 2 0 01-3-3l7.5-7.5" />
+                </svg>
+                Add a photo or product link
+              </button>
+              <div class="andy-chooser" hidden>
+                {% if chat != "hidden" %}
+                  <button type="button" class="andy-btn" data-andy-attach="pick">Choose a photo</button>
+                  <input class="andy-photo-input"
+                         type="file"
+                         accept="image/jpeg,image/png,image/webp"
+                         aria-label="Photo"
+                         hidden>
+                {% endif %}
+                <div class="andy-link-row">
+                  <input class="field andy-link-input"
+                         type="text"
+                         inputmode="url"
+                         maxlength="500"
+                         aria-label="Product link"
+                         placeholder="Paste a product link">
+                  <button type="button" class="andy-btn" data-andy-attach="link">Add</button>
+                </div>
+              </div>
+              <div class="andy-chip" hidden>
+                <span class="andy-chip-icon" aria-hidden="true">
+                  <svg class="w-4 h-4 andy-chip-photo"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="1.7"
+                       stroke-linecap="round"
+                       stroke-linejoin="round">
+                    <path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01" />
+                  </svg>
+                  <svg class="w-4 h-4 andy-chip-link"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="1.7"
+                       stroke-linecap="round"
+                       stroke-linejoin="round">
+                    <path d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1M14 10a4 4 0 00-6 0l-3 3a4 4 0 006 6l1-1" />
+                  </svg>
+                </span>
+                <span class="andy-chip-text">
+                  <span class="andy-chip-name"></span>
+                  <span class="andy-chip-sub"></span>
+                </span>
+                <button type="button"
+                        class="icon-btn andy-chip-remove"
+                        aria-label="Remove"
+                        data-andy-attach="remove">{{ macros.icon_cancel() }}</button>
+              </div>
+              <div class="andy-attach-result"></div>
+            </div>
             <button type="submit"
                     class="andy-btn andy-btn-primary"
                     {% if missing %}data-andy-blocked{% endif %}
@@ -291,7 +358,7 @@
            aria-labelledby="andy-consent-title">
         <h2 class="andy-side-title" id="andy-consent-title">Before you chat</h2>
         <p>
-          To write replies, chat sends your messages and a summary of your accounts, balances, pay days, expenses, goals and credit to Anthropic, a company outside the Philippines.
+          To write replies, chat sends your messages, any photo you add, and a summary of your accounts, balances, pay days, expenses, goals and credit to Anthropic, a company outside the Philippines.
         </p>
         <p class="text-ink-soft">
           Your name, email, logos, QR codes and receipts are not sent. Purchase checks and insights work without chat.

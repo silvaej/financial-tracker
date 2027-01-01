@@ -2,6 +2,7 @@
 and no database access: it is sent text and answers with a reply and an
 intent."""
 
+import base64
 import json
 import logging
 from collections.abc import Sequence
@@ -9,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 import anthropic
-from anthropic.types import MessageParam
+from anthropic.types import Message, MessageParam
 
 from app.config import settings
 
@@ -26,6 +27,15 @@ _SCHEMA = {
         "intent": {"type": "string", "enum": ["chat", "purchase_check"]},
     },
     "required": ["reply", "intent"],
+    "additionalProperties": False,
+}
+
+PHOTO_MAX_TOKENS = 200
+
+_PHOTO_SCHEMA = {
+    "type": "object",
+    "properties": {"item": {"type": "string"}, "price": {"type": "string"}},
+    "required": ["item", "price"],
     "additionalProperties": False,
 }
 
@@ -47,12 +57,24 @@ class Reply:
     output_tokens: int
 
 
+@dataclass(frozen=True)
+class Reading:
+    """What a photo showed. Empty text for what couldn't be read."""
+
+    item: str
+    price: str
+    input_tokens: int
+    output_tokens: int
+
+
 class ChatUnavailable(Exception):
     """No reply came back: a timeout, a provider error or the spend limit."""
 
 
 class Model(Protocol):
     def reply(self, system: str, turns: Sequence[Turn]) -> Reply: ...
+
+    def read_photo(self, system: str, jpeg: bytes) -> Reading: ...
 
 
 class ClaudeModel:
@@ -67,17 +89,46 @@ class ClaudeModel:
                 messages.append({"role": "user", "content": turn.text})
             else:
                 messages.append({"role": "assistant", "content": turn.text})
+        response = self._create(system, messages, MAX_TOKENS, _SCHEMA)
+        used = response.usage
+        text: str | None = None
+        intent: Intent = "chat"
+        if response.stop_reason == "end_turn":
+            text, intent = _parse(_text(response))
+        return Reply(text, intent, used.input_tokens, used.output_tokens)
+
+    def read_photo(self, system: str, jpeg: bytes) -> Reading:
+        data = base64.standard_b64encode(jpeg).decode("ascii")
+        message: MessageParam = {
+            "role": "user",
+            "content": [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": data},
+                }
+            ],
+        }
+        response = self._create(system, [message], PHOTO_MAX_TOKENS, _PHOTO_SCHEMA)
+        used = response.usage
+        item, price = "", ""
+        if response.stop_reason == "end_turn":
+            item, price = _parse_reading(_text(response))
+        return Reading(item, price, used.input_tokens, used.output_tokens)
+
+    def _create(
+        self, system: str, messages: list[MessageParam], max_tokens: int, schema: dict
+    ) -> Message:
         try:
-            response = self._client.messages.create(
+            return self._client.messages.create(
                 model=MODEL,
-                max_tokens=MAX_TOKENS,
+                max_tokens=max_tokens,
                 system=system,
                 messages=messages,
                 # Thinking is on by default and billed as output.
                 thinking={"type": "disabled"},
                 output_config={
                     "effort": "low",
-                    "format": {"type": "json_schema", "schema": _SCHEMA},
+                    "format": {"type": "json_schema", "schema": schema},
                 },
             )
         except anthropic.APIError as exc:
@@ -86,13 +137,17 @@ class ClaudeModel:
             logger.warning("Andy chat failed: %s", type(exc).__name__)
             raise ChatUnavailable from exc
 
-        used = response.usage
-        text: str | None = None
-        intent: Intent = "chat"
-        if response.stop_reason == "end_turn":
-            raw = "".join(block.text for block in response.content if block.type == "text")
-            text, intent = _parse(raw)
-        return Reply(text, intent, used.input_tokens, used.output_tokens)
+
+def _text(response: Message) -> str:
+    return "".join(block.text for block in response.content if block.type == "text")
+
+
+def _parse_reading(raw: str) -> tuple[str, str]:
+    try:
+        data: Any = json.loads(raw)
+        return str(data["item"]).strip(), str(data["price"]).strip()
+    except (ValueError, KeyError, TypeError):
+        return "", ""
 
 
 def _parse(raw: str) -> tuple[str | None, Intent]:
