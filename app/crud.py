@@ -2752,7 +2752,6 @@ def _board_view(
     for bill in bills:
         bills_by_channel.setdefault(bill["channel"].id, []).append(bill)
 
-    before = f"Before {_short_date(following)}" if following is not None else "No deadline"
     # Where each account's money goes next, goals included, in row order.
     onward: dict[int, list[str]] = {}
     for move in moves:
@@ -2771,7 +2770,8 @@ def _board_view(
         elif move["urgent"]:
             move["chip"] = due_chip
         else:
-            move["chip"] = (before, "gray")
+            # No bill waits on it, but it's still sent with this payout.
+            move["chip"] = (by_date, "gray")
 
     balances = ledger.balances.get(payout.id, [])
     balance_by_id = {c.id: net for c, net in balances}
