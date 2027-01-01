@@ -33,10 +33,14 @@
   function open(what, button) {
     close();
     openedBy = button;
-    if (what === "accounts") {
-      const dialog = page().querySelector('[data-andy-dialog="accounts"]');
+    if (what !== "check") {
+      const dialog = page().querySelector(`[data-andy-dialog="${what}"]`);
+      // A cancelled choice is forgotten.
+      const dialogForm = dialog.querySelector("form");
+      if (dialogForm) dialogForm.reset();
       dialog.classList.add("is-open");
-      const first = dialog.querySelector("input:not([type=hidden]), button, a");
+      const first =
+        dialog.querySelector("input:checked") || dialog.querySelector("input:not([type=hidden]), button, a");
       if (first) first.focus();
       return;
     }
@@ -78,15 +82,15 @@
     if (evt.detail.target && evt.detail.target.id === "andy-thread") {
       const thread = evt.detail.target;
       thread.querySelectorAll(".andy-start").forEach((start) => start.remove());
-      // Only the newest answer goes along when the accounts are saved.
-      const answers = thread.querySelectorAll(".andy-answer");
+      // Only the newest answer goes along when a setting is saved.
+      const answers = thread.querySelectorAll(".andy-answer, .andy-month");
       answers.forEach((answer, i) => {
-        if (i < answers.length - 1) answer.querySelectorAll("input[type=hidden]").forEach((input) => input.remove());
+        if (i < answers.length - 1) answer.querySelectorAll(".andy-state").forEach((input) => input.remove());
       });
       close();
       form.reset();
       form.elements.channel_id.dispatchEvent(new Event("change", { bubbles: true }));
-      const asked = thread.querySelectorAll(".andy-ask");
+      const asked = thread.querySelectorAll("[data-andy-turn]");
       if (asked.length) asked[asked.length - 1].scrollIntoView({ block: "start", behavior: "smooth" });
     }
     syncSubmit();

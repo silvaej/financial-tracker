@@ -1,5 +1,6 @@
 """What the Andy page shows: the figures as labelled rows, and the sentences
-around a verdict. The wording is the mockups' "Straight talker"."""
+around a verdict and this month's insights. `personas.py` words what differs
+by personality."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -10,10 +11,41 @@ from urllib.parse import urlencode
 from sqlalchemy.orm import Session
 
 from app import crud, schemas
-from app.andy import snapshot, verdict
+from app.andy import insights, personas, snapshot, verdict
 from app.andy.money import ZERO, cents
 
+# The starting questions that answer with this month's insights.
+QUESTIONS = {
+    "month": "How am I doing this month?",
+    "spending": "Where is my money going?",
+    "goals": "Am I on track for my goals?",
+}
+# The example the personality dialog previews.
+SAMPLE_PRICE = Decimal("69990")
+NUMBERS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
 TITLES = {"yes": "Yes, you can afford it", "tight": "Yes, but it’s tight", "no": "Not right now"}
+
+
+@dataclass(frozen=True)
+class Warning:
+    tone: str
+    title: str
+    detail: str
+    link: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Month:
+    topic: str
+    question: str
+    line: str
+    income: str
+    expenses: str
+    left: str
+    overspent: bool
+    warnings: list[Warning]
 
 
 @dataclass(frozen=True)
@@ -67,13 +99,11 @@ def _rows(safe: verdict.SafeToSpend, payout_label: str, symbol: str) -> list[tup
     ]
 
 
-def _line(answer: verdict.Verdict, symbol: str) -> str:
-    if answer.kind == "yes":
-        return "Your bills and goals for this payout stay covered."
-    if answer.kind == "tight":
-        cushion = money(answer.safe.cushion, symbol)
-        return f"Bills and goals stay covered, with under {cushion} for surprises."
-    return f"It costs more than you can safely spend before {_day(answer.safe.following_date)}."
+def _line(answer: verdict.Verdict, persona: personas.Persona, symbol: str) -> str:
+    lines = {"yes": persona.yes, "tight": persona.tight, "no": persona.no}
+    return lines[answer.kind].format(
+        cushion=money(answer.safe.cushion, symbol), date=_day(answer.safe.following_date)
+    )
 
 
 def _card_warning(figures: snapshot.Snapshot, price: Decimal) -> str:
@@ -156,6 +186,7 @@ def answer_for(
     figures: snapshot.Snapshot,
     purchase: schemas.PurchaseCheck,
     symbol: str,
+    persona: personas.Persona,
 ) -> Answer:
     """Only call with `verdict.missing_setup(figures)` None."""
     pay_with = figures.account(purchase.channel_id)
@@ -168,7 +199,7 @@ def answer_for(
     return Answer(
         kind=result.kind,
         title=TITLES[result.kind],
-        line=_line(result, symbol),
+        line=_line(result, persona, symbol),
         name=purchase.name,
         price=money(result.price, symbol),
         price_value=f"{result.price:.2f}",
@@ -184,12 +215,107 @@ def answer_for(
     )
 
 
+def _warnings(found: insights.Insights, today: date, symbol: str) -> list[Warning]:
+    warnings = []
+    if found.shortfall:
+        accounts = found.shortfall.accounts
+        noun = "account" if len(accounts) == 1 else "accounts"
+        warnings.append(
+            Warning(
+                "rust",
+                f"{len(accounts)} {noun} will still be short {_when(found.shortfall.date, today)}",
+                ", ".join(f"{name} {money(amount, symbol)}" for name, amount in accounts) + ".",
+                "Fix on Cash Flow",
+                "/cashflow",
+            )
+        )
+    if found.goals_over:
+        goals = found.goals_over
+        count = NUMBERS[goals.count] if goals.count < len(NUMBERS) else str(goals.count)
+        asks = "goal asks" if goals.count == 1 else f"{count} goals ask"
+        warnings.append(
+            Warning(
+                "gold",
+                f"Goals are {money(goals.over, symbol)} over this month",
+                f"Your {asks} for {money(goals.asked, symbol)} a month.",
+                "Review goals",
+                "/goals",
+            )
+        )
+    for card in found.cards:
+        warnings.append(
+            Warning(
+                "gold",
+                f"{card.name} is at {card.percent}%",
+                f"Only {money(card.room, symbol)} of room is left."
+                if card.room
+                else "No room is left.",
+                "View credit",
+                "/credit",
+            )
+        )
+    if found.biggest:
+        cost = found.biggest
+        subject = f"{cost.name} is" if cost.name else f"{cost.label} adds up to"
+        warnings.append(
+            Warning(
+                "accent",
+                f"{cost.label} is your biggest cost",
+                f"{subject} {money(cost.amount, symbol)}, {cost.percent}% of monthly expenses.",
+                "View expenses",
+                "/expenses",
+            )
+        )
+    return warnings
+
+
+def month_for(
+    db: Session, user_id: int, topic: str, symbol: str, persona: personas.Persona
+) -> Month:
+    found = insights.load(db, user_id)
+    lines = {
+        "overspent": persona.overspent,
+        "goals_over": persona.goals_over,
+        "on_track": persona.on_track,
+    }
+    return Month(
+        topic=topic,
+        question=QUESTIONS[topic],
+        line=lines[found.headline],
+        income=money(found.income, symbol),
+        expenses=money(found.expenses, symbol),
+        left=money(found.left, symbol),
+        overspent=found.left < 0,
+        warnings=_warnings(found, crud.today_for(db, user_id), symbol),
+    )
+
+
+def _samples(figures: snapshot.Snapshot, symbol: str) -> dict[str, str]:
+    """Each personality's reply about the example phone, on the user's figures."""
+    safe = verdict.safe_to_spend(figures)
+    left = safe.total - SAMPLE_PRICE
+    kind = verdict.verdict_for(left, safe.cushion)
+    samples = {}
+    for persona in personas.PERSONAS.values():
+        if kind == "no":
+            samples[persona.key] = (
+                f"{persona.refusal} You’re {money(-left, symbol)} short "
+                f"before {_day(safe.following_date)}."
+            )
+        else:
+            line = persona.yes if kind == "yes" else persona.tight
+            samples[persona.key] = line.format(cushion=money(safe.cushion, symbol))
+    return samples
+
+
 def page_data(
     db: Session,
     user_id: int,
     symbol: str,
     purchase: schemas.PurchaseCheck | None = None,
+    topic: str | None = None,
 ) -> dict[str, Any]:
+    persona = personas.get(crud.andy_persona(db, user_id))
     figures = snapshot.load(db, user_id)
     missing = verdict.missing_setup(figures)
     channels = crud.list_channels(db, user_id)
@@ -218,8 +344,13 @@ def page_data(
         "account_rows": [
             {"channel": c, "spends": c.id in spends} for c in channels if c.id not in cards
         ],
+        "persona": persona,
+        "personas": list(personas.PERSONAS.values()),
+        "samples": _samples(figures, symbol) if missing is None else {},
+        "sample_price": money(SAMPLE_PRICE, symbol),
+        "month": month_for(db, user_id, topic, symbol, persona) if topic else None,
         "answer": (
-            answer_for(db, user_id, figures, purchase, symbol)
+            answer_for(db, user_id, figures, purchase, symbol, persona)
             if purchase is not None and missing is None
             else None
         ),

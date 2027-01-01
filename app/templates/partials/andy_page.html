@@ -6,7 +6,25 @@
   </div>
   <div class="andy-body">
     <div class="page-head">
-      <h1 class="page-title andy-title">Andy{{ macros.ai_badge() }}</h1>
+      <div class="andy-head">
+        <h1 class="page-title andy-title">Andy{{ macros.ai_badge() }}</h1>
+        <button type="button"
+                class="andy-persona-btn"
+                aria-label="Change Andy's personality"
+                aria-haspopup="dialog"
+                data-andy-open="persona">
+          <span class="max-md:hidden">Personality:</span>
+          {{ persona.name }}
+          <svg class="w-3.5 h-3.5 shrink-0"
+               viewBox="0 0 24 24"
+               fill="none"
+               stroke="currentColor"
+               stroke-width="2"
+               aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      </div>
       {{ macros.page_brand() }}
     </div>
     <div class="andy-cols">
@@ -14,16 +32,34 @@
         <div class="andy-thread" id="andy-thread" aria-live="polite">
           {% if answer %}
             {% include "partials/andy_answer.html" %}
+          {% elif month %}
+            {% include "partials/andy_insights.html" %}
           {% else %}
             <div class="andy-start">
               <div>
-                <h2 class="andy-hello">What do you want to know?</h2>
+                <h2 class="andy-hello">{{ persona.hello }}</h2>
                 <p>I read your channels, payouts, expenses, goals and credit.</p>
               </div>
-              <button type="button" class="andy-suggestion" data-andy-open="check">
-                <span>Can I afford something?</span>
-                <span>Send an item and its price</span>
-              </button>
+              <div class="andy-suggestions">
+                <button type="button" class="andy-suggestion" data-andy-open="check">
+                  <span>Can I afford something?</span>
+                  <span>Send an item and its price</span>
+                </button>
+                {% for topic, title, sub in [
+                  ("month", "How am I doing this month?", "Income, expenses and what’s left"),
+                  ("spending", "Where is my money going?", "Your biggest categories"),
+                  ("goals", "Am I on track for my goals?", "Pace for each goal")] %}
+                  <button type="button"
+                          class="andy-suggestion"
+                          hx-post="/andy/ask/{{ topic }}"
+                          hx-target="#andy-thread"
+                          hx-swap="beforeend"
+                          {{ "disabled" if missing == "payout" }}>
+                    <span>{{ title }}</span>
+                    <span>{{ sub }}</span>
+                  </button>
+                {% endfor %}
+              </div>
             </div>
           {% endif %}
         </div>
@@ -124,6 +160,7 @@
       <p class="text-ink-soft">Andy counts these as money you can spend. Credit cards are never counted.</p>
       <form id="andy-accounts-form"
             hx-post="/andy/settings"
+            hx-include=".andy-state"
             hx-target="#andy-page"
             hx-swap="outerHTML">
         {% for row in account_rows %}
@@ -142,6 +179,49 @@
         {% endfor %}
         <div class="andy-dialog-foot">
           <button type="submit" class="andy-btn andy-btn-primary">Done</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="andy-dialog" data-andy-dialog="persona">
+    <div class="andy-backdrop" data-andy-close></div>
+    <div class="andy-dialog-box"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="andy-persona-title">
+      <h2 class="andy-side-title" id="andy-persona-title">Andy's personality</h2>
+      <p class="text-ink-soft">This changes how Andy talks. The figures and the verdict stay the same.</p>
+      <form id="andy-persona-form"
+            class="andy-persona-form"
+            hx-post="/andy/persona"
+            hx-include=".andy-state"
+            hx-target="#andy-page"
+            hx-swap="outerHTML">
+        <div class="andy-personas" role="radiogroup" aria-label="Personality">
+          {% for option in personas %}
+            <label class="andy-persona">
+              <input type="radio"
+                     name="persona"
+                     value="{{ option.key }}"
+                     {{ "checked" if option.key == persona.key }}>
+              <span>
+                <span>{{ option.name }}</span>
+                <span>{{ option.sub }}</span>
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+        {% if samples %}
+          <div class="andy-sample">
+            <div class="card-label">If you ask about a {{ sample_price }} phone</div>
+            {% for key, sample in samples.items() %}<p data-persona="{{ key }}">{{ sample }}</p>{% endfor %}
+          </div>
+        {% endif %}
+        <div class="andy-dialog-foot">
+          <button type="button" class="andy-btn" data-andy-close>Cancel</button>
+          <button type="submit" class="andy-btn andy-btn-primary">
+            <span>Save<span class="md:hidden"> personality</span></span>
+          </button>
         </div>
       </form>
     </div>
