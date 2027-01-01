@@ -1,5 +1,6 @@
 import re
 import time
+from collections.abc import Callable
 from datetime import date
 
 import pytest
@@ -192,7 +193,9 @@ def test_cashflow_map_shows_accounts_with_balances(
     assert "-₱500.00" in response.text
 
 
-def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
+def test_channel_balances_carry_forward_across_many_cash_flow_months(
+    freeze_today: Callable[[date], None],
+) -> None:
     """Regression test for #67 (exponential-time recursion in the balance
     calculation) -- re-targeted for #240 phase 5a: chaining now happens
     across calendar months, not across PayoutTemplates sharing one
@@ -207,6 +210,7 @@ def test_channel_balances_carry_forward_across_many_cash_flow_months() -> None:
     months (passed explicitly -- #240 phase 5b navigates by (year, month),
     it doesn't just show whatever's most recent any more) against that same
     single-month `channel_balances()` entry point."""
+    freeze_today(date(2026, 1, 1))  # the bills are added before the first board
     db = TestingSessionLocal()
     try:
         channel_a = crud.create_channel(db, schemas.ChannelCreate(name="Channel A"), TEST_USER_ID)

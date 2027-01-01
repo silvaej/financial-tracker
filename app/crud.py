@@ -881,7 +881,7 @@ def create_expense(db: Session, data: schemas.ExpenseCreate, user_id: int | None
     _require_owned(db, models.ExpenseCategory, data.category_id, user_id, "Category")
     _require_owned(db, models.PayoutTemplate, data.payout_template_id, user_id, "Payout")
     expense = models.Expense(**data.model_dump(), user_id=user_id)
-    expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
+    expense.counts_from = _bill_starts(db, data.payout_template_id, user_id)
     db.add(expense)
     # This expense is necessarily the user's first once onboarding_completed_at
     # is still unset (steps 1/2 already require a channel + payout template
@@ -910,7 +910,7 @@ def update_expense(
             and expense.counts_from is not None
             and expense.counts_from > today_for(db, user_id)
         ):
-            expense.counts_from = _template_starts(db, user_id).get(data.payout_template_id)
+            expense.counts_from = _bill_starts(db, data.payout_template_id, user_id)
         expense.payout_template_id = data.payout_template_id
         expense.name = data.name
         expense.amount = data.amount
@@ -2123,6 +2123,18 @@ def _next_monthly_occurrence(day: int, today: date) -> date:
     if this_month >= today:
         return this_month
     return _clamp_day_to_month(day, *_shift_month(today.year, today.month, 1))
+
+
+def _bill_starts(db: Session, template_id: int | None, user_id: int | None) -> date | None:
+    """A new bill's `counts_from`: its payout's next pay day on or after today,
+    however long ago the payout's first board was. Earlier pay is already in
+    the channels' `current_amount`."""
+    if template_id is None:
+        return None
+    template = _owned(db, models.PayoutTemplate, template_id, user_id)
+    if template is None:
+        return None
+    return _next_monthly_occurrence(template.payout_day, today_for(db, user_id))
 
 
 def _template_starts(db: Session, user_id: int | None) -> dict[int, date]:

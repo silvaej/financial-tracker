@@ -233,7 +233,7 @@ class Expense(Base):
         ForeignKey("expense_categories.id"), nullable=True
     )
     due_day: Mapped[int | None] = mapped_column(nullable=True)
-    # The first pay day of the bill's payout when it was added: months before
+    # The payout's next pay day when the bill was added: months before
     # that one don't deduct it. NULL (older rows) counts in every month.
     counts_from: Mapped[PyDate | None] = mapped_column(nullable=True)
     # Replaces the old plain `paid: bool` (issue #85) -- that marker never
