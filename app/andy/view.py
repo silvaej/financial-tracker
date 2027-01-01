@@ -315,7 +315,8 @@ def page_data(
     purchase: schemas.PurchaseCheck | None = None,
     topic: str | None = None,
 ) -> dict[str, Any]:
-    persona = personas.get(crud.andy_persona(db, user_id))
+    settings = crud.andy_settings(db, user_id)
+    persona = personas.get(settings.persona if settings else personas.DEFAULT)
     figures = snapshot.load(db, user_id)
     missing = verdict.missing_setup(figures)
     channels = crud.list_channels(db, user_id)
@@ -345,6 +346,8 @@ def page_data(
             {"channel": c, "spends": c.id in spends} for c in channels if c.id not in cards
         ],
         "persona": persona,
+        "note": settings.note if settings else "",
+        "consented": bool(settings and settings.consented_at),
         "personas": list(personas.PERSONAS.values()),
         "samples": _samples(figures, symbol) if missing is None else {},
         "sample_price": money(SAMPLE_PRICE, symbol),

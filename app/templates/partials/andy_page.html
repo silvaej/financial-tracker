@@ -63,11 +63,56 @@
             </div>
           {% endif %}
         </div>
-        <div class="andy-bar">
-          <button type="button"
-                  class="andy-btn andy-btn-primary"
-                  data-andy-open="check">{{ macros.icon_tag() }} Check a purchase</button>
-        </div>
+        {% if chat == "hidden" %}
+          <div class="andy-bar">
+            <button type="button"
+                    class="andy-btn andy-btn-primary"
+                    data-andy-open="check">{{ macros.icon_tag() }} Check a purchase</button>
+          </div>
+        {% else %}
+          <form id="andy-chat-form"
+                class="andy-compose"
+                autocomplete="off"
+                data-consented="{{ 'true' if consented else 'false' }}"
+                hx-post="/andy/chat"
+                hx-target="#andy-thread"
+                hx-swap="beforeend">
+            <button type="button"
+                    class="andy-btn andy-compose-check"
+                    aria-label="Check a purchase"
+                    title="Check a purchase"
+                    data-andy-open="check">{{ macros.icon_tag() }}</button>
+            <div id="andy-compose-input" class="andy-compose-input">
+              {% if chat == "used_up" %}
+                {% set off = "used_up" %}
+                {% include "partials/andy_chat_off.html" %}
+              {% else %}
+                <input class="field andy-message"
+                       type="text"
+                       name="message"
+                       aria-label="Message"
+                       maxlength="500"
+                       placeholder="Ask Andy about your money"
+                       required>
+                <button type="submit"
+                        class="andy-btn andy-btn-primary andy-send"
+                        aria-label="Send">
+                  <svg class="w-5 h-5"
+                       viewBox="0 0 24 24"
+                       fill="none"
+                       stroke="currentColor"
+                       stroke-width="2"
+                       stroke-linecap="round"
+                       stroke-linejoin="round"
+                       aria-hidden="true">
+                    <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+                  </svg>
+                </button>
+              {% endif %}
+            </div>
+            <span class="andy-writing" role="status">Andy is writing…</span>
+          </form>
+        {% endif %}
       </section>
       <aside class="andy-side">
         <div class="andy-backdrop" data-andy-close></div>
@@ -217,6 +262,17 @@
             {% for key, sample in samples.items() %}<p data-persona="{{ key }}">{{ sample }}</p>{% endfor %}
           </div>
         {% endif %}
+        {% if chat != "hidden" %}
+          <label class="andy-wish">
+            <span class="card-label">Anything else? (optional)</span>
+            <input class="field"
+                   type="text"
+                   name="note"
+                   value="{{ note }}"
+                   maxlength="120"
+                   placeholder="For example: reply in Taglish">
+          </label>
+        {% endif %}
         <div class="andy-dialog-foot">
           <button type="button" class="andy-btn" data-andy-close>Cancel</button>
           <button type="submit" class="andy-btn andy-btn-primary">
@@ -226,4 +282,32 @@
       </form>
     </div>
   </div>
+  {% if chat != "hidden" and not consented %}
+    <div class="andy-dialog" data-andy-dialog="consent">
+      <div class="andy-backdrop" data-andy-close></div>
+      <div class="andy-dialog-box andy-consent"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="andy-consent-title">
+        <h2 class="andy-side-title" id="andy-consent-title">Before you chat</h2>
+        <p>
+          To write replies, chat sends your messages and a summary of your accounts, balances, pay days, expenses, goals and credit to Anthropic, a company outside the Philippines.
+        </p>
+        <p class="text-ink-soft">
+          Your name, email, logos, QR codes and receipts are not sent. Purchase checks and insights work without chat.
+        </p>
+        <a class="andy-link"
+           href="/terms"
+           target="_blank"
+           rel="noopener"
+           hx-boost="false">Read the Terms</a>
+        <form id="andy-consent-form" hx-post="/andy/consent" hx-swap="none">
+          <div class="andy-dialog-foot">
+            <button type="button" class="andy-btn" data-andy-close>Not now</button>
+            <button type="submit" class="andy-btn andy-btn-primary">Agree and chat</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  {% endif %}
 </div>

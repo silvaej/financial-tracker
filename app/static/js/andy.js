@@ -9,6 +9,59 @@
   const checkForm = () => document.getElementById("andy-check-form");
   const openDialog = () => document.querySelector(".andy-dialog.is-open .andy-dialog-box, .andy.is-checking .andy-check");
 
+  // The request held back until the user agrees to chat.
+  let heldMessage = null;
+
+  function lastTurns() {
+    const said = [...document.querySelectorAll("#andy-thread [data-andy-said]")];
+    return said.slice(-6).map((turn) => ({ role: turn.dataset.andySaid, text: turn.textContent.trim() }));
+  }
+
+  document.addEventListener("htmx:configRequest", (evt) => {
+    if (evt.detail.elt.id === "andy-chat-form") evt.detail.parameters.history = JSON.stringify(lastTurns());
+  });
+
+  document.addEventListener("htmx:confirm", (evt) => {
+    const form = evt.detail.elt;
+    if (form.id !== "andy-chat-form" || form.dataset.consented === "true") return;
+    evt.preventDefault();
+    heldMessage = evt.detail.issueRequest;
+    open("consent", form.querySelector('button[type="submit"]'));
+  });
+
+  document.addEventListener("htmx:afterRequest", (evt) => {
+    const elt = evt.detail.elt;
+    if (!evt.detail.successful) return;
+    if (elt.id === "andy-consent-form") {
+      const chat = document.getElementById("andy-chat-form");
+      chat.dataset.consented = "true";
+      close();
+      if (heldMessage) heldMessage(true);
+      heldMessage = null;
+    } else if (elt.id === "andy-chat-form") {
+      elt.reset();
+    }
+  });
+
+  // Saving a setting re-renders the page. A chat isn't stored anywhere, so the
+  // conversation on screen is carried over, with its newest card worked out again.
+  let carried = null;
+  document.addEventListener("htmx:beforeSwap", (evt) => {
+    const thread = document.getElementById("andy-thread");
+    const replacing = evt.detail.target && evt.detail.target.id === "andy-page";
+    carried = replacing && thread && thread.querySelector("[data-andy-said]") ? [...thread.childNodes] : null;
+  });
+  document.addEventListener("htmx:afterSwap", () => {
+    const thread = document.getElementById("andy-thread");
+    if (!carried || !thread) return;
+    const cards = ".andy-answer, .andy-month";
+    const old = carried.flatMap((node) => (node.matches && node.matches(cards) ? [node] : [])).pop();
+    const fresh = thread.querySelector(cards);
+    if (old && fresh) carried[carried.indexOf(old)] = fresh;
+    thread.replaceChildren(...carried);
+    carried = null;
+  });
+
   function syncSubmit() {
     const form = checkForm();
     if (!form) return;
@@ -92,6 +145,12 @@
       form.elements.channel_id.dispatchEvent(new Event("change", { bubbles: true }));
       const asked = thread.querySelectorAll("[data-andy-turn]");
       if (asked.length) asked[asked.length - 1].scrollIntoView({ block: "start", behavior: "smooth" });
+      // "Can I afford…" typed into the chat opens the purchase form.
+      const wants = thread.querySelector("[data-andy-wants-check]");
+      if (wants) {
+        wants.removeAttribute("data-andy-wants-check");
+        open("check", null);
+      }
     }
     syncSubmit();
   });
