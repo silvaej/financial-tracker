@@ -5007,3 +5007,881 @@
     text-align: center;
   }
 }
+
+/* -- Vantage Vista (#400) ------------------------------------------------- */
+@layer components {
+  .rail-head:has(.space-trigger) {
+    padding-bottom: 12px;
+  }
+  .space-trigger {
+    @apply relative block text-left cursor-pointer bg-transparent border-0 pr-5 rounded;
+  }
+  .space-trigger .brand-wordmark {
+    @apply flex;
+  }
+  .space-current {
+    @apply block truncate text-[10.5px] text-ink-soft font-medium leading-tight;
+    max-width: 130px;
+    margin: -3px 0 0 29px;
+  }
+  .space-trigger .space-chevrons {
+    @apply absolute right-0 top-1.5 w-3.5 h-3.5 text-ink;
+  }
+  .rail.w-16 .space-current,
+  .rail.w-16 .space-trigger .space-chevrons {
+    @apply opacity-0;
+  }
+  .space-switch {
+    @apply hidden;
+  }
+  .space-overlay {
+    @apply fixed inset-0 z-50 items-start justify-start;
+  }
+  .space-panel {
+    @apply bg-card border border-line rounded-lg shadow-lg p-1 overflow-y-auto;
+    width: 190px;
+    max-height: calc(100dvh - 80px);
+    margin: 66px 0 0 9px;
+  }
+  .space-title,
+  .space-item .vista-initial {
+    @apply hidden;
+  }
+  .space-item {
+    @apply flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-left text-sm font-semibold text-ink cursor-pointer bg-transparent border-0 hover:bg-paper-dim;
+  }
+  .space-item-on {
+    @apply bg-accent/10;
+  }
+  .space-text {
+    @apply flex-1 min-w-0 flex flex-col;
+  }
+  .space-text > span {
+    @apply truncate;
+  }
+  .space-text small {
+    @apply text-[11px] font-medium text-ink-soft;
+  }
+  .space-check {
+    @apply text-accent;
+  }
+  .space-new {
+    @apply text-center;
+  }
+  .space-new small {
+    @apply font-medium;
+  }
+  .space-new:disabled {
+    @apply text-ink-soft cursor-default;
+  }
+
+  .vista-initial {
+    @apply inline-flex shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent font-bold;
+  }
+  .vista-initial-md {
+    @apply w-7 h-7 text-[11px];
+  }
+  .vista-initial-lg {
+    @apply w-9 h-9 text-xs;
+  }
+  .vista-initial-quiet {
+    @apply bg-paper-dim text-ink;
+  }
+  .vista-sub {
+    @apply text-xs text-ink-soft;
+  }
+  .vista-label {
+    @apply block text-[11px] uppercase tracking-wide font-semibold text-ink-soft mt-4 mb-1.5;
+  }
+  .vista-btn {
+    @apply justify-center mt-0 min-h-9 px-4;
+  }
+  .vista-btn-danger {
+    @apply text-rust;
+  }
+  .vista-btn:disabled {
+    @apply opacity-50 cursor-default;
+  }
+  .vista-head-pill {
+    @apply self-center;
+  }
+  .vista-center {
+    @apply text-center;
+  }
+
+  .vista-dialog {
+    @apply w-full mx-4;
+    max-width: 480px;
+  }
+  .vista-dialog-head {
+    @apply flex items-center justify-between;
+  }
+  .vista-dialog-title {
+    @apply flex items-center gap-2 text-base font-semibold text-ink;
+  }
+  .vista-close {
+    @apply bg-transparent border-0 text-ink-soft cursor-pointer text-lg px-2;
+  }
+  .vista-dialog-foot {
+    @apply flex items-center gap-2 border-t border-line mt-4 pt-4;
+  }
+  .vista-dialog-foot p {
+    @apply flex-1;
+  }
+  .vista-ready > * {
+    @apply mb-2;
+  }
+  .vista-invite {
+    @apply flex gap-2 mb-2;
+  }
+
+  .vista-kinds {
+    @apply grid grid-cols-2 gap-2 mb-2;
+  }
+  .vista-kinds-row {
+    @apply grid-cols-4;
+  }
+  .vista-kind {
+    @apply min-h-9 px-2 rounded-md border border-line text-xs font-semibold text-ink cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  .vista-kind[aria-pressed="true"] {
+    @apply border-accent bg-accent/10;
+  }
+  .vista-kind:disabled {
+    @apply cursor-default;
+  }
+  .vista-line {
+    @apply flex items-center justify-between gap-3 py-2 border-t border-line text-sm;
+  }
+  .vista-value {
+    @apply w-28 text-right;
+  }
+  .vista-split-form .vista-send,
+  .vista-split-form > .btn-secondary {
+    @apply w-full mt-3;
+  }
+  .vista-split-form > p,
+  .vista-total {
+    @apply mt-2;
+  }
+  .vista-title-info {
+    @apply inline-flex items-center gap-2;
+  }
+
+  .vista-split {
+    @apply flex flex-col;
+  }
+  .vista-main,
+  .vista-aside {
+    @apply min-w-0 flex flex-col;
+  }
+  .vista-fill-end {
+    @apply mt-auto;
+  }
+  .vista-leave {
+    @apply flex gap-2 flex-wrap mb-5;
+  }
+  .vista-search {
+    @apply w-full md:w-52 font-normal;
+  }
+  .vista-stats {
+    @apply grid grid-cols-3 gap-2 mb-3;
+  }
+  .vista-stat {
+    @apply flex flex-col rounded-md border border-line px-3 py-2 text-xs text-ink-soft;
+  }
+  .vista-stat strong {
+    @apply text-lg font-semibold text-ink;
+  }
+  .vista-stat strong.text-accent {
+    @apply text-accent;
+  }
+  .vista-stat strong.text-gold {
+    @apply text-gold;
+  }
+  .vista-stat strong.text-ink-soft {
+    @apply text-ink-soft;
+  }
+  .vista-stat-on {
+    @apply bg-accent/10 border-accent/20;
+  }
+  .vista-members-head {
+    @apply hidden;
+  }
+  .vista-member {
+    @apply grid items-center gap-x-3 gap-y-2 py-3 border-t border-line text-sm;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "who more" "progress status";
+  }
+  .vista-member.list-row-hidden {
+    @apply hidden;
+  }
+  .vista-who {
+    @apply flex items-center gap-3 min-w-0;
+    grid-area: who;
+  }
+  .vista-name {
+    @apply font-semibold text-ink truncate;
+  }
+  .vista-progress {
+    @apply pl-12 font-semibold;
+    grid-area: progress;
+  }
+  .vista-progress .bar-track {
+    @apply mt-1.5;
+  }
+  .vista-status {
+    @apply flex flex-col items-end gap-1;
+    grid-area: status;
+  }
+  .vista-more {
+    @apply justify-self-end;
+    grid-area: more;
+  }
+  .vista-chip {
+    @apply inline-block text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full bg-paper-dim text-ink-soft;
+  }
+  .vista-chip-not-sent {
+    @apply bg-gold-soft text-gold;
+  }
+  .vista-chip-partly-sent {
+    @apply bg-accent/10 text-accent;
+  }
+  .vista-chip-rejected {
+    @apply bg-rust-soft text-rust;
+  }
+  .vista-menu {
+    @apply relative;
+  }
+  .vista-menu summary {
+    @apply list-none justify-center w-8 h-8 p-0;
+  }
+  .vista-menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .vista-menu-list {
+    @apply absolute right-0 top-9 z-10 flex flex-col w-52 bg-card border border-line rounded-lg shadow-lg p-1;
+  }
+  .vista-menu-list button {
+    @apply text-left text-sm px-3 py-2 rounded-md cursor-pointer bg-transparent border-0 hover:bg-paper-dim;
+  }
+
+  .vista-offer {
+    @apply border border-accent rounded-lg overflow-hidden bg-card mb-5;
+  }
+  .vista-offer-head {
+    @apply bg-accent text-on-accent font-semibold text-sm px-5 py-3;
+  }
+  .vista-offer-body {
+    @apply flex flex-col gap-3 px-5 py-3;
+  }
+  .vista-offer-amounts {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .vista-answered {
+    @apply flex flex-col gap-1 text-sm;
+  }
+  .vista-center-card {
+    @apply flex flex-col items-center gap-3 text-center mx-auto mt-16 max-w-md;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vista-split {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+    column-gap: 16px;
+    align-items: stretch;
+  }
+  .vista-main > .vista-fill,
+  .vista-aside > .vista-fill {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+}
+
+@media (min-width: 768px) {
+  .vista-members-head,
+  .vista-member {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.5fr) minmax(0, 0.9fr) 2.5rem;
+    grid-template-areas: "who progress status more";
+    column-gap: 16px;
+  }
+  .vista-members-head {
+    grid-template-areas: none;
+    @apply text-[11px] uppercase tracking-wide font-semibold text-ink-soft pb-2;
+  }
+  .vista-progress {
+    padding-left: 0;
+  }
+  .vista-status {
+    align-items: center;
+    text-align: center;
+  }
+}
+
+@media (max-width: 767px) {
+  .space-switch {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    justify-content: space-between;
+    height: 44px;
+    padding: 0 14px;
+    margin-top: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--color-paper-dim);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-ink);
+  }
+  .space-switch .space-chevrons {
+    width: 14px;
+    height: 14px;
+  }
+  .space-overlay {
+    align-items: flex-end;
+    background: rgb(0 0 0 / 0.5);
+  }
+  .space-panel {
+    width: 100%;
+    max-height: 85dvh;
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 8px 0 max(20px, env(safe-area-inset-bottom));
+  }
+  .space-title {
+    display: block;
+    padding: 12px 20px;
+    font-weight: 600;
+  }
+  .space-item {
+    border-radius: 0;
+    padding: 10px 20px;
+  }
+  .space-item .vista-initial {
+    display: inline-flex;
+  }
+  .space-new {
+    text-align: left;
+  }
+  .vista-head-pill {
+    display: none;
+  }
+  .vista-btn {
+    min-height: 44px;
+  }
+  .vista-search {
+    height: 44px;
+  }
+  .vista-kinds-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vista-kind {
+    min-height: 44px;
+  }
+  .vista-stat strong {
+    font-size: 15px;
+  }
+  .vista-menu summary {
+    width: 44px;
+    height: 44px;
+  }
+  /* New Vista is a page of its own on a phone. */
+  .vista-new-modal > .card.vista-dialog {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    margin: 0;
+  }
+  .vista-new-modal > .card.vista-dialog::before {
+    display: none;
+  }
+  .vista-new-modal form {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+  .vista-new-modal .vista-dialog-foot {
+    margin-top: auto;
+    flex-direction: column-reverse;
+  }
+  .vista-new-modal .vista-dialog-foot .add-btn {
+    width: 100%;
+  }
+  .vista-dialog-head {
+    padding: 12px 0;
+  }
+}
+
+.vista-dialog h2.vista-dialog-title {
+  font-size: 16px;
+}
+@media (max-width: 767px) {
+  .vista-stat {
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+}
+
+/* Shared bills, accounts and the Vista Overview (#402). */
+@layer components {
+  .vista-empty {
+    @apply text-sm text-ink-soft py-4;
+  }
+  .vista-short {
+    @apply block text-rust font-semibold;
+  }
+  .add-btn-dashed {
+    @apply inline-flex items-center justify-center min-h-9 px-4 rounded-md border border-dashed border-line bg-transparent text-accent text-xs font-semibold cursor-pointer hover:bg-accent/10;
+  }
+  .vista-list {
+    @apply flex flex-col;
+  }
+  .vista-list-foot {
+    @apply flex items-center justify-between gap-3 py-3;
+  }
+
+  .vista-bill {
+    @apply grid items-center gap-x-3 gap-y-1 py-3 border-t border-line text-sm;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name amount actions"
+      "due amount actions"
+      "from amount actions"
+      "split split split";
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    @apply hidden;
+  }
+  .vista-bill-name {
+    @apply text-left bg-transparent border-0 p-0 cursor-pointer text-ink truncate;
+    grid-area: name;
+  }
+  .vista-bill-due {
+    @apply text-ink-soft;
+    grid-area: due;
+  }
+  .vista-bill-from {
+    @apply text-ink-soft;
+    grid-area: from;
+  }
+  .vista-bill-split {
+    grid-area: split;
+  }
+  .vista-bill-amount {
+    @apply font-semibold text-right;
+    grid-area: amount;
+  }
+  .vista-bill-actions {
+    @apply flex gap-2 justify-end;
+    grid-area: actions;
+  }
+  .vista-bill-wrap.list-row-hidden {
+    @apply hidden;
+  }
+  .vista-split-chip {
+    @apply inline-flex items-center gap-1.5 min-h-7 px-3 rounded-full border-0 bg-accent/10 text-accent text-[11px] font-semibold cursor-pointer;
+  }
+  .vista-caret {
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .vista-split-chip[aria-expanded="true"] .vista-caret {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .vista-shares {
+    @apply bg-paper-dim rounded-md px-3 py-2 mb-2;
+  }
+  .vista-share {
+    @apply grid items-center gap-x-3 gap-y-1 py-1.5 text-sm;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "i name amount" "i bar bar" "i status status";
+  }
+  .vista-share .vista-initial {
+    grid-area: i;
+  }
+  .vista-share-name {
+    grid-area: name;
+  }
+  .vista-share-bar {
+    @apply flex items-center gap-3;
+    grid-area: bar;
+  }
+  .vista-share-bar .bar-track {
+    @apply flex-1 block;
+  }
+  .vista-share-amount {
+    @apply font-semibold text-right;
+    grid-area: amount;
+  }
+  .vista-share-status {
+    grid-area: status;
+  }
+
+  .vista-edit {
+    @apply bg-card border border-line rounded-lg p-3 my-2;
+  }
+  .vista-edit-title {
+    @apply font-semibold text-sm mb-2 md:hidden;
+  }
+  .vista-edit-fields {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .vista-edit-fields label > span:first-child {
+    @apply block text-[11px] uppercase tracking-wide font-semibold text-ink-soft mb-1;
+  }
+  .vista-f-name,
+  .vista-f-amount {
+    @apply col-span-2;
+  }
+  .vista-item-split {
+    @apply mt-2 max-w-sm;
+  }
+  .vista-edit-actions {
+    @apply flex justify-end gap-2 mt-3;
+  }
+  .vista-remove {
+    @apply mr-auto;
+  }
+
+  .vista-halves {
+    @apply flex flex-col;
+  }
+  .vista-total-head {
+    @apply flex items-center justify-between gap-3 pb-3 mb-3 border-b border-line;
+  }
+  .vista-total-amount {
+    @apply text-xl font-semibold text-accent;
+  }
+  .vista-account {
+    @apply flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-3 mb-3 text-sm text-ink no-underline hover:bg-paper-dim;
+  }
+  .vista-account-on {
+    @apply border-accent bg-accent/10;
+  }
+  .vista-account.list-row-hidden {
+    @apply hidden;
+  }
+  .vista-none {
+    @apply flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-soft border border-dashed border-line rounded-lg p-8 mb-5;
+  }
+  .vista-none strong {
+    @apply text-ink text-sm;
+  }
+  .vista-detail-head {
+    @apply flex items-start justify-between gap-3;
+  }
+  .vista-balance {
+    @apply text-2xl font-semibold my-3;
+  }
+  .vista-detail-actions {
+    @apply flex flex-wrap gap-2 mt-3;
+  }
+
+  .vista-warn {
+    @apply flex items-center gap-3 rounded-lg bg-rust-soft px-4 py-2.5 mb-4 text-xs;
+  }
+  .vista-warn strong {
+    @apply text-[13px];
+  }
+  .vista-warn-dot {
+    @apply w-2 h-2 shrink-0 rounded-full bg-rust;
+  }
+  .vista-mine {
+    @apply flex items-center justify-between gap-3 bg-card border border-accent rounded-lg px-5 py-3 mb-4;
+  }
+  .vista-stat-cards {
+    @apply grid grid-cols-1 md:grid-cols-3 gap-4 mb-4;
+  }
+  .vista-pair {
+    @apply grid grid-cols-1 lg:grid-cols-2 lg:gap-x-4;
+  }
+  .vista-person {
+    @apply flex items-center gap-3 py-2.5 border-b border-line text-sm;
+  }
+  .vista-viewall {
+    @apply mt-auto pt-4 text-sm font-semibold text-accent no-underline max-md:text-center;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vista-halves {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+    min-height: calc(100% - 96px);
+  }
+  .vista-main,
+  .vista-aside {
+    height: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .vista-bill {
+    grid-template-columns: minmax(0, 2fr) 5rem minmax(0, 1fr) minmax(0, 1fr) 7rem 11rem;
+    grid-template-areas: "name due from split amount actions";
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    display: grid;
+  }
+  .vista-bill-head {
+    @apply border-t-0 text-[11px] uppercase tracking-wide font-semibold text-ink-soft py-2;
+  }
+  .vista-bill-head > * {
+    grid-area: auto;
+  }
+  .vista-bill-head,
+  .vista-bill-total {
+    grid-template-areas: none;
+  }
+  .vista-bill-total {
+    @apply font-semibold;
+  }
+  .vista-bill.vista-editing {
+    display: none;
+  }
+  .vista-share {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) 7rem 6rem;
+    grid-template-areas: "i name bar amount status";
+  }
+  .vista-share-status {
+    justify-self: end;
+  }
+  .vista-edit-fields {
+    grid-template-columns: minmax(0, 2fr) 5rem minmax(0, 1.2fr) minmax(0, 1.2fr) 8rem;
+  }
+  .vista-f-name,
+  .vista-f-amount {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .add-btn-dashed {
+    min-height: 44px;
+  }
+  /* Add and edit open as a bottom sheet, like the personal pages'. */
+  .vista-edit:not(.hidden) {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 45;
+    margin: 0;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  }
+  .vista-edit .field,
+  .vista-edit .money {
+    min-height: 44px;
+  }
+  .vista-detail {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    max-height: 88dvh;
+    overflow-y: auto;
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  }
+}
+
+.vista-shares .vista-chip-sent {
+  background: var(--color-card);
+}
+@media (max-width: 767px) {
+  .vista-split-chip {
+    background: transparent;
+    padding-inline: 0;
+    font-size: 12px;
+    min-height: 32px;
+  }
+}
+
+/* Shared goals (#403). */
+.vista-goal.list-row-hidden {
+  display: none;
+}
+.vista-dialog {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.vista-put-in:last-of-type {
+  border-bottom: 0;
+}
+
+/* A Vista on the personal Cash Flow and Overview */
+@layer components {
+  .vista-pill {
+    @apply inline-block align-[1px] ml-1.5 px-2 rounded-full bg-accent/10 text-accent text-[10.5px] leading-4 font-semibold;
+  }
+  .cf-vista {
+    @apply bg-accent/10 text-accent;
+  }
+  .cf-offer {
+    border-color: var(--color-accent);
+  }
+  .cf-offer h3 {
+    @apply font-bold;
+    font-size: 0.9375rem;
+  }
+  .cf-offer form {
+    @apply mt-2 mb-1.5;
+  }
+  .cf-offer-label {
+    @apply block mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .cf-offer-line {
+    @apply flex gap-2 max-md:flex-col;
+  }
+  .cf-offer-line > .field,
+  .cf-offer-line > .badge-select {
+    @apply flex-1 min-w-0;
+  }
+  .cf-offer-line .badge-select > .field {
+    @apply w-full;
+  }
+  .cf-offer-line .badge-select.has-badge > .field {
+    padding-left: 1.875rem;
+  }
+  .cf-offer-line .add-btn {
+    @apply shrink-0 justify-center max-md:h-11;
+  }
+}
+
+/* Receipts on a share, and the owner's look at them */
+@layer components {
+  .cf-why-rejected {
+    @apply text-rust;
+  }
+  .led.cf-table tbody tr:has(+ .cf-receipts-row) td {
+    border-bottom: 0;
+  }
+  .cf-receipts {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .cf-file {
+    @apply inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-md border border-line text-xs;
+  }
+  .cf-file a {
+    @apply inline-flex items-center gap-1.5 min-w-0;
+  }
+  .cf-file a span {
+    @apply max-w-40 truncate;
+  }
+  .cf-file button {
+    @apply w-6 h-6 text-ink-soft cursor-pointer;
+  }
+  .cf-attach {
+    @apply inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-dashed border-line text-xs font-semibold text-accent cursor-pointer;
+  }
+  .cf-attach:focus-within {
+    @apply outline-2 outline-accent;
+  }
+  @media (max-width: 767px) {
+    .led tbody tr.cf-receipts-row {
+      display: block;
+      margin: 0 0 0.25rem;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .led tbody tr.cf-receipts-row td {
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+    .led tbody tr.cf-receipts-row td:first-child {
+      display: none;
+    }
+    .cf-receipts {
+      @apply p-2 rounded-lg bg-paper-dim;
+    }
+  }
+  .vista-link {
+    @apply text-xs font-semibold text-accent cursor-pointer;
+  }
+  .vista-receipt {
+    @apply flex items-center justify-center min-h-24 rounded-md border border-dashed border-line text-xs font-semibold text-accent overflow-hidden;
+  }
+  .vista-receipt img {
+    @apply w-full max-h-52 object-contain;
+  }
+  .vista-facts {
+    @apply grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 my-2.5 text-xs;
+  }
+  .vista-facts dt {
+    @apply text-ink-soft;
+  }
+  .vista-facts dd {
+    @apply font-semibold text-right min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .vista-rejected {
+    @apply rounded-lg bg-rust-soft px-3 py-2 text-xs mb-2.5;
+  }
+  .vista-choices {
+    @apply grid grid-cols-2 gap-2;
+  }
+  .vista-choices > button {
+    @apply justify-center text-center;
+  }
+  .vista-reject {
+    @apply text-rust border-rust;
+  }
+  .vista-reject-confirm {
+    @apply min-h-8 px-3 rounded-md bg-rust text-card text-xs font-semibold cursor-pointer;
+  }
+}
+
+/* A partly sent share's note must not squeeze the phone's member row. */
+@layer components {
+  @media (max-width: 767px) {
+    .vista-status {
+      max-width: 9rem;
+    }
+    .vista-status .vista-sub {
+      text-align: right;
+    }
+    .vista-progress .num {
+      white-space: nowrap;
+    }
+  }
+}
+
+/* Phone Members: the search sits under the month's three figures. */
+@layer components {
+  @media (max-width: 767px) {
+    [data-list="vista-members"] {
+      @apply flex flex-col;
+    }
+    [data-list="vista-members"] > .section-title {
+      display: contents;
+    }
+    [data-list="vista-members"] > .section-title > span {
+      @apply mb-3;
+      order: -2;
+    }
+    [data-list="vista-members"] > .vista-stats {
+      order: -1;
+    }
+    [data-list="vista-members"] .vista-search {
+      @apply mb-2;
+    }
+  }
+}

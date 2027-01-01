@@ -165,6 +165,10 @@
     const noMatch = list.querySelector(".list-nomatch");
     if (noMatch) noMatch.classList.toggle("hidden", !(rows.length && !shown.length));
     renderPager(list, shown.length, current.page, pages);
+
+    // A search box outlives nothing: a re-render hands it its text back.
+    const search = list.querySelector("[data-list-search]");
+    if (search && search !== document.activeElement) search.value = current.filters[search.dataset.listSearch]?.value || "";
   }
 
   // --- Segmented control ----------------------------------------------------
@@ -365,6 +369,14 @@
   document.addEventListener("input", (evt) => {
     const dialog = evt.target.closest("[data-filter-dialog]");
     if (dialog) countMatching(dialog);
+    const search = evt.target.closest("[data-list-search]");
+    if (search) {
+      const list = search.closest("[data-list]");
+      const current = listState(list.dataset.list);
+      current.filters[search.dataset.listSearch] = { type: "text", value: search.value };
+      current.page = 1;
+      render(list);
+    }
   });
 
   document.addEventListener("keydown", (evt) => {

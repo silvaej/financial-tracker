@@ -57,6 +57,140 @@
     {% endif %}
   </select>
 {% endmacro %}
+{# A share of a Vista: its amount is worked out, so it has no edit. #}
+{% macro share_row(move) %}
+  {% set share = move.share %}
+  <tr class="row-card row-move cf-row{{ ' cf-sent' if move.sent }}">
+    <td data-label="Sent">
+      <label class="cf-tick">
+        <input type="checkbox"
+               {{ "checked" if move.sent }}
+               {{ "disabled" if not share.member }}
+               aria-label="Mark {{ macros.peso(move.amount) }} to {{ move.name }} as sent"
+               hx-patch="{{ move.url }}/sent"
+               hx-vals='{"sent": "{{ "false" if move.sent else "true" }}"}'
+               {{ swaps() }}>
+      </label>
+    </td>
+    <td data-label="Name">
+      <div class="cf-to">
+        <span class="cf-arrow" aria-hidden="true">→</span>
+        <span class="badge badge-md cf-vista" aria-hidden="true">{{ share.vista.name[:1]|upper }}</span>
+        <span class="cf-to-text">
+          <span class="cf-to-name">{{ move.name }} <span class="vista-pill">Vista</span></span>
+          {% if share.rejected %}
+            <span class="cf-why cf-why-rejected">{{ share.rejected }}</span>
+          {% else %}
+            <span class="cf-why">{{ share.note }}</span>
+          {% endif %}
+        </span>
+      </div>
+    </td>
+    <td data-label="Due">{{ chip(move.chip) }}</td>
+    <td class="num" data-label="Amount">
+      <span class="cf-amount">
+        {{ macros.peso(move.amount) }}
+        <button type="button"
+                class="icon-btn max-md:hidden"
+                title="Copy amount"
+                aria-label="Copy amount"
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
+      </span>
+    </td>
+    <td class="led-actions">
+      <div class="view-{{ move.key }} flex items-center justify-end gap-1">
+        <button type="button"
+                class="icon-btn md:hidden"
+                title="Copy amount"
+                aria-label="Copy amount"
+                data-copy="{{ '%.2f'|format(move.amount) }}">{{ macros.icon_copy() }}</button>
+        {% if share.member and share.account.qr_data %}
+          <button type="button"
+                  class="icon-btn js-qr-trigger"
+                  title="View QR code"
+                  aria-label="View {{ share.account.name }}'s QR code"
+                  data-qr-url="/vista/{{ share.vista.id }}/accounts/{{ share.account.id }}/qr"
+                  data-qr-name="{{ share.account.name }}"
+                  data-qr-amount="{{ macros.peso(move.amount) }}">{{ macros.icon_qr() }}</button>
+        {% endif %}
+        <button type="button"
+                class="icon-btn"
+                title="Remove from this payout"
+                aria-label="Remove from this payout"
+                hx-delete="{{ move.url }}"
+                {% if move.confirm %}hx-confirm="Remove {{ share.vista.name }} from this payout? What you marked sent goes back to not sent."{% endif %}
+                {{ swaps() }}>{{ macros.icon_cancel() }}</button>
+      </div>
+    </td>
+  </tr>
+  {% if share.member %}
+    <tr class="cf-receipts-row">
+      <td></td>
+      <td colspan="4">
+        <div class="cf-receipts">
+          {% for id, name in share.receipts %}
+            <span class="cf-file">
+              <a href="{{ move.url }}/receipts/{{ id }}"
+                 target="_blank"
+                 rel="noopener">{{ macros.icon_paperclip() }} <span>{{ name }}</span></a>
+              <button type="button"
+                      aria-label="Remove {{ name }}"
+                      title="Remove {{ name }}"
+                      hx-delete="{{ move.url }}/receipts/{{ id }}"
+                      {{ swaps() }}>×</button>
+            </span>
+          {% endfor %}
+          <form hx-post="{{ move.url }}/receipts"
+                hx-encoding="multipart/form-data"
+                hx-trigger="change"
+                {{ swaps() }}>
+            <label class="cf-attach">
+              {{ macros.icon_paperclip() }} Attach receipt
+              <input class="sr-only"
+                     type="file"
+                     name="receipt"
+                     multiple
+                     accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
+                     aria-label="Attach receipt to {{ move.name }}">
+            </label>
+          </form>
+          <span class="cf-sub">Optional · only you and the owner can see it</span>
+        </div>
+      </td>
+    </tr>
+  {% endif %}
+{% endmacro %}
+{% macro offer_panel(data) %}
+  {% for offer in data.offers %}
+    <section class="section cf-offer"
+             aria-label="Add {{ offer.vista.name }} to this payout">
+      <h3>Add {{ offer.vista.name }} to this payout</h3>
+      <div>
+        Your {{ offer.month_name }} share is <strong class="num">{{ macros.peso(offer.total) }}</strong>
+      </div>
+      <div class="cf-sub">{{ offer.parts }}</div>
+      <form autocomplete="off"
+            hx-post="/cashflow/{{ data.payout_id }}/shares"
+            {{ swaps() }}>
+        <input type="hidden" name="vista_id" value="{{ offer.vista.id }}">
+        <label class="cf-offer-label"
+               for="offer-{{ data.payout_id }}-{{ offer.vista.id }}">From</label>
+        <div class="cf-offer-line">
+          <select class="field"
+                  id="offer-{{ data.payout_id }}-{{ offer.vista.id }}"
+                  name="from_channel_id"
+                  required>
+            {% for channel in channels %}
+              {{ macros.channel_option(channel, data.receiving_channel and channel.id == data.receiving_channel.id) }}
+            {% endfor %}
+          </select>
+          <button type="submit" class="add-btn">Add to {{ offer.day }}</button>
+        </div>
+      </form>
+      <div class="cf-sub">Only you see the account and payout you pick</div>
+    </section>
+  {% endfor %}
+{% endmacro %}
 {% macro move_row(move, payout_id) %}
   <tr class="row-card row-move cf-row{{ ' cf-sent' if move.sent }}"
       data-sheet-title="Edit transfer"
@@ -332,6 +466,12 @@
                   <span class="num">{{ "✓ " if move.sent }}{{ macros.peso(move.amount) }}</span>
                 </button>
               {% endfor %}
+              {% for move in node.shares %}
+                <div class="map-row">
+                  <span>{{ move.name }} · {{ move.share.vista.name }}</span>
+                  <span class="num">{{ "✓ " if move.sent }}{{ macros.peso(move.amount) }}</span>
+                </div>
+              {% endfor %}
               {% if node.step %}<span class="map-step"
                                       aria-label="Step {{ node.step }}">{{ node.step }}</span>{% endif %}
             </div>
@@ -451,6 +591,7 @@
             </div>
             <div class="cf-progress">{{ data.progress }}</div>
           </section>
+          {{ offer_panel(data) }}
           {{ shortfall(data) }}
           {% for step in data.steps %}
             <section class="section cf-step{{ ' cf-step-done' if step.all_sent }}">
@@ -490,7 +631,9 @@
                     <col class="cf-col-actions">
                   </colgroup>
                   <tbody>
-                    {% for move in step.moves %}{{ move_row(move, data.payout_id) }}{% endfor %}
+                    {% for move in step.moves %}
+                      {{ share_row(move) if move.share is defined else move_row(move, data.payout_id) }}
+                    {% endfor %}
                   </tbody>
                 </table>
               </div>

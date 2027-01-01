@@ -1,0 +1,128 @@
+{# The space switcher and the New Vista dialog, drawn once by base.html. #}
+{% import "vista/macros.html" as vm with context %}
+{% set mine = current_user.vista_memberships %}
+{% set here = request.state.space.vista_id if request.state.space is defined else none %}
+{% set full = mine|length >= 3 %}
+<div class="space-overlay hidden" id="space-menu">
+  <div class="space-panel"
+       role="dialog"
+       aria-modal="true"
+       aria-label="Switch space">
+    <div class="space-title">Switch space</div>
+    <a class="space-item{{ ' space-item-on' if not here else '' }}" href="/">
+      {{ vm.initial(current_user.display_name or current_user.email, "lg", true) }}
+      <span class="space-text"><span>Personal</span><small>Only you</small></span>
+      <span class="space-check">{{ "✓" if not here else "" }}</span>
+    </a>
+    {% if mine %}<div class="sheet-divider"></div>{% endif %}
+    {% for membership in mine %}
+      {% set count = membership.vista.current_members|length %}
+      <a class="space-item{{ ' space-item-on' if here == membership.vista_id else '' }}"
+         href="/vista/{{ membership.vista_id }}">
+        {{ vm.initial(membership.vista.name, "lg") }}
+        <span class="space-text">
+          <span>{{ membership.vista.name }}</span>
+          <small>{{ "Owner" if membership.is_owner else "Member" }} · {{ count }} member{{ "" if count == 1 else "s" }}</small>
+        </span>
+        <span class="space-check">{{ "✓" if here == membership.vista_id else "" }}</span>
+      </a>
+    {% endfor %}
+    <div class="sheet-divider"></div>
+    <button type="button"
+            class="space-item space-new js-new-vista"
+            {% if full %}disabled title="All 3 Vistas are in use"{% endif %}>
+      <span class="vista-initial vista-initial-lg vista-initial-quiet"
+            aria-hidden="true">+</span>
+      <span class="space-text">
+        <span><span class="max-md:hidden">+&nbsp;</span>New Vista</span>
+        <small>{{ "All 3 Vistas are in use" if full else mine|length ~ " of 3 used" }}</small>
+      </span>
+    </button>
+  </div>
+</div>
+{% if not full %}
+  {% set nth = ["1st", "2nd", "3rd"][mine|length] %}
+  <div id="new-vista-modal"
+       class="modal-overlay vista-new-modal fixed inset-0 z-50 hidden items-center justify-center bg-black/50">
+    <div class="card vista-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-label="New Vista">
+      <form id="new-vista-form"
+            autocomplete="off"
+            hx-post="/vista"
+            hx-target="this"
+            hx-swap="outerHTML">
+        <div class="vista-dialog-head">
+          <h2 class="vista-dialog-title">
+            New Vista
+            <span class="info-wrap">
+              <button type="button" class="info" aria-label="About New Vista">
+                <svg class="w-4 h-4"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path stroke-linecap="round" d="M12 11v5M12 8h.01" />
+                </svg>
+              </button>
+              <span class="info-tip" role="tooltip">A shared space for bills and goals</span>
+            </span>
+          </h2>
+          <button type="button"
+                  class="vista-close js-close-new-vista"
+                  aria-label="Close">
+            <span class="max-md:hidden">×</span><span class="md:hidden">Cancel</span>
+          </button>
+        </div>
+        <label class="vista-label" for="new-vista-name">Vista name</label>
+        <input class="field"
+               id="new-vista-name"
+               type="text"
+               name="name"
+               maxlength="60"
+               placeholder="Vista name"
+               required>
+        <div class="vista-label">Currency</div>
+        <p class="text-sm">{{ currency_label }}</p>
+        <p class="vista-sub">All members use the same currency</p>
+        <div class="vista-label">Default split</div>
+        <input type="hidden" name="split" value="equal">
+        <div class="vista-kinds vista-kinds-row"
+             role="group"
+             aria-label="Default split">
+          <button type="button"
+                  class="vista-kind"
+                  data-split="equal"
+                  aria-pressed="true"
+                  data-hint="Everyone pays the same. Any bill or goal can use a different split.">Equal</button>
+          <button type="button"
+                  class="vista-kind"
+                  data-split="percent"
+                  aria-pressed="false"
+                  data-hint="You set each member’s percentage in Members after they join.">Percentages</button>
+          <button type="button"
+                  class="vista-kind"
+                  data-split="fixed"
+                  aria-pressed="false"
+                  data-hint="You set each member’s amount in Members after they join.">Fixed amounts</button>
+          <button type="button"
+                  class="vista-kind"
+                  data-split="per_bill"
+                  aria-pressed="false"
+                  data-hint="You choose the split on each bill and goal you add.">Per bill</button>
+        </div>
+        <p class="vista-sub vista-hint">Everyone pays the same. Any bill or goal can use a different split.</p>
+        <p class="vista-sub mt-3">You get an invite link after you create it. Members see only what is shared, never your personal ledger.</p>
+        <div class="vista-dialog-foot">
+          <p class="vista-sub">This is your {{ nth }} of 3 Vistas. You will be its owner.</p>
+          <button type="button"
+                  class="btn-secondary vista-btn js-close-new-vista max-md:hidden">Cancel</button>
+          <button type="submit" class="add-btn vista-btn" disabled>Create Vista</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endif %}

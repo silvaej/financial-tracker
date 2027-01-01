@@ -1,0 +1,11 @@
+{% import "vista/macros.html" as vm with context %}
+<div class="vista-ready">
+  <h2 class="vista-dialog-title">{{ vista.name }} is ready</h2>
+  <p class="vista-sub">Send this link to the people you want in it.</p>
+  <div class="vista-label">Invite members</div>
+  {{ vm.invite_link(vista, request) }}
+  <p class="vista-sub">They need a Vantage account. They see only what is shared, never your personal ledger.</p>
+  <div class="modal-actions flex justify-end">
+    <a class="add-btn vista-btn" href="/vista/{{ vista.id }}">Go to {{ vista.name }}</a>
+  </div>
+</div>

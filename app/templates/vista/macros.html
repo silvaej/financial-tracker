@@ -1,0 +1,125 @@
+{% import "macros.html" as macros with context %}
+{% from "macros.html" import info_title, page_brand with context %}
+{# A Vista page's header: title with its description behind the info icon, and
+   an optional pill on the right. #}
+{% macro head(title, description, pill=none) %}
+  <div class="page-head">
+    <div>{{ info_title(title, description) }}</div>
+    {% if pill %}<span class="pill vista-head-pill">{{ pill }}</span>{% endif %}
+    {{ page_brand() }}
+  </div>
+{% endmacro %}
+{# A person's or a space's initial in a round badge. #}
+{% macro initial(name, size="md", quiet=false) %}
+  <span class="vista-initial vista-initial-{{ size }}{{ ' vista-initial-quiet' if quiet else '' }}"
+        aria-hidden="true">{{ (name|trim)[:1]|upper or "?" }}</span>
+{% endmacro %}
+{% macro invite_link(vista, request) %}
+  {% set link = request.base_url|string|trim('/') ~ "/vista/join/" ~ vista.invite_token %}
+  <div class="vista-invite">
+    <input class="field"
+           type="text"
+           readonly
+           value="{{ link }}"
+           aria-label="Invite link">
+    <button type="button"
+            class="btn-secondary vista-btn js-copy-invite"
+            data-copy-text="{{ link }}">Copy</button>
+  </div>
+{% endmacro %}
+{# The owner's look at one share's receipt. `open` draws it already showing. #}
+{% macro receipt_dialog(check, base, open=none) %}
+  {% set whose = "Your" if check.name == "You" else check.name ~ "’s" %}
+  <div id="receipt-{{ check.id }}"
+       class="modal-overlay vista-modal fixed inset-0 z-50 hidden items-center justify-center bg-black/50"
+       {% if open == check.id %}data-open{% endif %}>
+    <div class="card vista-dialog"
+         role="dialog"
+         aria-modal="true"
+         aria-label="Check {{ whose|lower if check.name == 'You' else whose }} receipt">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="vista-dialog-title">{{ whose }} receipt</h2>
+        <button type="button"
+                class="icon-btn js-close-dialog"
+                aria-label="Close receipt">×</button>
+      </div>
+      {% for id, name, pdf in check.files %}
+        <a class="vista-receipt"
+           href="{{ base }}/receipts/{{ id }}"
+           target="_blank"
+           rel="noopener">
+          {% if pdf %}
+            <span>Open {{ name }}</span>
+          {% else %}
+            <img src="{{ base }}/receipts/{{ id }}"
+                 alt="Receipt {{ name }}"
+                 loading="lazy">
+          {% endif %}
+        </a>
+      {% endfor %}
+      <dl class="vista-facts">
+        <dt>Amount sent</dt>
+        <dd class="num">
+          {{ macros.peso(check.amount) }}
+        </dd>
+        <dt>Paid into</dt>
+        <dd>
+          {{ check.account }}
+        </dd>
+        <dt>Marked sent</dt>
+        <dd>
+          {{ check.marked }}
+        </dd>
+        <dt>File{{ 's' if check.files|length > 1 }}</dt>
+        <dd>
+          {{ check.files|map(attribute=1)|join(", ") }}
+        </dd>
+      </dl>
+      {% if check.rejected %}
+        <div class="vista-rejected" role="status">
+          <strong>You rejected this share</strong>
+          <div>{{ "Reason: " ~ check.reason if check.reason else "No reason given" }}</div>
+        </div>
+        <div class="vista-choices">
+          <button type="button"
+                  class="btn-secondary"
+                  hx-delete="{{ base }}/transfers/{{ check.id }}/reject"
+                  hx-target="#vista-page"
+                  hx-swap="outerHTML">Undo rejection</button>
+          <button type="button" class="btn-secondary js-close-dialog">Close</button>
+        </div>
+      {% else %}
+        <div class="vista-choices" id="receipt-idle-{{ check.id }}">
+          <button type="button" class="btn-secondary js-close-dialog">Close</button>
+          <button type="button"
+                  class="btn-secondary vista-reject"
+                  data-show="receipt-ask-{{ check.id }}"
+                  data-hide="receipt-idle-{{ check.id }}">Reject share</button>
+        </div>
+        <form id="receipt-ask-{{ check.id }}"
+              class="hidden"
+              autocomplete="off"
+              hx-post="{{ base }}/transfers/{{ check.id }}/reject"
+              hx-target="#vista-page"
+              hx-swap="outerHTML">
+          <input class="field"
+                 type="text"
+                 name="reason"
+                 maxlength="200"
+                 placeholder="Reason (optional)"
+                 aria-label="Reason for rejecting">
+          <p class="vista-sub">
+            {{ whose }} {{ check.account }} transfer goes back to not sent, and {{ macros.peso(check.amount) }} comes off the balance
+          </p>
+          <div class="vista-choices">
+            <button type="button"
+                    class="btn-secondary"
+                    data-show="receipt-idle-{{ check.id }}"
+                    data-hide="receipt-ask-{{ check.id }}">Cancel</button>
+            <button type="submit" class="vista-reject-confirm">Reject share</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endmacro %}

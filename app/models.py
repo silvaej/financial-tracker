@@ -13,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    and_,
     false,
     func,
 )
@@ -464,3 +465,202 @@ class OnboardingNudge(Base):
     dismissed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
+
+
+# -- Vantage Vista (#400) -----------------------------------------------------
+# Shared records get their own tables: a row with no user in the personal ones
+# counts as an orphan, which manage_users.py can hand to one person.
+
+
+class Vista(Base):
+    __tablename__ = "vistas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False)
+    invite_token: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_on: Mapped[PyDate] = mapped_column(nullable=False)
+
+    current_members: Mapped[list["VistaMember"]] = relationship(
+        primaryjoin="and_(VistaMember.vista_id == Vista.id, VistaMember.left_on.is_(None))",
+        viewonly=True,
+    )
+
+
+class VistaMember(Base):
+    """Someone who is, or was, in a Vista. The row outlives leaving (and account
+    deletion) so what they put in stays under their name."""
+
+    __tablename__ = "vista_members"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vista_id: Mapped[int] = mapped_column(ForeignKey("vistas.id"), nullable=False, index=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_owner: Mapped[bool] = mapped_column(default=False)
+    joined_on: Mapped[PyDate] = mapped_column(nullable=False)
+    left_on: Mapped[PyDate | None] = mapped_column(nullable=True)
+    # The first month this member pays a part of the shares.
+    pays_from: Mapped[PyDate] = mapped_column(nullable=False)
+
+    vista: Mapped[Vista] = relationship()
+
+
+class VistaAccount(Base):
+    __tablename__ = "vista_accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vista_id: Mapped[int] = mapped_column(ForeignKey("vistas.id"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    account_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    # NULL means held jointly.
+    holder_id: Mapped[int | None] = mapped_column(ForeignKey("vista_members.id"), nullable=True)
+    start_amount: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    qr_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    qr_mimetype: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    holder: Mapped[VistaMember | None] = relationship()
+
+
+class VistaCorrection(Base):
+    __tablename__ = "vista_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("vista_accounts.id"), nullable=False, index=True
+    )
+    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    made_on: Mapped[PyDate] = mapped_column(nullable=False)
+    member_id: Mapped[int] = mapped_column(ForeignKey("vista_members.id"), nullable=False)
+
+
+class VistaItem(Base):
+    """A shared bill or goal. `amount` is what it costs each month; a bill also
+    has a due day and a goal a target."""
+
+    __tablename__ = "vista_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vista_id: Mapped[int] = mapped_column(ForeignKey("vistas.id"), nullable=False, index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("vista_accounts.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(4), nullable=False)  # "bill" or "goal"
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    due_day: Mapped[int | None] = mapped_column(nullable=True)
+    target: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    starts: Mapped[PyDate] = mapped_column(nullable=False)
+    # The first month it no longer counts, once removed.
+    ends: Mapped[PyDate | None] = mapped_column(nullable=True)
+
+    account: Mapped[VistaAccount] = relationship()
+
+
+class VistaSplit(Base):
+    """How the default (no item) or one bill or goal is split, from a month on.
+    A change waits until every member it lists has accepted it."""
+
+    __tablename__ = "vista_splits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vista_id: Mapped[int] = mapped_column(ForeignKey("vistas.id"), nullable=False, index=True)
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("vista_items.id"), nullable=True)
+    # "equal", "percent", "fixed", "per_bill" (default only) or "default" (an
+    # item going back to the Vista's).
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)  # pending, active, dropped
+    starts: Mapped[PyDate] = mapped_column(nullable=False)
+    proposed_by: Mapped[int] = mapped_column(ForeignKey("vista_members.id"), nullable=False)
+
+    shares: Mapped[list["VistaSplitShare"]] = relationship(cascade="all, delete-orphan")
+
+
+class VistaSplitShare(Base):
+    __tablename__ = "vista_split_shares"
+    __table_args__ = (UniqueConstraint("split_id", "member_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    split_id: Mapped[int] = mapped_column(ForeignKey("vista_splits.id"), nullable=False)
+    member_id: Mapped[int] = mapped_column(ForeignKey("vista_members.id"), nullable=False)
+    # A percentage or an amount, by the split's kind; unused when equal.
+    value: Mapped[float] = mapped_column(Numeric(10, 2), default=0)
+    accepted: Mapped[bool] = mapped_column(default=False)
+    declined: Mapped[bool] = mapped_column(default=False)
+
+
+class VistaTransfer(Base):
+    """One member's payment into one shared account for one month. The payout
+    and account it comes from are that member's own, and private to them."""
+
+    __tablename__ = "vista_transfers"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vista_id: Mapped[int] = mapped_column(ForeignKey("vistas.id"), nullable=False, index=True)
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("vista_members.id"), nullable=False, index=True
+    )
+    account_id: Mapped[int] = mapped_column(ForeignKey("vista_accounts.id"), nullable=False)
+    month: Mapped[PyDate] = mapped_column(nullable=False)
+    payout_id: Mapped[int | None] = mapped_column(ForeignKey("payouts.id"), nullable=True)
+    from_channel_id: Mapped[int | None] = mapped_column(ForeignKey("channels.id"), nullable=True)
+    # Fixed when marked sent; an unsent transfer is worth what is still owed.
+    amount: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    sent_on: Mapped[PyDate | None] = mapped_column(nullable=True)
+    rejected: Mapped[bool] = mapped_column(default=False)
+    reject_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    account: Mapped[VistaAccount] = relationship()
+    member: Mapped[VistaMember] = relationship()
+    items: Mapped[list["VistaTransferItem"]] = relationship(cascade="all, delete-orphan")
+    receipts: Mapped[list["VistaReceipt"]] = relationship(cascade="all, delete-orphan")
+
+
+class VistaTransferItem(Base):
+    """What a sent transfer covered."""
+
+    __tablename__ = "vista_transfer_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(
+        ForeignKey("vista_transfers.id"), nullable=False, index=True
+    )
+    item_id: Mapped[int] = mapped_column(ForeignKey("vista_items.id"), nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+
+
+class VistaReceipt(Base):
+    __tablename__ = "vista_receipts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    transfer_id: Mapped[int] = mapped_column(
+        ForeignKey("vista_transfers.id"), nullable=False, index=True
+    )
+    filename: Mapped[str] = mapped_column(String(100), nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    mimetype: Mapped[str] = mapped_column(String(50), nullable=False)
+
+
+class VistaBillPayment(Base):
+    """A bill marked paid from its shared account for one month."""
+
+    __tablename__ = "vista_bill_payments"
+    __table_args__ = (UniqueConstraint("item_id", "month"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("vista_items.id"), nullable=False)
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("vista_accounts.id"), nullable=False, index=True
+    )
+    month: Mapped[PyDate] = mapped_column(nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
+    paid_on: Mapped[PyDate] = mapped_column(nullable=False)
+
+
+# The spaces a user can switch to, for the menu base.html draws on every page.
+User.vista_memberships = relationship(
+    VistaMember,
+    primaryjoin=and_(VistaMember.user_id == User.id, VistaMember.left_on.is_(None)),
+    order_by=VistaMember.id,
+    viewonly=True,
+)

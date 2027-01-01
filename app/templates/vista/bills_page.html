@@ -1,0 +1,108 @@
+{% import "macros.html" as macros with context %}
+{% import "vista/macros.html" as vm with context %}
+{% from "vista/bill_form.html" import bill_form with context %}
+{% set base = "/vista/" ~ vista.id %}
+<div id="vista-page">
+  {{ vm.head('Bills', 'Bills everyone in this Vista shares') }}
+  <div class="card summary-card phone-only">
+    <div class="card-label">Bills a month</div>
+    <div class="card-value">{{ macros.peso(monthly) }}</div>
+  </div>
+  <div class="section vista-list" data-list="vista-bills">
+    <div class="section-title">
+      <span>
+        Shared bills
+        <span class="vista-sub block font-normal max-md:hidden">Split between {{ members|length }} member{{ "" if members|length == 1 else "s" }}</span>
+        <span class="vista-sub block font-normal md:hidden">Tap a bill to change it</span>
+      </span>
+      <span class="pill">{{ bills|length }} bill{{ "" if bills|length == 1 else "s" }}<span class="max-md:hidden"> · {{ macros.peso(monthly) }} a month</span></span>
+    </div>
+    {% if bills %}
+      <div class="vista-bill vista-bill-head">
+        <span>Bill</span><span>Due</span><span>Paid from</span><span>Split</span><span class="text-right">Amount</span><span></span>
+      </div>
+    {% elif not accounts %}
+      <p class="vista-empty">Add a <a class="text-accent font-semibold"
+                                      href="{{ base }}/accounts">shared account</a> first, so bills have somewhere to be paid from.</p>
+    {% else %}
+      <p class="vista-empty">No shared bills yet</p>
+    {% endif %}
+    {% for bill in bills %}
+      {% set item = bill.item %}
+      {% set split = bill.split %}
+      <div class="vista-bill-wrap" data-row data-key="{{ item.id }}">
+        <div class="vista-bill" data-view="bill-edit-{{ item.id }}">
+          <button type="button"
+                  class="vista-bill-name"
+                  data-edit="bill-edit-{{ item.id }}">{{ item.name }}</button>
+          <span class="vista-bill-due">
+            <span class="md:hidden">Due </span>{{ bill.due.strftime("%b") }} {{ bill.due.day }}<span class="md:hidden"> · {{ split.short_label }}</span>
+          </span>
+          <span class="vista-bill-from">
+            {{ item.account.name }}
+            {% if bill.short %}<span class="vista-short">Short {{ macros.peso(bill.short) }}</span>{% endif %}
+          </span>
+          <span class="vista-bill-split">
+            <button type="button"
+                    class="vista-split-chip"
+                    data-toggle="bill-shares-{{ item.id }}"
+                    aria-expanded="false"
+                    aria-controls="bill-shares-{{ item.id }}">
+              <span class="max-md:hidden">{{ split.label }}</span>
+              <span class="md:hidden">All {{ members|length }} shares</span>
+              <span class="vista-caret" aria-hidden="true"></span>
+            </button>
+            {% if split.pending %}<span class="vista-sub block">New split waiting</span>{% endif %}
+          </span>
+          <span class="vista-bill-amount num">{{ macros.peso(item.amount) }}</span>
+          <span class="vista-bill-actions">
+            <button type="button"
+                    class="btn-secondary vista-btn"
+                    {% if me.is_owner and not bill.short %} hx-post="{{ base }}/bills/{{ item.id }}/paid" hx-vals='{"month": "{{ bill.month }}", "paid": {{ "false" if bill.paid else "true" }}}' hx-target="#vista-page" hx-swap="outerHTML" {% else %}disabled{% endif %}>{{ "Paid ✓" if bill.paid else "Mark paid" }}</button>
+            <button type="button"
+                    class="btn-secondary vista-btn max-md:hidden"
+                    data-edit="bill-edit-{{ item.id }}">Edit</button>
+          </span>
+        </div>
+        <div class="vista-shares hidden" id="bill-shares-{{ item.id }}">
+          {% for row in split.rows %}
+            <div class="vista-share">
+              {{ vm.initial(row.member.name) }}
+              <span class="vista-share-name">{{ names[row.member.id] }}</span>
+              <span class="vista-share-bar">
+                <span class="bar-track"><span class="bar-fill block"
+                                              style="width: {{ 100 if row.status == 'Sent' else 0 }}%"></span></span>
+                <span class="vista-sub">{{ row.pct }}%</span>
+              </span>
+              <span class="vista-share-amount num">{{ macros.peso(row.amount) }}</span>
+              <span class="vista-share-status">
+                {% for check in row.checks %}
+                  <button type="button"
+                          class="vista-link"
+                          data-dialog="receipt-{{ check.id }}"
+                          aria-label="Check {{ 'your' if check.name == 'You' else check.name ~ '’s' }} receipt">Check receipt</button>
+                {% endfor %}
+                <span class="vista-chip vista-chip-{{ row.status|lower|replace(' ', '-') }}">{{ row.status }}</span>
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+        {{ bill_form(bill, members, names, accounts, split_options) }}
+      </div>
+    {% endfor %}
+    {% if bills %}
+      <div class="vista-bill vista-bill-total max-md:hidden">
+        <span>Total a month</span><span></span><span></span><span></span><span class="text-right num">{{ macros.peso(monthly) }}</span><span></span>
+      </div>
+    {% endif %}
+    {% if accounts %}{{ bill_form(none, members, names, accounts, split_options) }}{% endif %}
+    <div class="vista-list-foot">
+      <p class="vista-sub">{{ "Only you, the owner, can mark a bill paid" if me.is_owner else "Only the owner can mark a bill paid" }}</p>
+      {% if accounts %}<button type="button"
+                               class="add-btn-dashed"
+                               data-edit="bill-edit-new">+ Add bill</button>{% endif %}
+    </div>
+    <div class="vista-fill-end">{{ macros.pager(bills|length) }}</div>
+  </div>
+  {% for check in checks %}{{ vm.receipt_dialog(check, base, open_check) }}{% endfor %}
+</div>
