@@ -116,6 +116,32 @@ def test_unfunded_channel_shows_warning(client: TestClient) -> None:
     assert "1 bank will still be short" in response.text
 
 
+def test_channel_netting_to_zero_is_not_short(client: TestClient) -> None:
+    a = _create_channel(client, "Channel A")
+    client.patch(
+        f"/channels/{a}",
+        data={"name": "Channel A", "color": "#8a8a8a", "current_amount": "0.30"},
+    )
+    _create_payout_template(client, 15, "0", a)
+    # 0.30 - 0.10 - 0.20 is just below zero in floating point.
+    for amount in ("0.10", "0.20"):
+        client.post(
+            "/expenses",
+            data={
+                "payout_template_id": payout_id(),
+                "name": f"Bill {amount}",
+                "amount": amount,
+                "channel_id": a,
+            },
+        )
+
+    response = client.get("/cashflow")
+
+    assert "still be short" not in response.text
+    assert "Ends short" not in response.text
+    assert "-₱0.00" not in response.text
+
+
 def test_underfunded_goal_shows_warning(client: TestClient) -> None:
     a = _create_channel(client, "Channel A")
     _create_payout_template(client, 15, "1000", a)

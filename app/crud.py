@@ -1333,7 +1333,11 @@ def _board_ledger(db: Session, user_id: int) -> BoardLedger:
             ) + float(payout.income_amount)
         for expense in expenses.get(payout.id, []):
             change[expense.channel_id] = change.get(expense.channel_id, 0.0) - float(expense.amount)
-        board = [(c, carry.get(c.id, 0.0) + change.get(c.id, 0.0)) for c in channels]
+        # Rounded to centavos, or a channel that nets to zero can read as short
+        # by a float remainder ("-0.00"). Adding 0.0 turns -0.0 into 0.0.
+        board = [
+            (c, round(carry.get(c.id, 0.0) + change.get(c.id, 0.0), 2) + 0.0) for c in channels
+        ]
         balances[payout.id] = board
         carry = {c.id: net for c, net in board}
 
